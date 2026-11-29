@@ -1,0 +1,73 @@
+# Repeater Scout
+
+**A Raspberry Pi in the truck that finds the ham repeaters that are actually on the air, and puts the best one ahead on the radio.**
+
+Repeater directories go stale. On the Oregon to Arizona drive, listings for repeaters that went silent, changed tone, or moved are common, so programming the radio from RepeaterBook alone has never worked. Repeater Scout treats the directory as a starting guess and trusts only what it hears: a repeater's own Morse or voice ID, the tone it transmits, and how many times it has been silent when it should have been heard.
+
+The full design, criteria and decisions live in [`ISA.md`](ISA.md).
+
+## How it works
+
+1. **Listen.** While you drive, an RTL-SDR on its own roof antenna watches the 2 m and 70 cm repeater outputs near your GPS position. When the radio is idle, Repeater Scout also checks weak candidates with the radio's own, more sensitive receiver over CI-V.
+2. **Confirm.** Before it trusts a listing, Repeater Scout decodes the repeater's ID (CW, voice via whisper.cpp, or D-STAR header) or its CTCSS tone and matches it to the directory. If it can't tell two repeaters apart, it says so and sets no tone.
+3. **Propose.** It announces the best confirmed repeater ahead: "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard on the last two trips."
+4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset, tone). One button press, or one touch on the radio, and you're on it. Main stays yours.
+5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
+
+## Safety rules
+
+- **Repeater Scout never transmits.** No kerchunking, no beacons, no automatic IDs. It only changes receive settings and tones; you always key the mic.
+- **Repeater Scout never touches Main.**
+- **No retune while Sub's squelch is open, or for 10 seconds after you transmit.**
+- **No tone is written on a frequency match alone.**
+- **Stale GPS (older than 30 seconds) means no proposals.**
+
+## Hardware
+
+| Part | Role | Status |
+|------|------|--------|
+| Icom ID-5100A | The radio; Repeater Scout controls its Sub band over CI-V via the 3.5 mm SP2 jack | Have |
+| Raspberry Pi 5 + active cooler | Runs Repeater Scout in the cab | To buy if needed |
+| CI-V USB cable (3.5 mm, CT-17 compatible) | Pi to radio | To buy |
+| USB GPS dongle | Position for every observation | Have |
+| Dual-band mag-mount antenna | Dedicated receive antenna on the cab roof, about 8 ft from the Icom's antenna | Have |
+| RTL-SDR Blog V4 | Wideband receiver | To buy |
+| Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
+| Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have the Jackery; plug and converter to buy |
+| NVMe drive + M.2 adapter | Storage that survives constant logging | To buy |
+| Dash head unit: Pico 2, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | To buy |
+| 3D-printed ASA enclosure | Houses the head unit, with a sun hood | To design and print |
+| Dash power button on the Pi 5's J2 pads | Boots the Pi | To wire |
+| Clip-on ferrites, short USB extension, flat coax pass-through | Noise control and cable routing | To buy |
+| NanoVNA | Measures antenna-to-antenna isolation before the first drive | Have |
+| HackRF One | Parked band surveys only, never on the roof antenna while driving | Have |
+
+**Why the limiter matters:** two antennas 8 ft apart only isolate each other by about 20 to 30 dB on 2 m. A 50 W transmission still reaches the SDR at roughly +17 to +27 dBm. A 2 m / 70 cm bandpass filter does not help, because the Icom transmits inside that band. Cheap limiters are themselves rated for only +20 dBm, so the real isolation gets measured with a NanoVNA before the SDR rides on the roof antenna.
+
+Links and buying notes for every part: [`docs/shopping-list.md`](docs/shopping-list.md).
+
+## What gets built
+
+Everything below ships together as one build. There's no staged version 1 and version 2.
+
+- **CI-V driver and Sub-band control.** Confirm the radio's CI-V address and baud rate, and which reads (squelch, S-meter) the ID-5100A supports.
+- **RTL-SDR discovery.** Wideband capture of the 2 m and 70 cm repeater outputs, gated on the NanoVNA isolation measurement.
+- **Radio-as-receiver confirmation.** Idle scans of candidates on Sub, heard/not-heard logging with GPS.
+- **ID and tone confirmation.** CW decoder, whisper.cpp voice ID, CTCSS decoder.
+- **Liveness and linked systems.** Scores across trips, dead-listing flags, detecting linked repeater networks.
+- **Dash head unit, voice and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big buttons, night dimming), spoken announcements, and a phone view over the Pi's Wi-Fi hotspot. The head unit and phone view go through a design review before any UI code is written.
+- **Power and shutdown.** Runs from the Jackery. When the drive ends, Repeater Scout counts down 60 seconds and shuts itself down unless you press a button, and a dash power button boots it again.
+
+## Open questions
+
+- The ID-5100A's CI-V address (probably 8Ch) and baud rate.
+- Whether the radio reports squelch state and S-meter level over CI-V.
+- Whether CI-V works over the UT-133 Bluetooth module.
+
+## Credit
+
+Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/2126860555306598897): a phone, an SDR and an IC-705 working through a 630-mile trip.
+
+## Status
+
+Planning. Nothing is built yet.

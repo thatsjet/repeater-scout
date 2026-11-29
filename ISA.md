@@ -1,0 +1,360 @@
+---
+task: "Pi that finds live repeaters and tunes ID-5100A"
+slug: 20261129-100000_tripper-repeater-discovery
+project: Repeater Scout
+effort: E3
+effort_source: explicit
+phase: observe
+progress: 0/48
+mode: interactive
+started: 2026-11-29T10:00:00-08:00
+updated: 2026-11-29T12:43:00-07:00
+---
+
+## Problem
+
+On the Oregon to Arizona drive, finding a working 2 m / 70 cm repeater is guesswork. The Icom ID-5100A has never been programmed successfully for the route, because RepeaterBook listings along it are often stale or wrong: repeaters that went silent years ago, changed tones, moved frequency, or never existed as listed. The radio's own DR "Near Repeater" search only checks a fixed list, so it inherits every error in that list. Nothing in the truck tells you which repeaters are actually on the air right now, and nothing remembers what was heard on the last trip.
+
+## Vision
+
+You pull out of the driveway, and Repeater Scout already has the next repeater on the Sub band. A quiet voice says "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard active on the last two trips," and one press puts you on it. Every listing Repeater Scout hands you is one it has heard identify itself, not one copied from a website. With each run up or down I-5 and US-93, the map of live repeaters gets more accurate, and the radio's own SD card list gets cleaner even on days the Pi stays home.
+
+## Out of Scope
+
+- **No automatic transmitting.** Repeater Scout never keys the radio: no kerchunking to test a repeater, no automatic IDs, no beacons. It only changes receive and tone settings; you always press the mic.
+- **No control of the Main band.** Main belongs to you. Repeater Scout reads it but never writes to it.
+- **No live internet dependency while driving.** Most of the route has no cell coverage; online lookups happen only at home.
+- **No HackRF in the driving setup.** It's reserved for parked band surveys.
+- **No wiring into the truck's electrical system.** No ignition sense and no fuse taps. The Pi runs from the Jackery.
+- **No DMR/P25/digital voice operation.** Repeater Scout may log digital repeaters it hears, but joining them is not part of this project.
+- **No dash display or phone UI code before a G1 design pack is approved** (product ceremony, G0 to G5 gates).
+- **Not a general scanner app.** Scope is amateur 2 m and 70 cm repeater outputs along a known route.
+
+## Principles
+
+- **Evidence beats the directory.** RepeaterBook is a prior, not truth. A repeater's own decoded ID, a decoded tone, and repeated silence all outrank a listing.
+- **Never guess a tone.** When two repeaters share a frequency and Repeater Scout can't tell them apart, it shows both and writes no tone (AE4JC's rule).
+- **The operator stays in command.** Repeater Scout proposes; the driver decides. Anything that changes what you're talking on needs your touch.
+- **Eyes on the road.** Every in-motion interaction is voice out plus one physical button. Nothing requires reading a screen while driving.
+- **Fail quiet and safe.** On any doubt (stale GPS, ambiguous ID, lost CI-V link), Repeater Scout does nothing rather than something wrong.
+
+## Constraints
+
+- Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground).
+- Compute is a Raspberry Pi 5 mounted out of sight in the cab, booting from NVMe. The cab reaches Arizona summer temperatures.
+- Power comes from Jet's Jackery Explorer: its 12 V car port, through a plug fused at 5 A, into a 5 V/5 A converter.
+- The dash head unit is a Raspberry Pi Pico 2 with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed ASA enclosure with a sun hood. It connects to the Pi with one USB cable. PLA and PETG soften at dash temperatures, so they aren't used.
+- The SDR is an RTL-SDR Blog V4 on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
+- A 2 m / 70 cm bandpass filter does not protect the SDR from the ID-5100's own transmissions (they are in-band).
+- Position comes from a USB GPS dongle. A fix older than 30 seconds is treated as no fix.
+- Everything needed on the road (repeater data, map tiles, models, logs) is stored on the Pi.
+- Operation stays within FCC Part 97. Automatic control of transmissions is not used.
+
+## Goal
+
+A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate.
+
+## Criteria
+
+**Radio control (CI-V)**
+
+- [ ] ISC-1: The ID-5100A's CI-V address and baud rate are confirmed on the bench and recorded in `docs/civ.md` (probe: read-frequency command returns a valid frame).
+- [ ] ISC-2: Repeater Scout reads the Main and Sub frequencies over CI-V and they match the radio's display.
+- [ ] ISC-3: Repeater Scout sets the Sub band's frequency, duplex direction, offset, tone mode and tone frequency in one operation, and the radio's display shows all five.
+- [ ] ISC-4: Whether the ID-5100A reports squelch state over CI-V is confirmed and recorded in `docs/civ.md`.
+- [ ] ISC-5: Whether the ID-5100A reports S-meter level over CI-V is confirmed and recorded in `docs/civ.md`.
+- [ ] ISC-6: Repeater Scout detects the radio's transmit state within 500 ms of PTT (via CI-V transceive or polling).
+- [ ] ISC-7: Losing the CI-V link (cable pulled) is detected within 5 s, announced once, and Repeater Scout stops issuing radio commands until the link returns.
+
+**Retune safety**
+
+- [ ] ISC-8: Repeater Scout never retunes Sub while Sub's squelch is open (probe: replay log with open squelch shows zero writes).
+- [ ] ISC-9: Repeater Scout never retunes within 10 s after a transmission ends.
+- [ ] ISC-10: A new repeater must stay ranked best for a configurable hold time (default 20 s) before Repeater Scout moves Sub to it (hysteresis).
+- [ ] ISC-11: Repeater Scout drops its own sweep and returns Sub to the chosen repeater within 2 s when you press the accept button.
+
+**Position**
+
+- [ ] ISC-12: Repeater Scout rejects any GPS fix older than 30 s, and with no valid fix it announces "no position" and stops proposing repeaters.
+- [ ] ISC-13: Each observation log row records latitude, longitude, fix age and fix time.
+
+**Discovery and confirmation**
+
+- [ ] ISC-14: While idle, Repeater Scout also scans candidate repeater outputs on Sub over CI-V (the radio's receiver is the more sensitive one) and logs heard/not-heard for each with position.
+- [ ] ISC-15: Repeater Scout decodes a CW repeater ID from recorded audio and matches it to a callsign in the local listings.
+- [ ] ISC-16: Repeater Scout transcribes a voice repeater ID with whisper.cpp on the Pi and extracts a callsign.
+- [ ] ISC-17: Repeater Scout decodes a CTCSS tone on a repeater's output from recorded audio to within ±1 Hz of the true tone.
+- [ ] ISC-18: Repeater Scout writes a tone to the radio only when the repeater's ID or decoded tone matches a listing.
+- [ ] ISC-19: When two listings share a frequency and neither ID nor tone tells them apart, Repeater Scout announces both and writes no tone.
+- [ ] ISC-20: With the RTL-SDR, Repeater Scout detects carriers across the 2 m repeater output segment (145.1 to 147.4 MHz) in one capture.
+
+**Liveness ("absence is data")**
+
+- [ ] ISC-21: Each pass through a listing's expected coverage records heard or not heard, with dwell time.
+- [ ] ISC-22: Each listing carries a liveness score computed from its heard and silent passes across trips.
+- [ ] ISC-23: Repeater Scout flags any listing that was silent on 3 or more separate passes and never heard.
+
+**Data and offline**
+
+- [ ] ISC-24: Repeater Scout imports a RepeaterBook CSV export into the local database at home.
+- [ ] ISC-25: Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes).
+- [ ] ISC-26: Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card.
+
+**Operator interface**
+
+- [ ] ISC-27: Repeater Scout announces the next proposed repeater by voice with name, frequency, offset, tone and last-heard info.
+- [ ] ISC-28: One physical button accepts the proposed repeater.
+
+**Power and hardware**
+
+- [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or the radio drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
+- [ ] ISC-33: The isolation between the Icom antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md` before the first drive. The SDR is connected to the roof antenna in motion only if 47 dBm minus that isolation is below the limiter's rated maximum input, with margin.
+- [ ] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device).
+
+**Dash display and buttons**
+
+- [ ] ISC-35: The dash display shows the repeater currently on Sub and the proposed next repeater.
+- [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
+- [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
+- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down.
+- [ ] ISC-39: Anti: no in-motion function is reachable only through the display; each works by button plus voice.
+- [ ] ISC-40: The button set and the display layout are defined in a G1 design pack that Jet approves before any display or button code is written.
+- [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
+- [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
+- [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi.
+- [ ] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output).
+- [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
+- [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
+- [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
+- [ ] ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.
+
+**Anti-criteria**
+
+- [ ] ISC-30: Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none).
+- [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
+- [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
+
+## Test Strategy
+
+```yaml
+- isc: ISC-1
+  type: bench-probe
+  check: read-frequency command gets a valid CI-V reply
+  threshold: valid FE FE ... FD frame from the radio's address
+  tool: civ-probe script over the CI-V USB cable
+
+- isc: ISC-3
+  type: bench-probe
+  check: radio display after a set-repeater operation
+  threshold: frequency, duplex, offset, tone mode and tone all match
+  tool: CI-V driver + photo of the radio display
+
+- isc: ISC-6
+  type: bench-timing
+  check: time from PTT press to Repeater Scout's TX event
+  threshold: ≤ 500 ms
+  tool: event log timestamps vs. a dummy-load transmission
+
+- isc: ISC-8
+  type: replay-test
+  check: Sub writes while squelch open
+  threshold: 0
+  tool: pytest replaying recorded drive logs
+
+- isc: ISC-9
+  type: replay-test
+  check: Sub writes within 10 s after TX ends
+  threshold: 0
+  tool: pytest replaying recorded drive logs
+
+- isc: ISC-12
+  type: unit-test
+  check: fix older than 30 s is rejected
+  threshold: no proposal issued; "no position" announced once
+  tool: pytest with a mocked gpsd stream
+
+- isc: ISC-15
+  type: fixture-test
+  check: CW ID decoded from recorded audio clips
+  threshold: callsign correct on ≥ 9 of 10 clips
+  tool: pytest over tests/fixtures/cw/
+
+- isc: ISC-17
+  type: fixture-test
+  check: CTCSS tone decoded from recorded audio clips
+  threshold: within ±1 Hz on ≥ 9 of 10 clips
+  tool: pytest over tests/fixtures/ctcss/
+
+- isc: ISC-19
+  type: unit-test
+  check: shared-frequency ambiguity
+  threshold: both announced, zero tone writes
+  tool: pytest with two listings on one frequency
+
+- isc: ISC-25
+  type: field-test
+  check: session with networking off
+  threshold: session completes, log written
+  tool: nmcli networking off + drive session
+
+- isc: ISC-29
+  type: replay-test
+  check: drive-end shutdown from a replayed parked GPS stream
+  threshold: countdown announced; clean halt after 60 s; fsck clean on next boot
+  tool: replayed gpsd log + journalctl + fsck
+
+- isc: ISC-42
+  type: anti-probe
+  check: countdown starts during replayed highway and stop-and-go drives
+  threshold: 0
+  tool: pytest replaying recorded drive logs
+
+- isc: ISC-46
+  type: bench-measurement
+  check: head unit power draw at full backlight
+  threshold: < 1 W
+  tool: inline USB power meter
+
+- isc: ISC-48
+  type: bench-test
+  check: enclosure deformation after heat soak
+  threshold: none visible; buttons and lid still fit
+  tool: 2 h at 80 °C in an oven, then inspection
+
+- isc: ISC-37
+  type: bench-test
+  check: long-press shutdown
+  threshold: clean halt ≤ 60 s; fsck clean on next boot
+  tool: button press + journalctl + fsck
+
+- isc: ISC-38
+  type: anti-probe
+  check: short presses (0.2 s, 1 s, 2.5 s) of the shutdown button
+  threshold: Pi stays up after every one
+  tool: bench press test + uptime
+
+- isc: ISC-33
+  type: bench-measurement
+  check: S21 between the two antennas at 146 and 446 MHz
+  threshold: 47 dBm minus isolation is below the limiter's max input by ≥ 6 dB
+  tool: NanoVNA, port 1 on the Icom antenna, port 2 on the roof antenna
+
+- isc: ISC-30
+  type: anti-probe
+  check: transmit-keying commands
+  threshold: none in code or command log
+  tool: grep CI-V driver + scan command log
+
+- isc: ISC-31
+  type: anti-probe
+  check: Main-band writes
+  threshold: 0
+  tool: scan command log
+
+- isc: ISC-32
+  type: anti-probe
+  check: tone writes without ID or tone evidence
+  threshold: 0
+  tool: pytest + scan decision log
+```
+
+## Features
+
+```yaml
+- name: CivDriver
+  description: Thin CI-V driver for the ID-5100A (read/set frequency, duplex, offset, tone; TX state; squelch and S-meter if supported). No TX commands.
+  satisfies: [ISC-1, ISC-2, ISC-3, ISC-4, ISC-5, ISC-6, ISC-7, ISC-30]
+  depends_on: []
+  parallelizable: false  # everything else drives the radio through it
+
+- name: SubBandController
+  description: Owns the Sub band; enforces squelch/TX guards, hysteresis and the accept button. Never touches Main.
+  satisfies: [ISC-8, ISC-9, ISC-10, ISC-11, ISC-28, ISC-31]
+  depends_on: [CivDriver]
+  parallelizable: false
+
+- name: PositionService
+  description: gpsd client with fix-age rejection; stamps every observation.
+  satisfies: [ISC-12, ISC-13]
+  depends_on: []
+  parallelizable: true
+
+- name: ListingsStore
+  description: SQLite store; RepeaterBook CSV import at home; SD-card CSV export for the radio.
+  satisfies: [ISC-24, ISC-26]
+  depends_on: []
+  parallelizable: true
+
+- name: RadioScanner
+  description: Second sensor using the radio itself; idle scans of SDR candidates and weak listings on Sub with heard/not-heard logging.
+  satisfies: [ISC-14]
+  depends_on: [SubBandController, PositionService, ListingsStore]
+  parallelizable: false
+
+- name: IdConfirmer
+  description: CW ID decoder, whisper.cpp voice ID, CTCSS decoder; matching rules that gate every tone write.
+  satisfies: [ISC-15, ISC-16, ISC-17, ISC-18, ISC-19, ISC-32]
+  depends_on: [ListingsStore]
+  parallelizable: true
+
+- name: LivenessModel
+  description: Per-pass heard/silent records, liveness score across trips, dead-listing flags.
+  satisfies: [ISC-21, ISC-22, ISC-23]
+  depends_on: [RadioScanner, PositionService]
+  parallelizable: true
+
+- name: SdrDiscovery
+  description: RTL-SDR wideband capture and channelizer over the 2 m and 70 cm output segments; pauses on TX.
+  satisfies: [ISC-20, ISC-33]
+  depends_on: [PositionService, CivDriver]
+  parallelizable: true
+
+- name: VoiceAndButton
+  description: Offline TTS announcements and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack).
+  satisfies: [ISC-27, ISC-28, ISC-37, ISC-38]
+  depends_on: [SubBandController, DashDesignPack]
+  parallelizable: true
+
+- name: DashDesignPack
+  description: G1 design pack for the dash display layout and the button set, reviewed with Jet as real pixels before any UI code.
+  satisfies: [ISC-39, ISC-40]
+  depends_on: []
+  parallelizable: true
+
+- name: DashDisplay
+  description: Pico 2 head unit firmware. Draws current/next repeater and system health on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
+  satisfies: [ISC-35, ISC-36, ISC-45, ISC-46, ISC-47]
+  depends_on: [DashDesignPack, SubBandController, PositionService]
+  parallelizable: true
+
+- name: HeadUnitEnclosure
+  description: 3D-printed ASA enclosure with sun hood, 30 mm button cutouts and dash mount, sized from the G1 design pack.
+  satisfies: [ISC-48]
+  depends_on: [DashDesignPack]
+  parallelizable: true
+
+- name: PiPowerAndBoot
+  description: Jackery-fed 5 V supply, drive-end auto-shutdown with a cancelable countdown, J2 power button, POWER_OFF_ON_HALT, NVMe boot, offline-session hardening.
+  satisfies: [ISC-25, ISC-29, ISC-34, ISC-41, ISC-42, ISC-43, ISC-44]
+  depends_on: []
+  parallelizable: true
+```
+
+## Decisions
+
+- 2026-11-29: Inspired by AE4JC's phone-plus-SDR setup for an IC-705 (X post 2126860555306598897). Carried over his two lessons: stale GPS caused a wrong tone, and shared frequencies must never be guessed.
+- 2026-11-29: Repeater Scout controls only the Sub band. Main stays the operator's, so a retune can never change the frequency you're talking on.
+- 2026-11-29: ~~v1 uses the ID-5100A itself as the receiver (CI-V scan) before adding the SDR.~~ Superseded the same day, see the next entry.
+- 2026-11-29: refined: no v1/v2 split. Jet: "We're going straight for the whole enchilada." The RTL-SDR and the radio's own receiver both ship in the one build. The SDR does wideband discovery; the radio confirms weak candidates on Sub when idle. ISC-33 (antenna isolation) now gates the first drive.
+- 2026-11-29: Dedicated receive antenna is the dual-band mag mount on the cab roof, feeding an RTL-SDR Blog V4 (bought new; better form factor for the Pi than the HackRF).
+- 2026-11-29: HackRF is parked-surveys only. Its rated max input is −5 dBm; a 50 W transmission 8 ft away arrives around +17 to +27 dBm.
+- 2026-11-29: ❌ DEAD END: a 2 m / 70 cm bandpass filter as SDR protection. It passes the Icom's own in-band transmissions. Use an inline limiter instead.
+- 2026-11-29: Killed auto-kerchunking (an automatic, unidentified transmission) and live RepeaterBook lookups while driving (no coverage).
+- 2026-11-29: The cheap 0 dBm SMA PIN limiters protect the RTL-SDR (max input about +10 dBm), but their own rated max input is only +20 dBm. Estimated coupling from 50 W at 8 ft is +17 to +27 dBm. Added ISC-33: measure the antenna isolation with a NanoVNA before the SDR rides on the roof antenna. If the margin is too small, the fixes are more separation, a higher-power limiter, or a TX-keyed coax relay.
+- 2026-11-29: The Pi 5 doesn't need a USB-C PD supply. Its USB load (RTL-SDR, GPS, CI-V cable) should fit the 600 mA limit, and `usb_max_current_enable=1` lifts that limit anyway.
+- 2026-11-29: Storage is NVMe (Pi 5 M.2), not microSD. Constant logging, map tiles and whisper models would wear out an SD card.
+- 2026-11-29: Added a dash display and a USB button panel, with long-press shutdown among the buttons (Jet's request). Layout and button set go through a G1 design pack first.
+- 2026-11-29: refined: power locked to the Jackery Explorer (Jet). No truck wiring, no brownouts when cranking, no risk of draining the truck battery, and no UPS HAT cells in a hot cab. Ignition sense dropped. Its one benefit, never forgetting to shut down, comes instead from software drive-end detection (ISC-29, ISC-41, ISC-42) plus a J2 power button (ISC-43). ISC-29 was rewritten from "ignition-off" to drive-end detection.
+- 2026-11-29: ❌ DEAD END: a 7 in HDMI dash display (about 10 W). Jet: overkill. Replaced by a Pico 2 head unit with a 2.0 in IPS screen in a 3D-printed ASA enclosure: under 1 W, one USB cable. Chosen over a display HAT because a HAT puts the Pi on the dash in the sun, and HAT buttons are too small to hit while driving. This also replaces the USB arcade-encoder button panel.
+- 2026-11-29: Renamed the project from Tripper to Repeater Scout (Jet approved). "Tripper" named the trip, not the job. A scout goes ahead, checks what's really there and reports back without engaging, which matches the never-transmit rule. The repo folder is now `repeater-scout`. The `slug` in the frontmatter keeps its original value on purpose, because LifeOS work tracking is keyed on it.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided).
