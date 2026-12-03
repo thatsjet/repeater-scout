@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 0/50
+progress: 1/50
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-03T12:50:00-08:00
+updated: 2026-12-03T15:18:00-08:00
 ---
 
 ## Problem
@@ -134,7 +134,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-30: Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none).
 - [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
 - [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
-- [ ] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/` and `.env`).
+- [x] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/` and `.env`). Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. It's an "always" check, so re-run the probe before every push that touches the pull tool.
 
 ## Test Strategy
 
@@ -380,4 +380,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-03: Since 2026-04-25, RepeaterBook's API only answers approved clients: a token in an `X-RB-App-Token` header, plus a User-Agent naming the app and a contact email. The API page offers no CSV export, so ISC-24 was rewritten from "imports a RepeaterBook CSV export" to an API pull of the operator's AO by `tools/rb_pull.py`. That tool is Python, standard library only, and doesn't settle the open language question for the in-truck code. The terms allow caching only "the minimum data reasonably necessary" and require written permission for offline bundling. So pulls cover only the AO (OR, CA, NV, AZ for Jet), never all of North America, and the token request asks in writing for offline use in the vehicle. Draft: `docs/repeaterbook-token-request.md`.
 - 2026-12-03: Every Repeater Scout user gets their own data with their own token. Jet: future users need to know how to get the data for their own AO. The terms forbid redistribution and the repo is public, so the repo ships no listings and no tokens (ISC-50), and ISC-49 requires a setup doc a new user can follow on their own. Repeater Scout is requested as a RepeaterBook "distributed app" so each user can generate a personal token on RepeaterBook's site. `docs/data-setup.md` gets written after the first approved live pull proves the steps, not before.
 - 2026-12-03: Jet submitted RepeaterBook's distributed-app request the same day; what was submitted is recorded in `docs/repeaterbook-token-request.md`. After approval: generate a per-user token at `/user/api_apps.php`, run the first live pull (OR, CA, NV, AZ), confirm `FIELD_KEYS` and the `state_id` format, then write `docs/data-setup.md` (ISC-49). To keep its answers true: each pull now replaces its region's listings, so anything RepeaterBook no longer returns is deleted ("minimum data reasonably necessary"), and "Data courtesy of RepeaterBook.com." with a link is in the README and printed after every pull. The form also commits the setup guide and the phone view's footer to that credit line. ISC-49's doc and the G1 design pack carry it.
+- 2026-12-03: Added the MIT license (Jet approved it with "commit and push"; commit abf6a97). The RepeaterBook request said "Open source," and a public repo without a license isn't. The license covers Repeater Scout's code and docs, never RepeaterBook's data, and the README says so.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); RepeaterBook's JSON key names and whether `state_id` is zero-padded (confirm on the first live pull; `FIELD_KEYS` in `tools/rb_pull.py` is the place to fix them); RepeaterBook's `state_id` values for Canadian provinces and Mexican states.
