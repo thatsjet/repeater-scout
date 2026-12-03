@@ -38,7 +38,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | Dash head unit: Pico 2, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | To buy |
 | 3D-printed ASA enclosure | Houses the head unit, with a sun hood | To design and print |
 | Dash power button on the Pi 5's J2 pads | Boots the Pi | To wire |
-| Clip-on ferrites, short USB extension, flat coax pass-through | Noise control and cable routing | To buy |
+| Clip-on ferrites, short USB extension, flat coax pass-through | Noise control and cable routing | Have |
 | NanoVNA | Measures antenna-to-antenna isolation before the first drive | Have |
 | HackRF One | Parked band surveys only, never on the roof antenna while driving | Have |
 
