@@ -1,0 +1,9 @@
+# RepeaterBook's terms forbid redistributing its data, and the repo is public.
+# Each user pulls their own listings into data/ with their own token.
+data/
+.env
+.env.*
+
+__pycache__/
+*.pyc
+.pytest_cache/

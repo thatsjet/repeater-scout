@@ -66,8 +66,14 @@ Everything below ships together as one build. There's no staged version 1 and ve
 
 ## Credit
 
+Repeater listings: Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com). Repeater Scout ships no RepeaterBook data; each user pulls the listings for their own area with their own RepeaterBook API token.
+
 Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/2126860555306598897): a phone, an SDR and an IC-705 working through a 630-mile trip.
 
 ## Status
 
-Planning. Nothing is built yet.
+Planning. The only code so far is `tools/rb_pull.py`, the home-side tool that pulls RepeaterBook listings for your own area; it's waiting on RepeaterBook API approval before its first live run.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE). The license covers Repeater Scout's code and docs only, not RepeaterBook's data, which stays under RepeaterBook's terms.

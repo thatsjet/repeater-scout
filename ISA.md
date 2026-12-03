@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 0/48
+progress: 0/50
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-11-29T12:43:00-07:00
+updated: 2026-12-03T12:50:00-08:00
 ---
 
 ## Problem
@@ -96,9 +96,10 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Data and offline**
 
-- [ ] ISC-24: Repeater Scout imports a RepeaterBook CSV export into the local database at home.
+- [ ] ISC-24: At home, Repeater Scout pulls the analog 2 m and 70 cm listings for the operator's area of operation (AO) from the RepeaterBook API, using the operator's own token, into the local database (`tools/rb_pull.py`).
 - [ ] ISC-25: Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes).
 - [ ] ISC-26: Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card.
+- [ ] ISC-49: `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own AO: a RepeaterBook account, the token request (or the per-user token once Repeater Scout is an approved app), setting the token and contact email, choosing their regions, running the pull, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their AO.
 
 **Operator interface**
 
@@ -133,6 +134,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-30: Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none).
 - [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
 - [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
+- [ ] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/` and `.env`).
 
 ## Test Strategy
 
@@ -190,6 +192,18 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: shared-frequency ambiguity
   threshold: both announced, zero tone writes
   tool: pytest with two listings on one frequency
+
+- isc: ISC-24
+  type: integration-test
+  check: pull against a local stub of the API, then one live pull of the AO
+  threshold: every 2 m / 70 cm analog record lands with frequency, input, tones and position; nothing outside 144–148 / 420–450 MHz; 429 waits, auth and redirect errors stop with no retry; token never printed
+  tool: tests/test_rb_pull.py + tools/rb_pull.py with a real token
+
+- isc: ISC-49
+  type: walkthrough
+  check: a person new to Repeater Scout follows only docs/data-setup.md from a fresh clone
+  threshold: filled listings database for their own AO, with no help beyond the doc
+  tool: fresh clone + their own RepeaterBook account
 
 - isc: ISC-25
   type: field-test
@@ -256,6 +270,12 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: tone writes without ID or tone evidence
   threshold: 0
   tool: pytest + scan decision log
+
+- isc: ISC-50
+  type: anti-probe
+  check: RepeaterBook listings or real tokens in the repo or its history
+  threshold: 0
+  tool: git log -p --all / git grep for token patterns and listings files + the .gitignore test in tests/test_rb_pull.py
 ```
 
 ## Features
@@ -280,8 +300,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: ListingsStore
-  description: SQLite store; RepeaterBook CSV import at home; SD-card CSV export for the radio.
-  satisfies: [ISC-24, ISC-26]
+  description: SQLite store; RepeaterBook API pull for the operator's AO at home (tools/rb_pull.py) and the setup doc that lets any user do it; SD-card CSV export for the radio.
+  satisfies: [ISC-24, ISC-26, ISC-49, ISC-50]
   depends_on: []
   parallelizable: true
 
@@ -357,4 +377,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-11-29: refined: power locked to the Jackery Explorer (Jet). No truck wiring, no brownouts when cranking, no risk of draining the truck battery, and no UPS HAT cells in a hot cab. Ignition sense dropped. Its one benefit, never forgetting to shut down, comes instead from software drive-end detection (ISC-29, ISC-41, ISC-42) plus a J2 power button (ISC-43). ISC-29 was rewritten from "ignition-off" to drive-end detection.
 - 2026-11-29: ❌ DEAD END: a 7 in HDMI dash display (about 10 W). Jet: overkill. Replaced by a Pico 2 head unit with a 2.0 in IPS screen in a 3D-printed ASA enclosure: under 1 W, one USB cable. Chosen over a display HAT because a HAT puts the Pi on the dash in the sun, and HAT buttons are too small to hit while driving. This also replaces the USB arcade-encoder button panel.
 - 2026-11-29: Renamed the project from Tripper to Repeater Scout (Jet approved). "Tripper" named the trip, not the job. A scout goes ahead, checks what's really there and reports back without engaging, which matches the never-transmit rule. The repo folder is now `repeater-scout`. The `slug` in the frontmatter keeps its original value on purpose, because LifeOS work tracking is keyed on it.
-- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided).
+- 2026-12-03: Since 2026-04-25, RepeaterBook's API only answers approved clients: a token in an `X-RB-App-Token` header, plus a User-Agent naming the app and a contact email. The API page offers no CSV export, so ISC-24 was rewritten from "imports a RepeaterBook CSV export" to an API pull of the operator's AO by `tools/rb_pull.py`. That tool is Python, standard library only, and doesn't settle the open language question for the in-truck code. The terms allow caching only "the minimum data reasonably necessary" and require written permission for offline bundling. So pulls cover only the AO (OR, CA, NV, AZ for Jet), never all of North America, and the token request asks in writing for offline use in the vehicle. Draft: `docs/repeaterbook-token-request.md`.
+- 2026-12-03: Every Repeater Scout user gets their own data with their own token. Jet: future users need to know how to get the data for their own AO. The terms forbid redistribution and the repo is public, so the repo ships no listings and no tokens (ISC-50), and ISC-49 requires a setup doc a new user can follow on their own. Repeater Scout is requested as a RepeaterBook "distributed app" so each user can generate a personal token on RepeaterBook's site. `docs/data-setup.md` gets written after the first approved live pull proves the steps, not before.
+- 2026-12-03: Jet submitted RepeaterBook's distributed-app request the same day; what was submitted is recorded in `docs/repeaterbook-token-request.md`. After approval: generate a per-user token at `/user/api_apps.php`, run the first live pull (OR, CA, NV, AZ), confirm `FIELD_KEYS` and the `state_id` format, then write `docs/data-setup.md` (ISC-49). To keep its answers true: each pull now replaces its region's listings, so anything RepeaterBook no longer returns is deleted ("minimum data reasonably necessary"), and "Data courtesy of RepeaterBook.com." with a link is in the README and printed after every pull. The form also commits the setup guide and the phone view's footer to that credit line. ISC-49's doc and the G1 design pack carry it.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); RepeaterBook's JSON key names and whether `state_id` is zero-padded (confirm on the first live pull; `FIELD_KEYS` in `tools/rb_pull.py` is the place to fix them); RepeaterBook's `state_id` values for Canadian provinces and Mexican states.
