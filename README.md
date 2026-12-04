@@ -31,7 +31,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | CI-V USB cable (3.5 mm, CT-17 compatible) | Pi to radio | To buy |
 | USB GPS dongle | Position for every observation | Have |
 | Dual-band mag-mount antenna | Dedicated receive antenna on the cab roof, about 8 ft from the Icom's antenna | Have |
-| RTL-SDR Blog V4 | Wideband receiver | To buy |
+| Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | To buy |
 | Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
 | Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have the Jackery; plug and converter to buy |
 | NVMe drive + M.2 adapter | Storage that survives constant logging | To buy |
