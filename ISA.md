@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 1/50
+progress: 1/56
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-04T12:15:55-08:00
+updated: 2026-12-04T12:49:37-08:00
 ---
 
 ## Problem
@@ -37,6 +37,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - **The operator stays in command.** Repeater Scout proposes; the driver decides. Anything that changes what you're talking on needs your touch.
 - **Eyes on the road.** Every in-motion interaction is voice out plus one physical button. Nothing requires reading a screen while driving.
 - **Fail quiet and safe.** On any doubt (stale GPS, ambiguous ID, lost CI-V link), Repeater Scout does nothing rather than something wrong.
+- **The radio is optional.** Everything that listens, confirms and learns works the same with no radio connected. Only tuning the Sub band needs the ID-5100A.
 
 ## Constraints
 
@@ -52,7 +53,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 
 ## Goal
 
-A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate.
+A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate. With no radio connected it does all the same listening, confirming and logging, so a trip without the Icom adds just as much to what it knows.
 
 ## Criteria
 
@@ -94,6 +95,14 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-22: Each listing carries a liveness score computed from its heard and silent passes across trips.
 - [ ] ISC-23: Repeater Scout flags any listing that was silent on 3 or more separate passes and never heard.
 
+**Running without the radio (collect mode)**
+
+- [ ] ISC-51: With no radio connected, Repeater Scout runs a complete drive session in collect mode. SDR discovery, ID and tone confirmation, heard/silent logging, liveness scoring, proposals, voice and the head unit all work, and the missing radio is announced once at start and never again. Probe: a full drive session with no CI-V cable completes with a full observation log.
+- [ ] ISC-52: Repeater Scout picks its mode by itself. With no CI-V device, or no reply from the radio, it runs in collect mode. When the radio starts answering it moves to full mode within 10 s, and when the link drops (ISC-7) it moves back. Neither switch needs a restart or loses an observation.
+- [ ] ISC-53: Collect mode gives up nothing on the data side. Replaying the same recorded SDR capture and GPS track in collect mode and in full mode (with a simulated radio) produces identical SDR detections, ID and tone confirmations, and SDR heard/silent records.
+- [ ] ISC-54: Every heard/silent record names the receiver that made it (SDR or radio) and the session's mode. An SDR pass counts the same toward the liveness score in either mode, and radio checks only add evidence, so collect-mode trips count fully on every later trip.
+- [ ] ISC-55: In collect mode, proposals are announced and shown with frequency, offset and tone so they can be dialed in by hand, the display shows "no radio" where the Sub band would be, and no button sends anything to a radio.
+
 **Data and offline**
 
 - [ ] ISC-24: At home, Repeater Scout pulls the analog 2 m and 70 cm listings for the operator's area of operation (AO) from the RepeaterBook API, using the operator's own token, into the local database (`tools/rb_pull.py`).
@@ -108,13 +117,13 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Power and hardware**
 
-- [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or the radio drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
-- [ ] ISC-33: The isolation between the Icom antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md` before the first drive. The SDR is connected to the roof antenna in motion only if 47 dBm minus that isolation is below the limiter's rated maximum input, with margin.
+- [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or a radio that was connected this session drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
+- [ ] ISC-33: The isolation between the Icom antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md` before the first drive with the Icom in the truck, connected or not. With the Icom aboard, the SDR is connected to the roof antenna in motion only if 47 dBm minus that isolation is below the limiter's rated maximum input, with margin. The limiter stays inline on every drive, with or without the Icom.
 - [ ] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device).
 
 **Dash display and buttons**
 
-- [ ] ISC-35: The dash display shows the repeater currently on Sub and the proposed next repeater.
+- [ ] ISC-35: The dash display shows the repeater currently on Sub (or "no radio" in collect mode) and the proposed next repeater.
 - [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
 - [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
 - [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down.
@@ -134,6 +143,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-30: Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none).
 - [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
 - [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
+- [ ] ISC-56: Anti: Repeater Scout never records a heard or silent pass while the SDR is blinded by a nearby transmitter. It knows it's blinded from the radio's transmit state in full mode (ISC-6) and from SDR sample clipping in either mode, and logs those seconds as blinded only. Probe: a replay with an injected near-overload carrier yields zero heard or silent records for that window.
 - [x] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/` and `.env`). Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. It's an "always" check, so re-run the probe before every push that touches the pull tool.
 
 ## Test Strategy
@@ -276,6 +286,42 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: RepeaterBook listings or real tokens in the repo or its history
   threshold: 0
   tool: git log -p --all / git grep for token patterns and listings files + the .gitignore test in tests/test_rb_pull.py
+
+- isc: ISC-51
+  type: field-test
+  check: drive session with no radio connected
+  threshold: session completes; log has SDR detections, confirmations and heard/silent rows; "no radio" announced exactly once
+  tool: drive session with the CI-V cable unplugged + log scan
+
+- isc: ISC-52
+  type: bench-test
+  check: plug and unplug the CI-V cable and power the radio on and off mid-session
+  threshold: mode switches within 10 s each way; no restart; no gap in the observation log
+  tool: bench session with the radio + event log
+
+- isc: ISC-53
+  type: replay-test
+  check: same SDR capture and GPS track replayed in collect mode and in full mode with a simulated radio
+  threshold: SDR-derived rows identical (empty diff)
+  tool: pytest replay with a fake CI-V port
+
+- isc: ISC-54
+  type: unit-test
+  check: liveness score from a mix of collect-mode and full-mode passes
+  threshold: an SDR pass weighs the same in either mode; every record has receiver and mode set
+  tool: pytest
+
+- isc: ISC-55
+  type: replay-test
+  check: proposals and button presses in collect mode
+  threshold: proposals announced with frequency, offset and tone; zero radio writes
+  tool: pytest replay + command log
+
+- isc: ISC-56
+  type: anti-probe
+  check: heard or silent records during an injected near-overload carrier
+  threshold: 0
+  tool: pytest replay with a synthetic strong carrier
 ```
 
 ## Features
@@ -287,10 +333,22 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   depends_on: []
   parallelizable: false  # everything else drives the radio through it
 
+- name: ModeSupervisor
+  description: Detects whether the ID-5100A answers on CI-V, runs collect mode or full mode, switches live without a restart, and keeps the radio-only parts (SubBandController, RadioScanner) off the data path.
+  satisfies: [ISC-51, ISC-52, ISC-53]
+  depends_on: []  # collect mode must not wait on the CI-V work; it asks CivDriver only when a CI-V port exists
+  parallelizable: true
+
+- name: Proposer
+  description: Ranks the best confirmed repeater ahead from position, listings and liveness. Feeds voice and the head unit in both modes, and SubBandController in full mode.
+  satisfies: [ISC-55]
+  depends_on: [PositionService, ListingsStore, IdConfirmer, LivenessModel]
+  parallelizable: true
+
 - name: SubBandController
-  description: Owns the Sub band; enforces squelch/TX guards, hysteresis and the accept button. Never touches Main.
+  description: Owns the Sub band in full mode; enforces squelch/TX guards, hysteresis and the accept button. Never touches Main.
   satisfies: [ISC-8, ISC-9, ISC-10, ISC-11, ISC-28, ISC-31]
-  depends_on: [CivDriver]
+  depends_on: [CivDriver, Proposer]
   parallelizable: false
 
 - name: PositionService
@@ -318,21 +376,21 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: LivenessModel
-  description: Per-pass heard/silent records, liveness score across trips, dead-listing flags.
-  satisfies: [ISC-21, ISC-22, ISC-23]
-  depends_on: [RadioScanner, PositionService]
+  description: Per-pass heard/silent records tagged with receiver and mode, liveness score across trips, dead-listing flags. SDR passes drive it; RadioScanner adds radio passes when the radio is connected.
+  satisfies: [ISC-21, ISC-22, ISC-23, ISC-54]
+  depends_on: [SdrDiscovery, PositionService]
   parallelizable: true
 
 - name: SdrDiscovery
-  description: RTL-SDR wideband capture and channelizer over the 2 m and 70 cm output segments; pauses on TX.
-  satisfies: [ISC-20, ISC-33]
-  depends_on: [PositionService, CivDriver]
+  description: RTL-SDR wideband capture and channelizer over the 2 m and 70 cm output segments; marks itself blinded during a nearby transmission (radio TX state in full mode, sample clipping in either mode).
+  satisfies: [ISC-20, ISC-33, ISC-56]
+  depends_on: [PositionService]
   parallelizable: true
 
 - name: VoiceAndButton
-  description: Offline TTS announcements and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack).
+  description: Offline TTS announcements and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack). Accept reaches SubBandController only in full mode.
   satisfies: [ISC-27, ISC-28, ISC-37, ISC-38]
-  depends_on: [SubBandController, DashDesignPack]
+  depends_on: [Proposer, DashDesignPack]
   parallelizable: true
 
 - name: DashDesignPack
@@ -344,7 +402,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - name: DashDisplay
   description: Pico 2 head unit firmware. Draws current/next repeater and system health on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
   satisfies: [ISC-35, ISC-36, ISC-45, ISC-46, ISC-47]
-  depends_on: [DashDesignPack, SubBandController, PositionService]
+  depends_on: [DashDesignPack, Proposer, PositionService]
   parallelizable: true
 
 - name: HeadUnitEnclosure
@@ -382,4 +440,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-03: Jet submitted RepeaterBook's distributed-app request the same day; what was submitted is recorded in `docs/repeaterbook-token-request.md`. After approval: generate a per-user token at `/user/api_apps.php`, run the first live pull (OR, CA, NV, AZ), confirm `FIELD_KEYS` and the `state_id` format, then write `docs/data-setup.md` (ISC-49). To keep its answers true: each pull now replaces its region's listings, so anything RepeaterBook no longer returns is deleted ("minimum data reasonably necessary"), and "Data courtesy of RepeaterBook.com." with a link is in the README and printed after every pull. The form also commits the setup guide and the phone view's footer to that credit line. ISC-49's doc and the G1 design pack carry it.
 - 2026-12-03: Added the MIT license (Jet approved it with "commit and push"; commit abf6a97). The RepeaterBook request said "Open source," and a public repo without a license isn't. The license covers Repeater Scout's code and docs, never RepeaterBook's data, and the README says so.
 - 2026-12-04: The SDR is now a Nooelec NESDR SMArt v5 (RTL2832U, R860 tuner, 0.5 ppm TCXO), bought from Nooelec's Amazon store (Jet). RTL-SDR Blog discontinued the V4 and warns that many V4 marketplace listings are fakes. RTL-SDR Blog has no V5 yet (no news expected before 2027), so "RTL-SDR V5" listings are clones or Nooelec's v5. Losing the V4's HF and extra front-end filtering doesn't matter much here: Repeater Scout only listens on 2 m and 70 cm, and filtering can't stop the Icom's in-band transmissions anyway (the limiter and ISC-33 handle those). If strong out-of-band signals such as FM broadcast or pagers overload it on the road, an FM notch or 2 m / 70 cm bandpass filter is the fix for that, not for the Icom. A genuine RTL-SDR Blog V3 is the equal fallback. The V4L (Lite) was passed over: it handles strong signals no better than the V3, and one reader reports it needs drivers built from source on Raspberry Pi OS.
+- 2026-12-04: Jet plans to build Repeater Scout by the end of December and make the first drive in January without the Icom. Jet: "Make sure this works equally well if it's just collecting data vs. also controlling the radio." So the radio is optional at runtime. It's one build with two modes, collect (SDR and GPS only) and full (also the radio), picked by whether the radio answers on CI-V. This isn't a v1/v2 split; the "whole enchilada" decision stands. Collect-mode data has to count fully on later trips, so the data path (SdrDiscovery, IdConfirmer, LivenessModel and a new Proposer) no longer depends on CivDriver or SubBandController, and every record names its receiver and mode (ISC-51 to ISC-56). ISC-29 and ISC-33 were reworded so neither assumes the radio: drive-end works from GPS alone, and the isolation measurement gates the first drive with the Icom aboard, not the January drive. The limiter stays inline on every drive. A transmitter in the truck without CI-V (for example a handheld) would blind the SDR and fake "silent" passes, so ISC-56 makes clipping mark those seconds as blinded. The January drive needs every feature except CivDriver, SubBandController and RadioScanner.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); RepeaterBook's JSON key names and whether `state_id` is zero-padded (confirm on the first live pull; `FIELD_KEYS` in `tools/rb_pull.py` is the place to fix them); RepeaterBook's `state_id` values for Canadian provinces and Mexican states.

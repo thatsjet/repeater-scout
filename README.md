@@ -14,6 +14,8 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset, tone). One button press, or one touch on the radio, and you're on it. Main stays yours.
 5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
 
+**No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still announces the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
+
 ## Safety rules
 
 - **Repeater Scout never transmits.** No kerchunking, no beacons, no automatic IDs. It only changes receive settings and tones; you always key the mic.
