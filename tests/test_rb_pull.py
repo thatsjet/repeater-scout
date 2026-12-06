@@ -119,6 +119,7 @@ class ConfigTests(unittest.TestCase):
     def test_gitignore_keeps_data_and_secrets_out(self):
         ignored = (ROOT / ".gitignore").read_text().split()
         self.assertIn("data/", ignored)
+        self.assertIn("exports/", ignored)
         self.assertIn(".env", ignored)
 
 

@@ -8,7 +8,7 @@ phase: observe
 progress: 1/56
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-04T12:49:37-08:00
+updated: 2026-12-06T09:33:31-08:00
 ---
 
 ## Problem
@@ -41,10 +41,10 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 
 ## Constraints
 
-- Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground).
+- Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground, tip = speaker audio), so a mono CT-17 plug must be re-terminated as a stereo plug with nothing on the tip.
 - Compute is a Raspberry Pi 5 mounted out of sight in the cab, booting from NVMe. The cab reaches Arizona summer temperatures.
 - Power comes from Jet's Jackery Explorer: its 12 V car port, through a plug fused at 5 A, into a 5 V/5 A converter.
-- The dash head unit is a Raspberry Pi Pico 2 with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed ASA enclosure with a sun hood. It connects to the Pi with one USB cable. PLA and PETG soften at dash temperatures, so they aren't used.
+- The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed ASA enclosure with a sun hood. It connects to the Pi with one USB cable. PLA and PETG soften at dash temperatures, so they aren't used.
 - The SDR is a Nooelec NESDR SMArt v5 (an RTL-SDR with a 0.5 ppm TCXO) on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
 - A 2 m / 70 cm bandpass filter does not protect the SDR from the ID-5100's own transmissions (they are in-band).
 - Position comes from a USB GPS dongle. A fix older than 30 seconds is treated as no fix.
@@ -105,10 +105,10 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Data and offline**
 
-- [ ] ISC-24: At home, Repeater Scout pulls the analog 2 m and 70 cm listings for the operator's area of operation (AO) from the RepeaterBook API, using the operator's own token, into the local database (`tools/rb_pull.py`).
+- [ ] ISC-24: At home, Repeater Scout imports the operator's own RepeaterBook Plus Route Search exports (the analog 2 m and 70 cm listings along the routes they drive) into the local database, keeping each repeater's position, callsign, frequencies and tones. Each route needs two files: the CSV export and the Icom Repeater Group List, matched row by row.
 - [ ] ISC-25: Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes).
 - [ ] ISC-26: Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card.
-- [ ] ISC-49: `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own AO: a RepeaterBook account, the token request (or the per-user token once Repeater Scout is an approved app), setting the token and contact email, choosing their regions, running the pull, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their AO.
+- [ ] ISC-49: `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own routes: a one-month RepeaterBook Plus subscription, a Route Search per route, the export format Repeater Scout reads, downloading the files before cancelling, running the import, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their routes.
 
 **Operator interface**
 
@@ -126,7 +126,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-35: The dash display shows the repeater currently on Sub (or "no radio" in collect mode) and the proposed next repeater.
 - [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
 - [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
-- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down.
+- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi.
 - [ ] ISC-39: Anti: no in-motion function is reachable only through the display; each works by button plus voice.
 - [ ] ISC-40: The button set and the display layout are defined in a G1 design pack that Jet approves before any display or button code is written.
 - [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
@@ -144,7 +144,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
 - [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
 - [ ] ISC-56: Anti: Repeater Scout never records a heard or silent pass while the SDR is blinded by a nearby transmitter. It knows it's blinded from the radio's transmit state in full mode (ISC-6) and from SDR sample clipping in either mode, and logs those seconds as blinded only. Probe: a replay with an injected near-overload carrier yields zero heard or silent records for that window.
-- [x] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/` and `.env`). Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. It's an "always" check, so re-run the probe before every push that touches the pull tool.
+- [x] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/`, `exports/` and `.env`). Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. Evidence 2026-12-06 (uncommitted): Jet's Plus exports sit in `exports/`, which is now `.gitignore` line 4; `git status --untracked-files=all` lists none of them; the same test now also asserts `exports/`. It's an "always" check, so re-run the probe before every push that touches the pull tool, the importer or a sample export.
 
 ## Test Strategy
 
@@ -205,15 +205,15 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 - isc: ISC-24
   type: integration-test
-  check: pull against a local stub of the API, then one live pull of the AO
-  threshold: every 2 m / 70 cm analog record lands with frequency, input, tones and position; nothing outside 144–148 / 420–450 MHz; 429 waits, auth and redirect errors stop with no retry; token never printed
-  tool: tests/test_rb_pull.py + tools/rb_pull.py with a real token
+  check: import a synthetic sample export (never real RepeaterBook data in the repo), then one real export of Jet's route
+  threshold: every 2 m / 70 cm analog record lands with frequency, input, tones, position and callsign; nothing outside 144–148 / 420–450 MHz; an export format without position is refused with a clear message
+  tool: import tests + the importer (not yet written) with Jet's own export
 
 - isc: ISC-49
   type: walkthrough
   check: a person new to Repeater Scout follows only docs/data-setup.md from a fresh clone
   threshold: filled listings database for their own AO, with no help beyond the doc
-  tool: fresh clone + their own RepeaterBook account
+  tool: fresh clone + their own RepeaterBook Plus subscription
 
 - isc: ISC-25
   type: field-test
@@ -253,9 +253,9 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 - isc: ISC-38
   type: anti-probe
-  check: short presses (0.2 s, 1 s, 2.5 s) of the shutdown button
+  check: short presses (0.2 s, 1 s, 2.5 s) of the shutdown button, plus brief presses of the J2 dash power button and the onboard power button
   threshold: Pi stays up after every one
-  tool: bench press test + uptime
+  tool: bench press test + uptime; logind.conf shows HandlePowerKey=ignore
 
 - isc: ISC-33
   type: bench-measurement
@@ -358,7 +358,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: ListingsStore
-  description: SQLite store; RepeaterBook API pull for the operator's AO at home (tools/rb_pull.py) and the setup doc that lets any user do it; SD-card CSV export for the radio.
+  description: SQLite store; at-home import of the operator's own RepeaterBook Plus Route Search exports, and the setup doc that lets any user do it; SD-card CSV export for the radio.
   satisfies: [ISC-24, ISC-26, ISC-49, ISC-50]
   depends_on: []
   parallelizable: true
@@ -400,7 +400,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: DashDisplay
-  description: Pico 2 head unit firmware. Draws current/next repeater and system health on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
+  description: Pico 2 W head unit firmware. Draws current/next repeater and system health on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
   satisfies: [ISC-35, ISC-36, ISC-45, ISC-46, ISC-47]
   depends_on: [DashDesignPack, Proposer, PositionService]
   parallelizable: true
@@ -441,4 +441,24 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-03: Added the MIT license (Jet approved it with "commit and push"; commit abf6a97). The RepeaterBook request said "Open source," and a public repo without a license isn't. The license covers Repeater Scout's code and docs, never RepeaterBook's data, and the README says so.
 - 2026-12-04: The SDR is now a Nooelec NESDR SMArt v5 (RTL2832U, R860 tuner, 0.5 ppm TCXO), bought from Nooelec's Amazon store (Jet). RTL-SDR Blog discontinued the V4 and warns that many V4 marketplace listings are fakes. RTL-SDR Blog has no V5 yet (no news expected before 2027), so "RTL-SDR V5" listings are clones or Nooelec's v5. Losing the V4's HF and extra front-end filtering doesn't matter much here: Repeater Scout only listens on 2 m and 70 cm, and filtering can't stop the Icom's in-band transmissions anyway (the limiter and ISC-33 handle those). If strong out-of-band signals such as FM broadcast or pagers overload it on the road, an FM notch or 2 m / 70 cm bandpass filter is the fix for that, not for the Icom. A genuine RTL-SDR Blog V3 is the equal fallback. The V4L (Lite) was passed over: it handles strong signals no better than the V3, and one reader reports it needs drivers built from source on Raspberry Pi OS.
 - 2026-12-04: Jet plans to build Repeater Scout by the end of December and make the first drive in January without the Icom. Jet: "Make sure this works equally well if it's just collecting data vs. also controlling the radio." So the radio is optional at runtime. It's one build with two modes, collect (SDR and GPS only) and full (also the radio), picked by whether the radio answers on CI-V. This isn't a v1/v2 split; the "whole enchilada" decision stands. Collect-mode data has to count fully on later trips, so the data path (SdrDiscovery, IdConfirmer, LivenessModel and a new Proposer) no longer depends on CivDriver or SubBandController, and every record names its receiver and mode (ISC-51 to ISC-56). ISC-29 and ISC-33 were reworded so neither assumes the radio: drive-end works from GPS alone, and the isolation measurement gates the first drive with the Icom aboard, not the January drive. The limiter stays inline on every drive. A transmitter in the truck without CI-V (for example a handheld) would blind the SDR and fake "silent" passes, so ISC-56 makes clipping mark those seconds as blinded. The January drive needs every feature except CivDriver, SubBandController and RadioScanner.
-- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); RepeaterBook's JSON key names and whether `state_id` is zero-padded (confirm on the first live pull; `FIELD_KEYS` in `tools/rb_pull.py` is the place to fix them); RepeaterBook's `state_id` values for Canadian provinces and Mexican states.
+- 2026-12-04: Wrote `docs/build-guide.md` (Jet: "let's do a build guide, like basically step by step, where do you start, when do you need each piece, wiring, all of it"). It runs in order: isolation first, Pi, power, SDR and GPS, voice, head unit, J2 button, truck install, shakedown drive, then the radio after January. Checking facts against Raspberry Pi's docs, Pimoroni's driver source and the hardware listings turned up six things:
+  - The shopping list had told Jet to confirm a *mono* CI-V plug. That was wrong: SP2's tip carries speaker audio and CI-V is on the ring (community reports, which match the constraint above). It's now corrected.
+  - No part gave the Pi a voice. The Pi 5 has no headphone jack, so a USB-audio speaker is recommended, pending Jet.
+  - On Raspberry Pi OS Lite, one press of the power button or J2 shuts a running Pi down. `HandlePowerKey=ignore` stops that, and ISC-38 now covers it.
+  - The M.2 HAT+ fits the official Pi 5 case only with the lid and fan removed, so the Active Cooler is required.
+  - The red Adafruit 3489 buttons' series LEDs need 5 V. Jet then chose the clear 3491 instead ("easier to see in the dark anyway"). Its parallel LEDs run straight from a Pico pin at 3.3 V, about 2 mA each, so no transistors are needed. The transistor circuit stays in the guide as the full-brightness option.
+  - Pimoroni's MicroPython v1.29.0-2 has a Pico 2 build, which closes that shopping-list caveat.
+  - Also confirmed: on the Pi 5, `POWER_OFF_ON_HALT=1` needs no `WAKE_ON_GPIO`. `PSU_MAX_CURRENT=5000` replaces `usb_max_current_enable=1` as the way to lift the 600 mA USB limit on the non-PD converter.
+- 2026-12-06: RepeaterBook declined Repeater Scout's API request as too similar to its RepeaterBook Connect product, an app subscription that sends a listing's frequency, offset and tone to a radio. `tools/rb_pull.py` has no token to run with. Their email said they aren't asking Jet not to build Repeater Scout, only not to call the API for the data. Jet read the Plus Terms of Use and judged that each user exporting their own data under their own account is a different thing, and fine as is. Jet: advise users to "sign up for repeaterbook plus for one month $2.99, and do a route search", save the routes they travel, then cancel. RepeaterBook's own pages (read 2026-12-06) confirm:
+  - Plus costs $2.99 a month or $19.99 a year, and it renews automatically until cancelled.
+  - Route Search is Plus-only. It runs from a start to a destination through optional stops, with a corridor of 10 to 50 miles each side, and shows only open, on-air repeaters.
+  - The pages don't say what a lapsed account keeps, so the docs say to download every export before cancelling.
+  - The only Route Search export the wiki documents is a printable PDF (its KML status conflicts). Plus's Radio Plan lists CHIRP, Icom and RT Systems exports. No published field list shows both position and callsign for any of them, and Repeater Scout needs both, so the import format waits for Jet's first real export.
+  ISC-24 and ISC-49 were rewritten around the export, and the README now carries the advice. ISC-50 is unchanged: RepeaterBook's exports exist for programming your own radio, Repeater Scout uses one user's export on that user's own Pi and radio, the repo still ships no listings, and the "Data courtesy of RepeaterBook.com." credit stays.
+- 2026-12-06: Jet's first Plus export (his Oregon to Arizona route, 348 repeaters: OR 144, AZ 99, NV 79, WA 23, CA 3) settled the import format. Three exports were compared:
+  - **Icom Repeater Group List** (Repeater Name "Near City", comma, tone squelch Off): position for all 348 (242 exact, 106 approximate), callsign, frequency, offset and mode. It has only one tone column, and the 10 DCS repeaters come out as tone OFF. The exporter appends a digit to repeated callsigns (146 rows), and the 2 listings without a callsign come out as NOCALL.
+  - **CSV:** separate uplink and downlink tones (17 repeaters list a different downlink tone, and 135 list none), DCS codes, linked systems (AllStar, EchoLink, IRLP and others), county and state. It has no position.
+  - **ID-5100 memory export:** nothing the other two lack, so it's dropped.
+  The CSV and the group list hold the same repeaters in the same order: 346 of 348 rows match on frequency and base callsign, and the other 2 are the callsign-less listings. So ISC-24 imports both, matched row by row, with each row checked on frequency and base callsign, and a mismatch stops the import. Every listing is in 144–148 or 420–450 MHz. The exports live in `exports/`, now in `.gitignore` (ISC-50's test checks it).
+- 2026-12-06: The head unit's board is a Pico 2 W (Jet). It has the same RP2350 and header pinout as the Pico 2, plus a CYW43439 wireless chip on internal pins GP23, GP24, GP25 and GP29. The build guide's pin plan uses none of those (GP0–GP5, GP9–GP11, GP21, GP22, GP26). The Wi-Fi stays off, because the head unit talks to the Pi over USB only, and it runs Pimoroni's `pico2_w` build from release v1.29.0-2 (confirmed in the release assets).
+- Open: which USB speaker carries the voice (build guide step 4); CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.

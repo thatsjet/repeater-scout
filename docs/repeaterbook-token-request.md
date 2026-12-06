@@ -1,6 +1,6 @@
 # RepeaterBook API access request
 
-**Status:** submitted 2026-12-03 through the "I develop or maintain a distributed app" form at https://www.repeaterbook.com/api/token_request.php. Waiting on RepeaterBook's review.
+**Status:** submitted 2026-12-03 through the "I develop or maintain a distributed app" form at https://www.repeaterbook.com/api/token_request.php. **Denied** (reported 2026-12-06): RepeaterBook found Repeater Scout too similar to its RepeaterBook Connect product. Their email said they weren't asking for Repeater Scout not to be built, only for it not to call the API for the data. Listings now come from each user's own RepeaterBook Plus export (see the README's [Repeater data](../README.md#repeater-data) section). This file stays as the record of what was asked.
 
 This is a record of what was submitted, so follow-up questions can be answered consistently and the setup guide (ISA ISC-49) can build on it. The contact name and email came from the submitter's RepeaterBook account and aren't recorded here.
 

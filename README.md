@@ -33,11 +33,12 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | CI-V USB cable (3.5 mm, CT-17 compatible) | Pi to radio | To buy |
 | USB GPS dongle | Position for every observation | Have |
 | Dual-band mag-mount antenna | Dedicated receive antenna on the cab roof, about 8 ft from the Icom's antenna | Have |
-| Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | To buy |
+| Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | Have |
 | Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
-| Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have the Jackery; plug and converter to buy |
-| NVMe drive + M.2 adapter | Storage that survives constant logging | To buy |
-| Dash head unit: Pico 2, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | To buy |
+| Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have |
+| NVMe drive + M.2 adapter | Storage that survives constant logging | M.2 HAT+ bought; 2230 drive ordered |
+| USB speaker | Speaks the announcements (the Pi 5 has no headphone jack) | To choose |
+| Dash head unit: Pico 2 W, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | Have the Pico 2 W; screen and buttons to buy |
 | 3D-printed ASA enclosure | Houses the head unit, with a sun hood | To design and print |
 | Dash power button on the Pi 5's J2 pads | Boots the Pi | To wire |
 | Clip-on ferrites, short USB extension, flat coax pass-through | Noise control and cable routing | Have |
@@ -46,7 +47,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 **Why the limiter matters:** two antennas 8 ft apart only isolate each other by about 20 to 30 dB on 2 m. A 50 W transmission still reaches the SDR at roughly +17 to +27 dBm. A 2 m / 70 cm bandpass filter does not help, because the Icom transmits inside that band. Cheap limiters are themselves rated for only +20 dBm, so the real isolation gets measured with a NanoVNA before the SDR rides on the roof antenna.
 
-Links and buying notes for every part: [`docs/shopping-list.md`](docs/shopping-list.md).
+Links and buying notes for every part: [`docs/shopping-list.md`](docs/shopping-list.md). The order to build it in, with wiring and a check for each step: [`docs/build-guide.md`](docs/build-guide.md).
 
 ## What gets built
 
@@ -60,6 +61,17 @@ Everything below ships together as one build. There's no staged version 1 and ve
 - **Dash head unit, voice and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big buttons, night dimming), spoken announcements, and a phone view over the Pi's Wi-Fi hotspot. The head unit and phone view go through a design review before any UI code is written.
 - **Power and shutdown.** Runs from the Jackery. When the drive ends, Repeater Scout counts down 60 seconds and shuts itself down unless you press a button, and a dash power button boots it again.
 
+## Repeater data
+
+Repeater Scout starts from RepeaterBook's listings, and each user gets their own. RepeaterBook declined API access for Repeater Scout, so the listings come from a RepeaterBook Plus export instead:
+
+1. Subscribe to [RepeaterBook Plus](https://www.repeaterbook.com/rbplus/) for one month ($2.99 in December 2026). It renews automatically until you cancel.
+2. Run a Route Search for each route you drive. Route Search is a Plus-only feature.
+3. Export each route's results twice: once as **CSV**, and once as **Icom → Repeater Group List (near repeater)** with Repeater Name "Near City", comma separator and tone squelch Off. Save both in the repo's `exports/` folder, which git ignores. RepeaterBook doesn't say what the account keeps after you cancel, so don't rely on it.
+4. Cancel if you don't plan to use Plus again. Another month later refreshes your routes.
+
+Repeater Scout reads both files. The group list carries each repeater's position. The CSV carries separate uplink and downlink tones, DCS codes and linked systems (AllStar, EchoLink, IRLP). Both list the same repeaters in the same order. The step-by-step guide, `docs/data-setup.md`, gets written along with the importer.
+
 ## Open questions
 
 - The ID-5100A's CI-V address (probably 8Ch) and baud rate.
@@ -68,13 +80,13 @@ Everything below ships together as one build. There's no staged version 1 and ve
 
 ## Credit
 
-Repeater listings: Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com). Repeater Scout ships no RepeaterBook data; each user pulls the listings for their own area with their own RepeaterBook API token.
+Repeater listings: Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com). Repeater Scout ships no RepeaterBook data; each user exports the listings for their own routes from their own RepeaterBook Plus account (see [Repeater data](#repeater-data)).
 
 Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/2126860555306598897): a phone, an SDR and an IC-705 working through a 630-mile trip.
 
 ## Status
 
-Planning. The only code so far is `tools/rb_pull.py`, the home-side tool that pulls RepeaterBook listings for your own area; it's waiting on RepeaterBook API approval before its first live run.
+Planning, with the build guide written and parts on order. The only code so far is `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so it can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
 
 ## License
 

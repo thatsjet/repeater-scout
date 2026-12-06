@@ -1,0 +1,457 @@
+# Repeater Scout build guide
+
+This is the order to build Repeater Scout in, from parts on the bench to the first drive. It aims at the January drive in **collect mode** (SDR and GPS, no radio connected) and adds the radio afterward. Each step lists the parts it needs, how to wire them, and how you know it worked. ISC numbers point at the matching criteria in [`ISA.md`](../ISA.md). Part links and buying notes are in [`shopping-list.md`](shopping-list.md).
+
+Two rules hold the whole way through. Nothing in this build transmits. And nothing taps the truck's wiring: power comes from the Jackery.
+
+Written 2026-12-04, before most parts arrived. Steps marked **check** depend on something only the real part can confirm.
+
+## The order at a glance
+
+| Step | What | Parts it needs | Needed for January? |
+|------|------|----------------|---------------------|
+| [0](#step-0-measure-antenna-isolation-start-here) | Measure antenna isolation | NanoVNA, Icom, mag mount (all on hand) | Yes, if the Icom rides in the truck |
+| [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, case, any USB-C supply, 2-pin header | Yes |
+| [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
+| [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
+| [4](#step-4-voice-output) | Voice output | USB speaker (**not on the shopping list yet**) | Yes |
+| [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, 10 ft cable | Yes |
+| [6](#step-6-the-dash-power-button) | Dash power button | Header from step 1, two-conductor wire, a button | Yes |
+| [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, ferrites, flat pass-through | Yes |
+| [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
+| [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug, small USB hub | No |
+
+The CI-V cable is the only part on the shopping list the January drive doesn't need.
+
+**While parts are on the way:**
+
+- Do step 0. Everything it needs is already on hand, and its result decides whether the cheap limiter is enough.
+- Hold the G1 design review for the head unit (screen layout and button set). The head unit's firmware and enclosure both wait on it (ISC-40), and it needs no parts.
+- Choose the voice speaker (step 4) and order it with the small parts below.
+- When the CanaKit order lands, check the case and cooling against step 1 before assembling anything.
+
+## Tools and small parts
+
+These aren't on the shopping list:
+
+- Soldering iron, solder and flux, plus a multimeter.
+- A crimper with insulated butt splices, or solder and heat-shrink, for the 12 V leads.
+- Hookup wire: 22 AWG stranded for the buttons, plus a two-conductor run (twisted pair is ideal) about as long as the head unit cable, for the dash power button.
+- A 2-pin 2.54 mm header and a 2-pin Dupont lead for J2.
+- Only if the button LEDs turn out too dim by day: one 2N3904 transistor and one 1 kΩ resistor per button (step 5).
+- A USB-A inline power meter, to prove the head unit stays under 1 W (ISC-46).
+- Velcro, zip ties, and a strap for the Jackery.
+- For step 1, either an Ethernet cable plus a keyboard and monitor, or a microSD card.
+- For step 9 only, a solderable 3.5 mm stereo (TRS) plug.
+
+## How it all connects
+
+```mermaid
+flowchart TB
+    subgraph roof["Cab roof"]
+        icomAnt["Icom antenna"]
+        magMount["Dual-band mag mount"]
+    end
+
+    subgraph cab["Cab, out of sight"]
+        jackery["Jackery<br/>12 V car port"]
+        plug["Fused plug<br/>5 A fuse"]
+        conv["12 V to 5 V/5 A<br/>converter"]
+        pi["Raspberry Pi 5<br/>Active Cooler + SSD kit"]
+        limiter["RF limiter"]
+        sdr["NESDR SMArt v5"]
+        gps["GPS dongle"]
+    end
+
+    subgraph dash["Dash"]
+        head["Head unit<br/>Pico 2 W, screen, buttons"]
+        speaker["USB speaker"]
+        pwrBtn["Dash power button"]
+    end
+
+    radio["Icom ID-5100A<br/>SP2 jack"]
+
+    icomAnt -.-|"as far apart as the roof allows (~8 ft)<br/>isolation of at least 33 dB, step 0"| magMount
+    radio ---|"coax"| icomAnt
+    magMount -->|"coax (SMA), flat door<br/>pass-through if needed"| limiter
+    limiter --> sdr
+    sdr -->|"6 in USB extension<br/>USB 2 port"| pi
+    gps -->|"USB 2 port"| pi
+    jackery --> plug --> conv
+    conv -->|"USB-C power"| pi
+    pi -->|"10 ft USB, USB 3 port"| head
+    pi -->|"USB 3 port"| speaker
+    pwrBtn -->|"two wires to the J2 pads"| pi
+    radio -.->|"step 9 only: CI-V cable,<br/>through a USB 2 hub"| pi
+```
+
+Dashed lines are a measurement (the two antennas) or a connection that waits until step 9 (the CI-V cable). GitHub draws this diagram; a plain text viewer shows its source.
+
+**USB ports on the Pi 5** (two black USB 2 ports, two blue USB 3 ports):
+
+| Port | Device | Why |
+|------|--------|-----|
+| USB 2 (black) | NESDR, on the 6 in extension | Keeps the dongle away from the Pi's own noise |
+| USB 2 (black) | GPS dongle | |
+| USB 3 (blue) | Head unit | |
+| USB 3 (blue) | Speaker | |
+| Step 9 | CI-V cable | That's five devices for four ports, so step 9 adds a small USB 2 hub for the GPS and the CI-V cable |
+
+None of these devices is USB 3, so nothing runs at USB 3 speed. That matters because USB 3 traffic is a known noise source for GPS and SDR reception.
+
+The Pi's 40-pin GPIO header carries nothing. The SSD kit's stacking header passes it through for later.
+
+---
+
+## Step 0: Measure antenna isolation (start here)
+
+This step comes first because everything it needs is on hand, and its result can change what you buy. It's ISC-33. It must be passed before any drive with the Icom in the truck, connected or not.
+
+**Why:** the Icom puts out 50 W (+47 dBm). The roof antenna picks up whatever the two antennas fail to isolate. The cheap limiter protects the SDR, but it only survives +20 dBm itself. The pass mark keeps 6 dB of margin under that: +47 − isolation ≤ +14 dBm, so **isolation must be at least 33 dB at both 146 and 446 MHz**.
+
+1. Put the mag mount where it will ride: on the cab roof, as far from the Icom's antenna as the roof allows. Mark the spot with painter's tape. Moving it later changes the isolation, so measure again if you move it.
+2. Turn the Icom off and disconnect its antenna coax from the radio. Never transmit while the NanoVNA is attached to either antenna.
+3. Calibrate the NanoVNA with the two test leads you'll use: full SOLT calibration, with the through standard joining the two lead ends. Do one sweep of 144–148 MHz and one of 440–450 MHz. Two narrow sweeps read more cleanly than one wide one.
+4. Connect port 1 (CH0) to the Icom's antenna coax, at the end that plugs into the radio, using whatever adapter gets it to SMA. Connect port 2 (CH1) to the roof antenna's coax, at the end that will plug into the limiter. Measuring at those ends counts both coax runs, which is the real path.
+5. Read S21 (LOGMAG) at 146 MHz and at 446 MHz. Isolation is the S21 reading with its minus sign dropped: S21 of −31 dB means 31 dB of isolation.
+6. Record the readings in `docs/rf-isolation.md` with this table:
+
+   | Date | Roof antenna position | S21 at 146 MHz | S21 at 446 MHz | Power at the SDR end (47 − isolation) | Pass (≤ +14 dBm)? |
+   |------|-----------------------|----------------|----------------|---------------------------------------|-------------------|
+
+**If it fails:** first try the far front corner of the roof and measure again. If it still fails, the ISA's options are a higher-power limiter or a coax relay that disconnects the SDR whenever the Icom transmits. Whichever you choose, the SDR doesn't ride on the roof antenna with the Icom aboard until a measurement passes.
+
+**Done when:** both readings pass and are recorded (ISC-33).
+
+## Step 1: The Pi on the bench
+
+**Parts:** Pi 5, Active Cooler, Raspberry Pi SSD Kit (M.2 HAT+, SSD, 16 mm stacking header, spacers, ribbon), the CanaKit case, a 2-pin header, and any USB-C supply for now.
+
+**Check the case and cooling first.** Raspberry Pi's documentation says the full-size M.2 HAT+ fits the official Raspberry Pi 5 case *only with the lid and the case fan removed*, and that the Active Cooler fits underneath the HAT+. If CanaKit sent the official case, build it as base plus Active Cooler plus HAT+ on top, with no lid. If CanaKit's "fan/heat sinks" turn out to be stick-on heat sinks plus the case fan rather than the Active Cooler, get the Active Cooler: with the lid off, nothing else moves air across the chip. A vented ASA top that clears the HAT+ can be printed later.
+
+**Assembly order:**
+
+1. **Solder the J2 header now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder the 2-pin header on, and check that it clears the case base and the Active Cooler.
+2. **Fit the Active Cooler.** Peel the film off the thermal pads, push its two pins into the mounting holes, and plug its cable into the FAN connector.
+3. **Fit the stacking header.** Press the 16 mm stacking header onto the GPIO pins until every pin is seated. It can face either way.
+4. **Connect the ribbon at the Pi end.** Lift the latch on the Pi's PCIe connector from both sides, insert the ribbon with its metal contacts facing the USB ports, and press the latch down evenly.
+5. **Fit the spacers and the SSD.** Screw the spacers on, put the SSD into the HAT+'s M.2 slot, and secure it with its screw.
+6. **Fit the HAT+.** Seat it on the stacking header, insert the ribbon into its connector with the copper contacts facing up, and close that latch.
+7. Set the stack in the case base.
+
+**Bench power:** any USB-C supply that gives 5 V at 3 A or more is fine for now. On a 3 A supply the Pi limits USB devices to 600 mA in total, which doesn't matter until step 3.
+
+**Install the OS onto the NVMe.** Use whichever route you have the gear for:
+
+- **Network install (no SD card).** You need Ethernet, a keyboard and a monitor on the micro-HDMI port. Boot with no SD card and hold Shift. Raspberry Pi Imager loads over the network.
+- **microSD first.** Flash Raspberry Pi OS (with desktop) to a microSD card with Imager on the Mac and boot from it. Then run Imager on the Pi, with a screen attached or over VNC, and write to the NVMe. Remove the card afterward.
+
+Either way, pick **Raspberry Pi OS Lite (64-bit)** with the **NVMe drive** as the target. In Imager's customization screen, set the hostname (for example `scout`), your username, SSH with your public key, the home Wi-Fi and the time zone. With no SD card inserted, the Pi 5 boots from the NVMe.
+
+**Then, over SSH:**
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo rpi-eeprom-update -a        # latest bootloader
+sudo rpi-eeprom-config --edit    # add the line below, keep the existing lines
+```
+
+```ini
+POWER_OFF_ON_HALT=1
+```
+
+That line lets a halted Pi drop to about 0.01 W, and the power button (or J2) still boots it.
+
+Next, stop a bump on the power button from shutting the Pi down. On Raspberry Pi OS Lite a single press shuts it down, and J2 behaves the same way. Shutdown belongs to the head unit's 3-second long-press instead (ISC-37, ISC-38). Edit `/etc/systemd/logind.conf`, set `HandlePowerKey=ignore`, and reboot. Booting a halted Pi happens in the power chip, not in Linux, so the button still boots it.
+
+**Done when:**
+
+- `findmnt /` shows an `nvme` device (ISC-34).
+- `sudo rpi-eeprom-config` shows `POWER_OFF_ON_HALT=1` (ISC-44).
+- A brief press of the onboard power button on a running Pi does nothing (ISC-38).
+- After `sudo halt`, a press boots it again.
+
+## Step 2: Power from the Jackery
+
+**Parts:** the fused 12 V plug, the PlusRoc 12 V to 5 V/5 A converter, and the Jackery.
+
+```
+Jackery 12 V car port
+   |
+fused plug (swap in a 5 A fuse) ---- + lead ---- splice ---- converter IN +
+                                 \-- - lead ---- splice ---- converter IN -
+                                                             converter USB-C ---> Pi 5 power input
+```
+
+1. **Swap the plug's 15 A fuse for a 5 A fuse of the same type.** The converter only draws about 2.5 to 3 A at 12 V.
+2. **Find the + lead with the multimeter.** Plug it into the Jackery, turn the car port on, and measure. Don't trust the wire colors. The plug's center pin is +.
+3. **Join the plug's leads to the converter's input,** + to + and − to −. Use crimped butt splices or solder, cover each joint with heat-shrink, and add strain relief: a truck vibrates for hours.
+4. **Plug the converter into the Pi and boot.** Check the supply:
+
+   ```bash
+   vcgencmd pmic_read_adc EXT5V_V   # expect about 5.0-5.2 V
+   vcgencmd get_throttled           # 0x0 means no undervoltage so far
+   ```
+
+5. **Tell the Pi the supply can deliver 5 A.** The converter doesn't negotiate USB-C PD, so without this the Pi holds USB devices to 600 mA. Run `sudo rpi-eeprom-config --edit`, add `PSU_MAX_CURRENT=5000`, and reboot. Only do this on the real 5 A converter, never on a 3 A bench supply.
+6. **Load test.** Install a stress tool with `sudo apt install stress-ng`. Run `stress-ng --cpu 4 --timeout 20m` while watching `vcgencmd measure_temp` and `vcgencmd get_throttled`. Afterward `get_throttled` should still read `0x0`.
+7. **Read the Jackery's output display.** Note the watts while idle, under load, and after `sudo halt`, when it should read close to zero. Also check that the car port doesn't switch itself off under the light load. Runtime is roughly the Jackery's watt-hours × 0.85 ÷ the running watts.
+
+**Done when:**
+
+- `get_throttled` is `0x0` after the load test.
+- The halted draw reads close to zero.
+- The watts are written down (ISC-44).
+
+## Step 3: SDR and GPS
+
+**Parts:** NESDR SMArt v5, RF limiter, 6 in USB extension, GPS dongle, and the mag mount, set on a metal sheet near a window for now.
+
+**The RF chain:** antenna coax → limiter → the SDR's SMA input. Keep the limiter right at the SDR. If it's marked IN and OUT, IN faces the antenna. Finger-tight is enough for SMA.
+
+**Software:**
+
+```bash
+sudo apt install rtl-sdr gpsd gpsd-clients chrony sox
+rtl_test -t
+```
+
+`rtl_test -t` should find the dongle and name its R820T/R860 tuner. If it says the kernel driver is active instead, block the TV-tuner driver and reboot:
+
+```bash
+echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
+```
+
+**Checks:**
+
+1. **Frequency accuracy.** Run `rtl_test -p` for about 10 minutes. With the 0.5 ppm TCXO the reading should settle near 0. Record it.
+2. **Hear something that's always on.** NOAA Weather Radio broadcasts continuously on one of 162.400 to 162.550 MHz. Save 30 seconds to a file and play it on the Mac with `afplay`, or through the speaker once step 4 is done:
+
+   ```bash
+   rtl_fm -f 162.55M -M fm -s 24k -g 30 | sox -t raw -r 24000 -e signed -b 16 -c 1 - wx.wav trim 0 30
+   ```
+
+3. **See the 2 m band.** This sweep logs carriers across the 2 m band:
+
+   ```bash
+   rtl_power -f 144M:148M:10k -g 30 -i 10 -e 2m survey.csv
+   ```
+
+   Local repeaters show up as peaks.
+
+**GPS:**
+
+1. Find the dongle's stable name with `ls -l /dev/serial/by-id/`. Use that path, not `/dev/ttyACM0`: the head unit and the CI-V cable are serial devices too, and their numbers can swap between boots.
+2. Set `/etc/default/gpsd`:
+
+   ```bash
+   DEVICES="/dev/serial/by-id/usb-<your GPS>"
+   GPSD_OPTIONS="-n"
+   USBAUTO="false"
+   ```
+
+3. Run `sudo systemctl restart gpsd` and then `cgps -s`. A cold start can take a few minutes near a window.
+
+**Set the clock from GPS.** There's no internet on the road, so chrony takes its time from gpsd. Add this line to `/etc/chrony/chrony.conf` and restart chrony:
+
+```
+refclock SHM 0 refid GPS precision 1e-1 delay 0.2
+```
+
+Then `chronyc sources` lists `GPS` once there's a fix.
+
+**Done when:**
+
+- `rtl_test` is clean.
+- The weather recording is intelligible.
+- `cgps` shows a 3D fix.
+- `chronyc sources` lists GPS (supports ISC-12, ISC-13, ISC-20).
+
+## Step 4: Voice output
+
+**Gap found while writing this guide:** nothing on the shopping list gives the Pi a voice. The Pi 5 has no headphone jack, and every in-motion interaction is voice plus a button (ISC-27).
+
+**Recommendation:** a small USB-powered speaker that is itself a USB sound card. Its listing should say "USB audio" or "plug and play, no driver", it should have no 3.5 mm plug, and ideally it has a volume knob. It's one cable, it needs no soldering or drivers, and the knob sits within the driver's reach. Mount it on the dash or by the driver's door, where it carries over road noise.
+
+Alternatives, briefly:
+
+- **An I2S amplifier board on the GPIO header plus a small speaker.** It saves a USB port but needs soldering and setup.
+- **Bluetooth to the truck's stereo.** That competes with your phone, and it only works with the stereo on.
+
+**Test:** `aplay -l` lists the speaker as a card. `speaker-test -c 1 -t wav` speaks through it.
+
+**Done when:** the test voice is clear at highway volume with the cab noise of an idling truck.
+
+## Step 5: The head unit on the bench
+
+**Parts:** Pico 2 W (headers pre-soldered), Pimoroni Display Pack 2.0, arcade buttons, the 10 ft USB-A to micro-USB data cable and the USB power meter.
+
+**Firmware for bench testing.** Pimoroni's MicroPython release v1.29.0-2 (2026-08-31) has a Pico 2 W build, `pico2_w-v1.29.0-2-pimoroni-micropython.uf2`, which matches the board (its onboard LED is wired through the wireless chip). The wireless chip stays off: the head unit talks to the Pi over USB only. The build is on the [pimoroni-pico releases page](https://github.com/pimoroni/pimoroni-pico/releases). To flash it:
+
+1. Hold BOOTSEL while you plug the Pico 2 W into the Mac (your USB-C to micro-USB cable fits here).
+2. Drag the `.uf2` onto the `RP2350` drive.
+
+**Screen first.** Plug the Pico into the back of the Display Pack, matching the outline printed on the pack. Then run Pimoroni's `button_test.py` from their `micropython/examples/pico_display` folder with the display type set to `DISPLAY_PICO_DISPLAY_2`, using Thonny or `mpremote run`. The screen should draw, and the pack's four small buttons should respond.
+
+**Pins.** These assignments come from Pimoroni's driver source:
+
+| Used by the Display Pack 2.0 | GPIO |
+|------------------------------|------|
+| Small buttons A, B, X, Y | GP12, GP13, GP14, GP15 |
+| RGB LED | GP6, GP7, GP8 |
+| Screen (SPI0): DC, CS, SCK, MOSI, backlight | GP16, GP17, GP18, GP19, GP20 |
+
+Everything else is free. This plan has room for six arcade buttons:
+
+| Arcade button | Switch to | LED + to |
+|---------------|-----------|----------|
+| 1 | GP0 (pin 1) | GP9 (pin 12) |
+| 2 | GP1 (pin 2) | GP10 (pin 14) |
+| 3 | GP2 (pin 4) | GP11 (pin 15) |
+| 4 | GP3 (pin 5) | GP21 (pin 27) |
+| 5 | GP4 (pin 6) | GP22 (pin 29) |
+| 6 | GP5 (pin 7) | GP26 (pin 31) |
+| Ground (switches and LED −) | GND (pins 3, 8, 38) | |
+| 5 V, full-brightness option only | VBUS (pin 40) | |
+
+GP27 and GP28 stay spare. The G1 design pack sets the real button count and what each one does.
+
+**Wiring the switches.** Each arcade button has four terminals: two for the switch and two for the LED. Wire one switch terminal to its GPIO and the other to GND. Firmware turns on the internal **pull-up**, so a press reads low. Use pull-ups, not pull-downs, because the RP2350 has a known erratum (E9) with its internal pull-downs.
+
+**Getting wires to the pins.** The Display Pack covers the Pico's pins, so solder short wires to the tops of the Pico's header joints. Bring them to a small connector so the enclosure can come apart. A Pimoroni Pico Omnibus (an expander with a slot for the pack and labelled pins beside it) avoids soldering but makes the enclosure bigger.
+
+**Button LEDs.** The buttons are the clear Adafruit 3491. Each has two LEDs in parallel, and each LED has its own resistor built in. That means a Pico pin can drive them directly: about 2 mA at 3.3 V.
+
+```
+GPIO (e.g. GP9) ---- LED +   (check the + mark on the button; an LED only lights one way round)
+GND ---------------- LED -
+```
+
+PWM on that GPIO dims the LED at night. Six lit buttons add only about 40 mW.
+
+**Full-brightness option.** At 3.3 V the LEDs are dimmer than their 5 V rating (10 mA), and they may wash out in direct sun. If they do, power each LED from VBUS and switch it with a transistor. The same circuit is required for the red and yellow buttons, whose LEDs are in series and won't light at 3.3 V.
+
+```
+VBUS (pin 40) ------------------- LED +
+                                  LED - ----------- C  \
+GPIO (e.g. GP9) ---[ 1 kΩ ]---------------------- B   > 2N3904 (flat face toward you, legs down: E B C)
+GND -------------------------------------------- E  /
+```
+
+At 5 V each LED draws about 10 mA, so six lit buttons use about 0.3 W of the head unit's 1 W budget.
+
+**Connect it to the Pi.** Plug the 10 ft cable into a blue port. `ls /dev/serial/by-id/` should show a MicroPython device. Put the USB power meter inline and read the draw with the backlight full and any LEDs lit.
+
+**Stop here until G1 is approved:** no screen-layout or button-behavior firmware, and no enclosure design (ISC-40). A pin test is fine.
+
+**Done when:**
+
+- Every arcade button reads in a test script.
+- The screen draws.
+- The draw is under 1 W (ISC-45, ISC-46).
+
+## Step 6: The dash power button
+
+**Parts:** the J2 header from step 1, a 2-pin Dupont lead, two-conductor wire to the dash, and a momentary, normally-open button.
+
+```
+Pi 5 J2 pad 1 ---- wire ---- button ---- wire ---- Pi 5 J2 pad 2
+```
+
+It carries only a signal, no power. Twist the pair and clip a ferrite onto it near the Pi. The G1 design pack decides where the button sits: in the head unit enclosure or on its own.
+
+**Behavior:**
+
+- A brief press on a halted Pi boots it.
+- A brief press on a running Pi does nothing, because of `HandlePowerKey=ignore` from step 1.
+- Holding it down forces a hard power-off. That's for a hung Pi only, because it skips the clean shutdown.
+
+**Done when:**
+
+- `sudo halt`, then a press, boots the Pi (ISC-43).
+- Short presses on a running Pi don't shut it down (ISC-38).
+
+## Step 7: Install in the truck
+
+**Placement:**
+
+- **Jackery:** on the floor or back seat, **strapped down**. A loose battery is a projectile in a hard stop.
+- **Pi:** out of the sun, under or behind a seat, with the Active Cooler's fan unobstructed. Fix it with Velcro to something that doesn't move.
+- **SDR:** on its USB extension, a foot or more from the Pi, with the limiter on its input.
+- **Roof antenna:** exactly where step 0 measured it, on the tape mark.
+- **Coax entry:** through the door seal. If the seal pinches the cable, use the flat SMA pass-through. Pinched coax crushes its dielectric and loses signal.
+- **Head unit and speaker:** on the dash, where you can reach them without leaning. Keep them out of the airbag zones: the passenger dash panel, the steering wheel hub and the pillars. They also shouldn't block any of your view.
+- **Cables:** route them along the floor and trim, never across a pillar's curtain-airbag seam, and away from the pedals.
+- **Ferrites:** clip one at each end of the SDR's USB extension, one on the converter's 5 V lead near the Pi, one on the head unit cable at the Pi, and one on the J2 pair. Also clip two or three, side by side, on the Icom's antenna coax just behind the radio. They choke RF riding on the outside of the coax's shield, which is strongest there and can knock USB devices off the bus when you transmit.
+
+**Interference check, with the Icom aboard:** tune the Icom to a weak repeater or an empty channel. Listen while the Pi boots and runs, then shut the Pi down. New noise that comes and goes with the Pi means it needs more ferrites or more distance.
+
+**Done when:**
+
+- The Pi runs from the Jackery in the truck.
+- The SDR, GPS, head unit and speaker all show up.
+- If the Icom is aboard, step 0 has passed.
+
+## Step 8: Shakedown drive
+
+Do this before January, even before Repeater Scout's own software exists. It proves the hardware and records real data for the replay tests (ISC-53, ISC-56).
+
+1. **Start logging before you pull out:**
+
+   ```bash
+   gpspipe -r > track.nmea &
+   rtl_power -f 144M:148M:10k -g 30 -i 10 drive-2m.csv &
+   ```
+
+2. **Drive a 30 to 60 minute loop that includes highway.** On a stretch you know, record 10 minutes of raw I/Q for test fixtures. That's about 2.9 GB. One dongle can't sweep and record at once, so stop the sweep first, then restart it after the recording:
+
+   ```bash
+   pkill rtl_power
+   rtl_sdr -f 146.25M -s 2.4M -g 30 -n 1440000000 capture-2m.u8
+   ```
+
+   Centered on 146.25 MHz, one capture covers 145.05 to 147.45 MHz, which is the whole 2 m repeater output segment (ISC-20).
+
+3. **Afterward, check:**
+
+   - `vcgencmd get_throttled` reads `0x0`.
+   - `dmesg` shows no USB disconnects.
+   - The GPS track has no gaps.
+   - The 2 m log shows repeater carriers along the route.
+
+**When the software exists**, the January readiness test is ISC-51: a full drive session with the CI-V cable unplugged that completes with a full observation log. Also run ISC-25, a session with networking off.
+
+**Done when:** the loop finishes with no throttling, no USB dropouts and a continuous GPS track.
+
+## Step 9: After January: the radio
+
+This step needs the CI-V cable, a 3.5 mm stereo (TRS) plug, and a small USB 2 hub.
+
+**The SP2 jack needs a stereo plug, wired a particular way.** On the ID-5100A's main unit, SP2's **ring** carries CI-V data (half duplex), its **sleeve** is ground, and its **tip** carries speaker audio. That's the ISA's constraint, and it matches the community reports in the [Digirig forum thread](https://forum.digirig.net/t/cables-for-icom-id-5100/441) and a [Hamlib discussion](https://sourceforge.net/p/hamlib/discussion/134214/thread/eb8f4c4257/).
+
+A CT-17-style cable ends in a **mono** plug (data on the tip). Pushed into SP2, it grounds the CI-V ring and feeds speaker audio into the cable, so CI-V won't work.
+
+```
+3.5 mm stereo plug into SP2:   tip    -> leave unconnected (radio's speaker audio)
+                               ring   -> cable's CI-V data wire
+                               sleeve -> cable's ground
+```
+
+1. **Look at the cable's plug.** One insulating band means mono. Two bands means stereo, and it may already be wired for SP2.
+2. **Map the plug with the multimeter.** Ground is the contact that has continuity to the USB plug's metal shell.
+3. **If it's mono, cut it off and solder on the stereo plug** as shown above. Don't use a store-bought mono-to-stereo adapter: most of them join tip and ring, which puts the radio's speaker audio onto the CI-V line.
+4. **Confirm before plugging into the radio.** Check against the ID-5100A manual's remote (CI-V) jack page.
+
+**Bench:**
+
+1. Set and read the CI-V address and baud rate in the radio's menu, then record them in `docs/civ.md` (ISC-1).
+2. Plug in the cable and confirm that Sub audio still comes out of the speaker you normally use. If plugging into SP2 moves Sub audio there, find the speaker-output setting.
+3. Put the GPS and the CI-V cable on the small USB 2 hub.
+4. Find the cable's stable name under `/dev/serial/by-id/`.
+
+The CI-V driver work (ISC-1 to ISC-7, and the never-transmit check ISC-30) starts from there.
+
+**Done when:**
+
+- A read-frequency command gets a valid reply (ISC-1).
+- Repeater Scout moves from collect mode to full mode within 10 s of the radio answering (ISC-52).

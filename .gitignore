@@ -1,6 +1,7 @@
 # RepeaterBook's terms forbid redistributing its data, and the repo is public.
-# Each user pulls their own listings into data/ with their own token.
+# Each user keeps their own RepeaterBook Plus exports and listings in exports/ or data/.
 data/
+exports/
 .env
 .env.*
 
