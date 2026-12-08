@@ -28,7 +28,7 @@ The CI-V cable is the only part on the shopping list the January drive doesn't n
 - Do step 0. Everything it needs is already on hand, and its result decides whether the cheap limiter is enough.
 - Hold the G1 design review for the head unit (screen layout and button set). The head unit's firmware and enclosure both wait on it (ISC-40), and it needs no parts.
 - Choose the voice speaker (step 4) and order it with the small parts below.
-- Design and print the Pi's ASA case ([step 7](#the-pi-case)) once the step 1 stack is assembled, so it's measured from the real parts. The CanaKit came without a case.
+- Design and print the Pi's PETG case ([step 7](#the-pi-case)) once the step 1 stack is assembled, so it's measured from the real parts. The CanaKit came without a case.
 
 ## Tools and small parts
 
@@ -127,7 +127,7 @@ This step comes first because everything it needs is on hand, and its result can
 
 **Parts:** Pi 5, Active Cooler, M.2 HAT+ (with its 16 mm stacking header, spacers and ribbon), a 2230 or 2242 NVMe drive, a 2-pin header, and any USB-C supply for now.
 
-**No case on the bench.** The CanaKit came without one, and the bench build doesn't need one. The Pi's case is printed in ASA before the truck install ([step 7](#the-pi-case)). The Active Cooler sits under the HAT+ and does all the cooling, which is also why the official case wouldn't have helped: Raspberry Pi's documentation says the full-size M.2 HAT+ fits it only with the lid and the case fan removed.
+**No case on the bench.** The CanaKit came without one, and the bench build doesn't need one. The Pi's case is printed in PETG before the truck install ([step 7](#the-pi-case)). The Active Cooler sits under the HAT+ and does all the cooling, which is also why the official case wouldn't have helped: Raspberry Pi's documentation says the full-size M.2 HAT+ fits it only with the lid and the case fan removed.
 
 **Assembly order:**
 
@@ -376,14 +376,12 @@ It carries only a signal, no power. Twist the pair and clip a ferrite onto it ne
 
 ### The Pi case
 
-Print it in ASA, from the step 1 measurements. It needs:
+Print it in PETG, from the step 1 measurements. It needs:
 
 - Room above the HAT+ for the SSD, and the Active Cooler's cable to the FAN connector left free.
 - Side vents at the gap between the Pi and the HAT+, where the Active Cooler moves its air, plus vents in the lid. Nothing else cools the chip.
 - Openings for the four USB-A ports, the USB-C power input and the J2 lead. Ethernet and micro-HDMI can stay covered.
 - A flat base or tabs for the Velcro mount.
-
-Heat-soak the case like the head unit enclosure (ISC-48) before the Pi goes in.
 
 **Placement:**
 
@@ -401,7 +399,7 @@ Heat-soak the case like the head unit enclosure (ISC-48) before the Pi goes in.
 **Done when:**
 
 - The Pi runs from the Jackery in the truck.
-- In its case, on the Jackery, 30 minutes of `stress-ng --cpu 4` (`sudo apt install stress-ng`) leaves `vcgencmd get_throttled` at `throttled=0x0`: no throttling and no undervoltage (ISC-57). A cool-weather pass doesn't prove summer, so run it once more on the first hot day.
+- In its case, on the Jackery, 30 minutes of `stress-ng --cpu 4` (`sudo apt install stress-ng`) leaves `vcgencmd get_throttled` at `throttled=0x0`: no throttling and no undervoltage (ISC-57).
 - The SDR, GPS, head unit and speaker all show up.
 - If the Icom is aboard, step 0 has passed.
 

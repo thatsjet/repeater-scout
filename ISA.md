@@ -42,9 +42,9 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 ## Constraints
 
 - Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground, tip = speaker audio), so a mono CT-17 plug must be re-terminated as a stereo plug with nothing on the tip.
-- Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a 3D-printed ASA case mounted out of sight in the cab. The cab reaches Arizona summer temperatures.
+- Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a 3D-printed PETG case mounted out of sight in the cab. The Pi and the head unit come out of the truck when it's parked, and the truck parks in a garage, so neither sits in a hot parked cab.
 - Power comes from Jet's Jackery Explorer: its 12 V car port, through a plug fused at 5 A, into a 5 V/5 A converter.
-- The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed ASA enclosure with a sun hood. It connects to the Pi with one USB cable. PLA and PETG soften at dash temperatures, so they aren't used.
+- The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed PETG enclosure with a sun hood. It connects to the Pi with one USB cable.
 - The SDR is a Nooelec NESDR SMArt v5 (an RTL-SDR with a 0.5 ppm TCXO) on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
 - A 2 m / 70 cm bandpass filter does not protect the SDR from the ID-5100's own transmissions (they are in-band).
 - Position comes from a USB GPS dongle. A fix older than 30 seconds is treated as no fix.
@@ -136,7 +136,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
-- [ ] ISC-48: Both printed parts, the head unit enclosure and the Pi case, show no deformation after 2 h at 80 °C.
+- ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
 - [ ] ISC-57: In its printed case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`).
 
 **Anti-criteria**
@@ -239,12 +239,6 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: head unit power draw at full backlight
   threshold: < 1 W
   tool: inline USB power meter
-
-- isc: ISC-48
-  type: bench-test
-  check: deformation of the head unit enclosure and the Pi case after heat soak
-  threshold: none visible; buttons, lid and the Pi stack still fit
-  tool: 2 h at 80 °C in an oven, then inspection
 
 - isc: ISC-57
   type: bench-test
@@ -413,14 +407,14 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: HeadUnitEnclosure
-  description: 3D-printed ASA enclosure with sun hood, 30 mm button cutouts and dash mount, sized from the G1 design pack.
-  satisfies: [ISC-48]
+  description: 3D-printed PETG enclosure with sun hood, 30 mm button cutouts and dash mount, sized from the G1 design pack.
+  satisfies: []
   depends_on: [DashDesignPack]
   parallelizable: true
 
 - name: PiCase
-  description: 3D-printed vented ASA case for the Pi 5, Active Cooler and M.2 HAT+ stack, measured from the assembled stack, with openings for the USB ports, USB-C power and the J2 lead.
-  satisfies: [ISC-48, ISC-57]
+  description: 3D-printed vented PETG case for the Pi 5, Active Cooler and M.2 HAT+ stack, measured from the assembled stack, with openings for the USB ports, USB-C power and the J2 lead.
+  satisfies: [ISC-57]
   depends_on: []
   parallelizable: true
 
@@ -475,4 +469,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   The CSV and the group list hold the same repeaters in the same order: 346 of 348 rows match on frequency and base callsign, and the other 2 are the callsign-less listings. So ISC-24 imports both, matched row by row, with each row checked on frequency and base callsign, and a mismatch stops the import. Every listing is in 144–148 or 420–450 MHz. The exports live in `exports/`, now in `.gitignore` (ISC-50's test checks it).
 - 2026-12-06: The head unit's board is a Pico 2 W (Jet). It has the same RP2350 and header pinout as the Pico 2, plus a CYW43439 wireless chip on internal pins GP23, GP24, GP25 and GP29. The build guide's pin plan uses none of those (GP0–GP5, GP9–GP11, GP21, GP22, GP26). The Wi-Fi stays off, because the head unit talks to the Pi over USB only, and it runs Pimoroni's `pico2_w` build from release v1.29.0-2 (confirmed in the release assets).
 - 2026-12-08: The CanaKit Pi 5 came with no case (Jet). Jet chose to print a vented ASA case for the Pi stack over the official case's base with the lid off or a store-bought case. ASA already suits the cab's heat for the head unit, so ISC-48 now covers both printed parts, and ISC-57 checks that the Active Cooler still keeps the Pi from throttling inside the case. The case is measured from the assembled stack in build guide step 1 and needed by step 7.
+- 2026-12-08: Both printed parts are PETG, not ASA. Jet: "I won't be leaving this in the car" and "I'll be parking my car in the garage." The ASA choice and ISC-48's 80 °C heat soak assumed a summer cab parked in the sun, which never happens, and Jet has plenty of PETG and no ASA. ISC-48 is retired. ISC-57's throttle check stays, because the Pi still runs inside a case.
 - Open: which USB speaker carries the voice (build guide step 4); CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.
