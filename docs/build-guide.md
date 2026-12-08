@@ -11,13 +11,13 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 | Step | What | Parts it needs | Needed for January? |
 |------|------|----------------|---------------------|
 | [0](#step-0-measure-antenna-isolation-start-here) | Measure antenna isolation | NanoVNA, Icom, mag mount (all on hand) | Yes, if the Icom rides in the truck |
-| [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, case, any USB-C supply, 2-pin header | Yes |
+| [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, any USB-C supply, 2-pin header | Yes |
 | [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
 | [4](#step-4-voice-output) | Voice output | USB speaker (**not on the shopping list yet**) | Yes |
 | [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, 10 ft cable | Yes |
 | [6](#step-6-the-dash-power-button) | Dash power button | Header from step 1, two-conductor wire, a button | Yes |
-| [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, ferrites, flat pass-through | Yes |
+| [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, the printed Pi case, ferrites, flat pass-through | Yes |
 | [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
 | [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug, small USB hub | No |
 
@@ -28,7 +28,7 @@ The CI-V cable is the only part on the shopping list the January drive doesn't n
 - Do step 0. Everything it needs is already on hand, and its result decides whether the cheap limiter is enough.
 - Hold the G1 design review for the head unit (screen layout and button set). The head unit's firmware and enclosure both wait on it (ISC-40), and it needs no parts.
 - Choose the voice speaker (step 4) and order it with the small parts below.
-- When the CanaKit order lands, check the case and cooling against step 1 before assembling anything.
+- Design and print the Pi's ASA case ([step 7](#the-pi-case)) once the step 1 stack is assembled, so it's measured from the real parts. The CanaKit came without a case.
 
 ## Tools and small parts
 
@@ -125,19 +125,20 @@ This step comes first because everything it needs is on hand, and its result can
 
 ## Step 1: The Pi on the bench
 
-**Parts:** Pi 5, Active Cooler, Raspberry Pi SSD Kit (M.2 HAT+, SSD, 16 mm stacking header, spacers, ribbon), the CanaKit case, a 2-pin header, and any USB-C supply for now.
+**Parts:** Pi 5, Active Cooler, M.2 HAT+ (with its 16 mm stacking header, spacers and ribbon), a 2230 or 2242 NVMe drive, a 2-pin header, and any USB-C supply for now.
 
-**Check the case and cooling first.** Raspberry Pi's documentation says the full-size M.2 HAT+ fits the official Raspberry Pi 5 case *only with the lid and the case fan removed*, and that the Active Cooler fits underneath the HAT+. If CanaKit sent the official case, build it as base plus Active Cooler plus HAT+ on top, with no lid. If CanaKit's "fan/heat sinks" turn out to be stick-on heat sinks plus the case fan rather than the Active Cooler, get the Active Cooler: with the lid off, nothing else moves air across the chip. A vented ASA top that clears the HAT+ can be printed later.
+**No case on the bench.** The CanaKit came without one, and the bench build doesn't need one. The Pi's case is printed in ASA before the truck install ([step 7](#the-pi-case)). The Active Cooler sits under the HAT+ and does all the cooling, which is also why the official case wouldn't have helped: Raspberry Pi's documentation says the full-size M.2 HAT+ fits it only with the lid and the case fan removed.
 
 **Assembly order:**
 
-1. **Solder the J2 header now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder the 2-pin header on, and check that it clears the case base and the Active Cooler.
+1. **Solder the J2 header now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder the 2-pin header on, and check that it clears the Active Cooler.
 2. **Fit the Active Cooler.** Peel the film off the thermal pads, push its two pins into the mounting holes, and plug its cable into the FAN connector.
 3. **Fit the stacking header.** Press the 16 mm stacking header onto the GPIO pins until every pin is seated. It can face either way.
 4. **Connect the ribbon at the Pi end.** Lift the latch on the Pi's PCIe connector from both sides, insert the ribbon with its metal contacts facing the USB ports, and press the latch down evenly.
 5. **Fit the spacers and the SSD.** Screw the spacers on, put the SSD into the HAT+'s M.2 slot, and secure it with its screw.
 6. **Fit the HAT+.** Seat it on the stacking header, insert the ribbon into its connector with the copper contacts facing up, and close that latch.
-7. Set the stack in the case base.
+7. Stand the stack on wood, cardboard or a silicone mat. Not a metal bench, and not an anti-static bag: the silver kind conducts.
+8. Measure the finished stack for the printed case: footprint, height to the top of the HAT+, and where each port and the J2 header sit.
 
 **Bench power:** any USB-C supply that gives 5 V at 3 A or more is fine for now. On a 3 A supply the Pi limits USB devices to 600 mA in total, which doesn't matter until step 3.
 
@@ -373,10 +374,21 @@ It carries only a signal, no power. Twist the pair and clip a ferrite onto it ne
 
 ## Step 7: Install in the truck
 
+### The Pi case
+
+Print it in ASA, from the step 1 measurements. It needs:
+
+- Room above the HAT+ for the SSD, and the Active Cooler's cable to the FAN connector left free.
+- Side vents at the gap between the Pi and the HAT+, where the Active Cooler moves its air, plus vents in the lid. Nothing else cools the chip.
+- Openings for the four USB-A ports, the USB-C power input and the J2 lead. Ethernet and micro-HDMI can stay covered.
+- A flat base or tabs for the Velcro mount.
+
+Heat-soak the case like the head unit enclosure (ISC-48) before the Pi goes in.
+
 **Placement:**
 
 - **Jackery:** on the floor or back seat, **strapped down**. A loose battery is a projectile in a hard stop.
-- **Pi:** out of the sun, under or behind a seat, with the Active Cooler's fan unobstructed. Fix it with Velcro to something that doesn't move.
+- **Pi:** in its printed case, out of the sun, under or behind a seat, with the case vents unobstructed. Fix it with Velcro to something that doesn't move.
 - **SDR:** on its USB extension, a foot or more from the Pi, with the limiter on its input.
 - **Roof antenna:** exactly where step 0 measured it, on the tape mark.
 - **Coax entry:** through the door seal. If the seal pinches the cable, use the flat SMA pass-through. Pinched coax crushes its dielectric and loses signal.
@@ -389,6 +401,7 @@ It carries only a signal, no power. Twist the pair and clip a ferrite onto it ne
 **Done when:**
 
 - The Pi runs from the Jackery in the truck.
+- In its case, on the Jackery, 30 minutes of `stress-ng --cpu 4` (`sudo apt install stress-ng`) leaves `vcgencmd get_throttled` at `throttled=0x0`: no throttling and no undervoltage (ISC-57). A cool-weather pass doesn't prove summer, so run it once more on the first hot day.
 - The SDR, GPS, head unit and speaker all show up.
 - If the Icom is aboard, step 0 has passed.
 

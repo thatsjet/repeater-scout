@@ -43,7 +43,7 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 | Screen | Pimoroni Pico Display Pack 2.0: 320×240 IPS, 4 small buttons, RGB LED | [shop.pimoroni.com](https://shop.pimoroni.com/en-us/products/pico-display-pack-2-0) | The Pico plugs into its back. The Pico 2 has the same footprint, and Pimoroni's MicroPython release v1.29.0-2 includes a Pico 2 build. The big buttons get wired to free Pico pins (see the [build guide's pin plan](build-guide.md#step-5-the-head-unit-on-the-bench)). |
 | Buttons | Adafruit 30 mm arcade button with LED, translucent clear | [adafruit.com/products/3491](https://www.adafruit.com/products/3491) | Buy one per function (4 to 6 is likely). Get **clear** (3491): its two LEDs are in parallel with their own resistors, so a Pico pin drives them directly at 3.3 V (about 2 mA, dimmer than at 5 V). Avoid red (3489) and yellow: their LEDs are in series and need 5 V plus a transistor. |
 | Head unit cable | Ailun 10 ft USB-A to micro-USB, USB 2.0 data, 3-pack | [B06XYH75NQ](https://www.amazon.com/dp/B06XYH75NQ) | Must be a data cable, not charge-only. The Pico 2 has a micro-USB port. **Still needed:** the 6 ft braided USB-C to micro-USB cable received 2026-12-06 suits flashing the Pico from a Mac, but it can't connect the head unit to the Pi 5. The Pi's USB-C port is power in only, and the head unit goes in a USB-A port. |
-| Enclosure filament | Polymaker ASA, 1.75 mm, black, 1 kg | [B09DKPYYBP](https://www.amazon.com/dp/B09DKPYYBP) | PLA warps on a summer dash and PETG is marginal. ASA needs about 250 °C at the nozzle, a 90 °C bed and, ideally, an enclosed printer. |
+| Enclosure filament | Polymaker ASA, 1.75 mm, black, 1 kg | [B09DKPYYBP](https://www.amazon.com/dp/B09DKPYYBP) | For the head unit enclosure and the Pi case. PLA warps on a summer dash and PETG is marginal. ASA needs about 250 °C at the nozzle, a 90 °C bed and, ideally, an enclosed printer. |
 | Power button lead | 2-pin header plus two-conductor wire to a momentary normally-open button | Any | Solder the header to the Pi 5's J2 pads (next to the RTC battery connector). It carries only a signal, no power. |
 
 ## ⚠️ Limiter warning: measure before the first drive
@@ -83,4 +83,4 @@ Icom ID-5100A, USB GPS dongle, dual-band mag mount (SMA), NanoVNA (for the isola
 
 Received 2026-12-06: Pico 2 W, 12 V to 5 V converters, Nooelec NESDR SMArt v5 with a USB-A extension cable, fused 12 V plug, and a 6 ft braided USB-C to micro-USB cable (for the Mac, not the Pi).
 
-Received 2026-12-08: Raspberry Pi 5 (CanaKit), M.2 HAT+, and the Active Cooler.
+Received 2026-12-08: Raspberry Pi 5 (CanaKit, no case), M.2 HAT+, and the Active Cooler. The Pi case gets printed in ASA (build guide step 7).
