@@ -29,14 +29,14 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | Part | Role | Status |
 |------|------|--------|
 | Icom ID-5100A | The radio; Repeater Scout controls its Sub band over CI-V via the 3.5 mm SP2 jack | Have |
-| Raspberry Pi 5 + active cooler | Runs Repeater Scout in the cab | To buy if needed |
+| Raspberry Pi 5 + active cooler | Runs Repeater Scout in the cab | Have |
 | CI-V USB cable (3.5 mm, CT-17 compatible) | Pi to radio | To buy |
 | USB GPS dongle | Position for every observation | Have |
 | Dual-band mag-mount antenna | Dedicated receive antenna on the cab roof, about 8 ft from the Icom's antenna | Have |
 | Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | Have |
 | Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
 | Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have |
-| NVMe drive + M.2 adapter | Storage that survives constant logging | M.2 HAT+ bought; 2230 drive ordered |
+| NVMe drive + M.2 adapter | Storage that survives constant logging | Have the M.2 HAT+; 2230 drive ordered |
 | USB speaker | Speaks the announcements (the Pi 5 has no headphone jack) | To choose |
 | Dash head unit: Pico 2 W, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | Have the Pico 2 W; screen and buttons to buy |
 | 3D-printed ASA enclosure | Houses the head unit, with a sun hood | To design and print |
