@@ -18,7 +18,7 @@ Researched 2026-11-29. The RTL-SDR row was redone on 2026-12-04 after RTL-SDR Bl
 
 | Part | Pick | Link | Check before buying |
 |------|------|------|---------------------|
-| NVMe storage | Raspberry Pi SSD Kit, 256 GB (official M.2 HAT+ plus Raspberry Pi SSD) | [raspberrypi.com product page](https://www.raspberrypi.com/products/ssd-kit/) | **M.2 HAT+ received 2026-12-08; 2230 drive ordered 2026-12-06** from Amazon (cheaper than the kit). The first drive was a 2280, which the standard HAT+ can't hold (2230 and 2242 only), so it went back. Use "Buy now" on that page to pick an approved US reseller. The kit includes a 16 mm stacking header, so the GPIO pins stay usable, and the HAT+ fits over the Active Cooler. Don't buy the "Compact" HAT+, which has no stacking header. |
+| NVMe storage | Raspberry Pi SSD Kit, 256 GB (official M.2 HAT+ plus Raspberry Pi SSD) | [raspberrypi.com product page](https://www.raspberrypi.com/products/ssd-kit/) | **M.2 HAT+ received 2026-12-08; 2230 drive received 2026-12-09** from Amazon (cheaper than the kit). The first drive was a 2280, which the standard HAT+ can't hold (2230 and 2242 only), so it went back. Use "Buy now" on that page to pick an approved US reseller. The kit includes a 16 mm stacking header, so the GPIO pins stay usable, and the HAT+ fits over the Active Cooler. Don't buy the "Compact" HAT+, which has no stacking header. |
 | NVMe storage, on Amazon | Raspberry Pi SSD Kit, 512 GB | [B0DKNZQJDV](https://www.amazon.com/dp/B0DKNZQJDV) | The only Raspberry Pi-branded kit seen on Amazon. Skip the "Generic"-brand 256 GB kit listings. |
 | Active Cooler | Official Raspberry Pi Active Cooler | [B0CNW52ZMC](https://www.amazon.com/dp/B0CNW52ZMC) | **Received 2026-12-08.** Many third-party sellers use "Official" in the title. Needed even with a case fan: Raspberry Pi's docs say the M.2 HAT+ fits the official Pi 5 case only with the lid and the case fan removed, so the Active Cooler under the HAT+ does the cooling. |
 | Raspberry Pi 5 (if you need one) | Pi 5, 8 GB | Approved reseller via raspberrypi.com | **Received 2026-12-08** (CanaKit). It was showing out of stock on Amazon. |
@@ -84,3 +84,5 @@ Icom ID-5100A, USB GPS dongle, dual-band mag mount (SMA), NanoVNA (for the isola
 Received 2026-12-06: Pico 2 W, 12 V to 5 V converters, Nooelec NESDR SMArt v5 with a USB-A extension cable, fused 12 V plug, and a 6 ft braided USB-C to micro-USB cable (for the Mac, not the Pi).
 
 Received 2026-12-08: Raspberry Pi 5 (CanaKit, no case), M.2 HAT+, and the Active Cooler. The Pi case gets printed in PETG (build guide step 7).
+
+Received 2026-12-09: the 2230 NVMe drive.

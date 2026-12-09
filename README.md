@@ -36,7 +36,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | Have |
 | Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
 | Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have |
-| NVMe drive + M.2 adapter | Storage that survives constant logging | Have the M.2 HAT+; 2230 drive ordered |
+| NVMe drive + M.2 adapter | Storage that survives constant logging | Have |
 | USB speaker | Speaks the announcements (the Pi 5 has no headphone jack) | To choose |
 | Dash head unit: Pico 2 W, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | Have the Pico 2 W; screen and buttons to buy |
 | 3D-printed PETG enclosure | Houses the head unit, with a sun hood | To design and print |
