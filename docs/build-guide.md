@@ -11,12 +11,12 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 | Step | What | Parts it needs | Needed for January? |
 |------|------|----------------|---------------------|
 | [0](#step-0-measure-antenna-isolation-start-here) | Measure antenna isolation | NanoVNA, Icom, mag mount (all on hand) | Yes, if the Icom rides in the truck |
-| [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, any USB-C supply, 2-pin header | Yes |
+| [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, any USB-C supply, red and black hookup wire | Yes |
 | [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
 | [4](#step-4-voice-output-dropped) | Voice output (dropped) | | No |
 | [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, piezo buzzer, 10 ft cable | Yes |
-| [6](#step-6-the-dash-power-button) | Dash power button | Header from step 1, two-conductor wire, a button | Yes |
+| [6](#step-6-the-dash-power-button) | Dash power button | J2 leads from step 1, two-conductor wire, a button | Yes |
 | [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, the printed Pi case, ferrites, flat pass-through | Yes |
 | [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
 | [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug | No |
@@ -36,7 +36,7 @@ These aren't on the shopping list:
 - Soldering iron, solder and flux, plus a multimeter.
 - A crimper with insulated butt splices, or solder and heat-shrink, for the 12 V leads.
 - Hookup wire: 22 AWG stranded for the buttons, plus a two-conductor run (twisted pair is ideal) about as long as the head unit cable, for the dash power button.
-- A 2-pin 2.54 mm header and a 2-pin Dupont lead for J2.
+- Red and black 22 AWG stranded wire for the J2 leads, and a 2-pin inline connector where they meet the dash run.
 - One 2N3904 transistor and one 1 kΩ resistor for the buzzer, plus one more of each per button only if the button LEDs turn out too dim by day (step 5).
 - A USB-A inline power meter, to prove the head unit stays under 1 W (ISC-46).
 - Velcro, zip ties, and a strap for the Jackery.
@@ -121,20 +121,20 @@ This step comes first because everything it needs is on hand, and its result can
 
 ## Step 1: The Pi on the bench
 
-**Parts:** Pi 5, Active Cooler, M.2 HAT+ (with its 16 mm stacking header, spacers and ribbon), a 2230 or 2242 NVMe drive, a 2-pin header, and any USB-C supply for now.
+**Parts:** Pi 5, Active Cooler, M.2 HAT+ (with its 16 mm stacking header, spacers and ribbon), a 2230 or 2242 NVMe drive, a red and a black lead, and any USB-C supply for now.
 
 **No case on the bench.** The CanaKit came without one, and the bench build doesn't need one. The Pi's case is printed in PETG before the truck install ([step 7](#the-pi-case)). The Active Cooler sits under the HAT+ and does all the cooling, which is also why the official case wouldn't have helped: Raspberry Pi's documentation says the full-size M.2 HAT+ fits it only with the lid and the case fan removed.
 
 **Assembly order:**
 
-1. **Solder the J2 header now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder the 2-pin header on, and check that it clears the Active Cooler.
+1. **Solder the J2 leads now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder a red lead to one pad and a black lead to the other, directly, with no header: a header's connector doesn't fit under the M.2 HAT+. Either way round works, because J2 is only a switch. Run the leads flat along the board and out from under the HAT+, clear of the Active Cooler, and leave them long enough to reach outside the case.
 2. **Fit the Active Cooler.** Peel the film off the thermal pads, push its two pins into the mounting holes, and plug its cable into the FAN connector.
 3. **Fit the stacking header.** Press the 16 mm stacking header onto the GPIO pins until every pin is seated. It can face either way.
 4. **Connect the ribbon at the Pi end.** Lift the latch on the Pi's PCIe connector from both sides, insert the ribbon with its metal contacts facing the USB ports, and press the latch down evenly.
 5. **Fit the spacers and the SSD.** Screw the spacers on, put the SSD into the HAT+'s M.2 slot, and secure it with its screw.
 6. **Fit the HAT+.** Seat it on the stacking header, insert the ribbon into its connector with the copper contacts facing up, and close that latch.
 7. Stand the stack on wood, cardboard or a silicone mat. Not a metal bench, and not an anti-static bag: the silver kind conducts.
-8. Measure the finished stack for the printed case: footprint, height to the top of the HAT+, and where each port and the J2 header sit.
+8. Measure the finished stack for the printed case: footprint, height to the top of the HAT+, where each port sits, and where the J2 leads come out.
 
 **Bench power:** any USB-C supply that gives 5 V at 3 A or more is fine for now. On a 3 A supply the Pi limits USB devices to 600 mA in total, which doesn't matter until step 3.
 
@@ -351,13 +351,13 @@ Drive GP27 high for a second to learn which kind you have. A steady tone means i
 
 ## Step 6: The dash power button
 
-**Parts:** the J2 header from step 1, a 2-pin Dupont lead, two-conductor wire to the dash, and a momentary, normally-open button.
+**Parts:** the red and black J2 leads from step 1, a 2-pin inline connector, two-conductor wire to the dash, and a momentary, normally-open button.
 
 ```
-Pi 5 J2 pad 1 ---- wire ---- button ---- wire ---- Pi 5 J2 pad 2
+J2 red lead ---- connector ---- wire ---- button ---- wire ---- connector ---- J2 black lead
 ```
 
-It carries only a signal, no power. Twist the pair and clip a ferrite onto it near the Pi. The G1 design pack decides where the button sits: in the head unit enclosure or on its own.
+Put the connector just outside the Pi's case, so the Pi unplugs from the dash run when it comes out of the truck. It carries only a signal, no power. Twist the pair and clip a ferrite onto it near the Pi. The G1 design pack decides where the button sits: in the head unit enclosure or on its own.
 
 **Behavior:**
 

@@ -45,7 +45,7 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 | Head unit cable | Ailun 10 ft USB-A to micro-USB, USB 2.0 data, 3-pack | [B06XYH75NQ](https://www.amazon.com/dp/B06XYH75NQ) | Must be a data cable, not charge-only. The Pico 2 has a micro-USB port. **Still needed:** the 6 ft braided USB-C to micro-USB cable received 2026-12-06 suits flashing the Pico from a Mac, but it can't connect the head unit to the Pi 5. The Pi's USB-C port is power in only, and the head unit goes in a USB-A port. |
 | Alert buzzer | Piezo buzzer | | **Have.** Every alert is a buzzer pattern you can hear over music, then a glance at the screen. Build guide step 5 wires it through a 2N3904. |
 | Enclosure filament | PETG, 1.75 mm | | **Have.** For the head unit enclosure and the Pi case. Both come out of the truck when it is parked, and it parks in a garage, so neither needs a high-heat filament such as ASA. |
-| Power button lead | 2-pin header plus two-conductor wire to a momentary normally-open button | Any | Solder the header to the Pi 5's J2 pads (next to the RTC battery connector). It carries only a signal, no power. |
+| Power button lead | Red and black leads soldered straight to J2, a 2-pin inline connector, and two-conductor wire to a momentary normally-open button | Any | Solder the leads directly to the Pi 5's J2 pads (next to the RTC battery connector). A header's connector doesn't fit under the M.2 HAT+. It carries only a signal, no power. |
 
 ## ⚠️ Limiter warning: measure before the first drive
 
@@ -66,7 +66,7 @@ Don't add a 2 m / 70 cm bandpass filter as protection. It passes the Icom's own 
 Found while writing the [build guide](build-guide.md) on 2026-12-04:
 
 - **USB-A inline power meter**, to prove the head unit stays under 1 W (ISC-46).
-- **Small parts:** a 2-pin 2.54 mm header for J2, butt splices and heat-shrink for the 12 V leads, and 22 AWG hookup wire. One 2N3904 transistor and one 1 kΩ resistor drive the buzzer. You'd need more of each only if the clear buttons' LEDs turn out too dim by day.
+- **Small parts:** a 2-pin inline connector for the J2 leads, butt splices and heat-shrink for the 12 V leads, and 22 AWG hookup wire. One 2N3904 transistor and one 1 kΩ resistor drive the buzzer. You'd need more of each only if the clear buttons' LEDs turn out too dim by day.
 - **After January:** a solderable 3.5 mm stereo plug for the CI-V cable.
 
 ## Repeater data
