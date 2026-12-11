@@ -14,12 +14,12 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 | [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, any USB-C supply, 2-pin header | Yes |
 | [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
-| [4](#step-4-voice-output) | Voice output | USB speaker (**not on the shopping list yet**) | Yes |
-| [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, 10 ft cable | Yes |
+| [4](#step-4-voice-output-dropped) | Voice output (dropped) | | No |
+| [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, piezo buzzer, 10 ft cable | Yes |
 | [6](#step-6-the-dash-power-button) | Dash power button | Header from step 1, two-conductor wire, a button | Yes |
 | [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, the printed Pi case, ferrites, flat pass-through | Yes |
 | [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
-| [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug, small USB hub | No |
+| [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug | No |
 
 The CI-V cable is the only part on the shopping list the January drive doesn't need.
 
@@ -27,7 +27,6 @@ The CI-V cable is the only part on the shopping list the January drive doesn't n
 
 - Do step 0. Everything it needs is already on hand, and its result decides whether the cheap limiter is enough.
 - Hold the G1 design review for the head unit (screen layout and button set). The head unit's firmware and enclosure both wait on it (ISC-40), and it needs no parts.
-- Choose the voice speaker (step 4) and order it with the small parts below.
 - Design and print the Pi's PETG case ([step 7](#the-pi-case)) once the step 1 stack is assembled, so it's measured from the real parts. The CanaKit came without a case.
 
 ## Tools and small parts
@@ -38,7 +37,7 @@ These aren't on the shopping list:
 - A crimper with insulated butt splices, or solder and heat-shrink, for the 12 V leads.
 - Hookup wire: 22 AWG stranded for the buttons, plus a two-conductor run (twisted pair is ideal) about as long as the head unit cable, for the dash power button.
 - A 2-pin 2.54 mm header and a 2-pin Dupont lead for J2.
-- Only if the button LEDs turn out too dim by day: one 2N3904 transistor and one 1 kΩ resistor per button (step 5).
+- One 2N3904 transistor and one 1 kΩ resistor for the buzzer, plus one more of each per button only if the button LEDs turn out too dim by day (step 5).
 - A USB-A inline power meter, to prove the head unit stays under 1 W (ISC-46).
 - Velcro, zip ties, and a strap for the Jackery.
 - For step 1, either an Ethernet cable plus a keyboard and monitor, or a microSD card.
@@ -64,8 +63,7 @@ flowchart TB
     end
 
     subgraph dash["Dash"]
-        head["Head unit<br/>Pico 2 W, screen, buttons"]
-        speaker["USB speaker"]
+        head["Head unit<br/>Pico 2 W, screen, buttons, buzzer"]
         pwrBtn["Dash power button"]
     end
 
@@ -80,9 +78,8 @@ flowchart TB
     jackery --> plug --> conv
     conv -->|"USB-C power"| pi
     pi -->|"10 ft USB, USB 3 port"| head
-    pi -->|"USB 3 port"| speaker
     pwrBtn -->|"two wires to the J2 pads"| pi
-    radio -.->|"step 9 only: CI-V cable,<br/>through a USB 2 hub"| pi
+    radio -.->|"step 9 only: CI-V cable,<br/>USB 3 port"| pi
 ```
 
 Dashed lines are a measurement (the two antennas) or a connection that waits until step 9 (the CI-V cable). GitHub draws this diagram; a plain text viewer shows its source.
@@ -94,8 +91,7 @@ Dashed lines are a measurement (the two antennas) or a connection that waits unt
 | USB 2 (black) | NESDR, on the 6 in extension | Keeps the dongle away from the Pi's own noise |
 | USB 2 (black) | GPS dongle | |
 | USB 3 (blue) | Head unit | |
-| USB 3 (blue) | Speaker | |
-| Step 9 | CI-V cable | That's five devices for four ports, so step 9 adds a small USB 2 hub for the GPS and the CI-V cable |
+| USB 3 (blue) | CI-V cable, from step 9 | |
 
 None of these devices is USB 3, so nothing runs at USB 3 speed. That matters because USB 3 traffic is a known noise source for GPS and SDR reception.
 
@@ -226,7 +222,7 @@ echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.co
 **Checks:**
 
 1. **Frequency accuracy.** Run `rtl_test -p` for about 10 minutes. With the 0.5 ppm TCXO the reading should settle near 0. Record it.
-2. **Hear something that's always on.** NOAA Weather Radio broadcasts continuously on one of 162.400 to 162.550 MHz. Save 30 seconds to a file and play it on the Mac with `afplay`, or through the speaker once step 4 is done:
+2. **Hear something that's always on.** NOAA Weather Radio broadcasts continuously on one of 162.400 to 162.550 MHz. Save 30 seconds to a file and play it on the Mac with `afplay`:
 
    ```bash
    rtl_fm -f 162.55M -M fm -s 24k -g 30 | sox -t raw -r 24000 -e signed -b 16 -c 1 - wx.wav trim 0 30
@@ -268,24 +264,13 @@ Then `chronyc sources` lists `GPS` once there's a fix.
 - `cgps` shows a 3D fix.
 - `chronyc sources` lists GPS (supports ISC-12, ISC-13, ISC-20).
 
-## Step 4: Voice output
+## Step 4: Voice output (dropped)
 
-**Gap found while writing this guide:** nothing on the shopping list gives the Pi a voice. The Pi 5 has no headphone jack, and every in-motion interaction is voice plus a button (ISC-27).
-
-**Recommendation:** a small USB-powered speaker that is itself a USB sound card. Its listing should say "USB audio" or "plug and play, no driver", it should have no 3.5 mm plug, and ideally it has a volume knob. It's one cable, it needs no soldering or drivers, and the knob sits within the driver's reach. Mount it on the dash or by the driver's door, where it carries over road noise.
-
-Alternatives, briefly:
-
-- **An I2S amplifier board on the GPIO header plus a small speaker.** It saves a USB port but needs soldering and setup.
-- **Bluetooth to the truck's stereo.** That competes with your phone, and it only works with the stereo on.
-
-**Test:** `aplay -l` lists the speaker as a card. `speaker-test -c 1 -t wav` speaks through it.
-
-**Done when:** the test voice is clear at highway volume with the cab noise of an idling truck.
+Dropped 2026-12-11. Music and audiobooks in the cab drown out a voice, so Repeater Scout doesn't speak. Every alert is a buzzer pattern from the head unit, followed by a glance at its screen ([step 5](#step-5-the-head-unit-on-the-bench)). There's no speaker to buy or set up.
 
 ## Step 5: The head unit on the bench
 
-**Parts:** Pico 2 W (headers pre-soldered), Pimoroni Display Pack 2.0, arcade buttons, the 10 ft USB-A to micro-USB data cable and the USB power meter.
+**Parts:** Pico 2 W (headers pre-soldered), Pimoroni Display Pack 2.0, arcade buttons, the piezo buzzer with one 2N3904 and one 1 kΩ resistor, the 10 ft USB-A to micro-USB data cable and the USB power meter.
 
 **Firmware for bench testing.** Pimoroni's MicroPython release v1.29.0-2 (2026-08-31) has a Pico 2 W build, `pico2_w-v1.29.0-2-pimoroni-micropython.uf2`, which matches the board (its onboard LED is wired through the wireless chip). The wireless chip stays off: the head unit talks to the Pi over USB only. The build is on the [pimoroni-pico releases page](https://github.com/pimoroni/pimoroni-pico/releases). To flash it:
 
@@ -313,9 +298,10 @@ Everything else is free. This plan has room for six arcade buttons:
 | 5 | GP4 (pin 6) | GP22 (pin 29) |
 | 6 | GP5 (pin 7) | GP26 (pin 31) |
 | Ground (switches and LED −) | GND (pins 3, 8, 38) | |
-| 5 V, full-brightness option only | VBUS (pin 40) | |
+| 5 V, buzzer and full-brightness option | VBUS (pin 40) | |
+| Buzzer transistor's base, through 1 kΩ | GP27 (pin 32) | |
 
-GP27 and GP28 stay spare. The G1 design pack sets the real button count and what each one does.
+GP28 stays spare. The G1 design pack sets the real button count and what each one does.
 
 **Wiring the switches.** Each arcade button has four terminals: two for the switch and two for the LED. Wire one switch terminal to its GPIO and the other to GND. Firmware turns on the internal **pull-up**, so a press reads low. Use pull-ups, not pull-downs, because the RP2350 has a known erratum (E9) with its internal pull-downs.
 
@@ -341,6 +327,17 @@ GND -------------------------------------------- E  /
 
 At 5 V each LED draws about 10 mA, so six lit buttons use about 0.3 W of the head unit's 1 W budget.
 
+**The buzzer.** It's how every alert reaches you over music; the screen then says what the alert was. Run it from 5 V through a transistor, so it's louder than 3.3 V allows and the Pico pin carries only a couple of milliamps:
+
+```
+VBUS (pin 40) ------------------- buzzer +
+                                  buzzer - -------- C  \
+GP27 (pin 32) ---[ 1 kΩ ]------------------------ B   > 2N3904 (flat face toward you, legs down: E B C)
+GND -------------------------------------------- E  /
+```
+
+Drive GP27 high for a second to learn which kind you have. A steady tone means it's **active**: firmware switches it on and off, so its patterns are rhythms. A click means it's **passive**: firmware plays a PWM tone near its rated frequency (often 2 to 4 kHz), so its patterns can also change pitch. Either kind works, and it only draws power while it sounds. The G1 design pack sets the patterns (ISC-40).
+
 **Connect it to the Pi.** Plug the 10 ft cable into a blue port. `ls /dev/serial/by-id/` should show a MicroPython device. Put the USB power meter inline and read the draw with the backlight full and any LEDs lit.
 
 **Stop here until G1 is approved:** no screen-layout or button-behavior firmware, and no enclosure design (ISC-40). A pin test is fine.
@@ -349,6 +346,7 @@ At 5 V each LED draws about 10 mA, so six lit buttons use about 0.3 W of the hea
 
 - Every arcade button reads in a test script.
 - The screen draws.
+- A test pattern from the buzzer is clearly heard over music playing at your usual volume.
 - The draw is under 1 W (ISC-45, ISC-46).
 
 ## Step 6: The dash power button
@@ -390,7 +388,7 @@ Print it in PETG, from the step 1 measurements. It needs:
 - **SDR:** on its USB extension, a foot or more from the Pi, with the limiter on its input.
 - **Roof antenna:** exactly where step 0 measured it, on the tape mark.
 - **Coax entry:** through the door seal. If the seal pinches the cable, use the flat SMA pass-through. Pinched coax crushes its dielectric and loses signal.
-- **Head unit and speaker:** on the dash, where you can reach them without leaning. Keep them out of the airbag zones: the passenger dash panel, the steering wheel hub and the pillars. They also shouldn't block any of your view.
+- **Head unit:** on the dash, where you can reach it without leaning and read it with a glance. Keep it out of the airbag zones: the passenger dash panel, the steering wheel hub and the pillars. It also shouldn't block any of your view.
 - **Cables:** route them along the floor and trim, never across a pillar's curtain-airbag seam, and away from the pedals.
 - **Ferrites:** clip one at each end of the SDR's USB extension, one on the converter's 5 V lead near the Pi, one on the head unit cable at the Pi, and one on the J2 pair. Also clip two or three, side by side, on the Icom's antenna coax just behind the radio. They choke RF riding on the outside of the coax's shield, which is strongest there and can knock USB devices off the bus when you transmit.
 
@@ -400,7 +398,8 @@ Print it in PETG, from the step 1 measurements. It needs:
 
 - The Pi runs from the Jackery in the truck.
 - In its case, on the Jackery, 30 minutes of `stress-ng --cpu 4` (`sudo apt install stress-ng`) leaves `vcgencmd get_throttled` at `throttled=0x0`: no throttling and no undervoltage (ISC-57).
-- The SDR, GPS, head unit and speaker all show up.
+- The SDR, GPS and head unit all show up.
+- With the truck running and your music at its usual volume, you hear the buzzer.
 - If the Icom is aboard, step 0 has passed.
 
 ## Step 8: Shakedown drive
@@ -436,7 +435,7 @@ Do this before January, even before Repeater Scout's own software exists. It pro
 
 ## Step 9: After January: the radio
 
-This step needs the CI-V cable, a 3.5 mm stereo (TRS) plug, and a small USB 2 hub.
+This step needs the CI-V cable and a 3.5 mm stereo (TRS) plug.
 
 **The SP2 jack needs a stereo plug, wired a particular way.** On the ID-5100A's main unit, SP2's **ring** carries CI-V data (half duplex), its **sleeve** is ground, and its **tip** carries speaker audio. That's the ISA's constraint, and it matches the community reports in the [Digirig forum thread](https://forum.digirig.net/t/cables-for-icom-id-5100/441) and a [Hamlib discussion](https://sourceforge.net/p/hamlib/discussion/134214/thread/eb8f4c4257/).
 
@@ -457,7 +456,7 @@ A CT-17-style cable ends in a **mono** plug (data on the tip). Pushed into SP2, 
 
 1. Set and read the CI-V address and baud rate in the radio's menu, then record them in `docs/civ.md` (ISC-1).
 2. Plug in the cable and confirm that Sub audio still comes out of the speaker you normally use. If plugging into SP2 moves Sub audio there, find the speaker-output setting.
-3. Put the GPS and the CI-V cable on the small USB 2 hub.
+3. Plug the CI-V cable into the free blue USB 3 port.
 4. Find the cable's stable name under `/dev/serial/by-id/`.
 
 The CI-V driver work (ISC-1 to ISC-7, and the never-transmit check ISC-30) starts from there.

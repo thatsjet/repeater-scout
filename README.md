@@ -10,11 +10,11 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 1. **Listen.** While you drive, an RTL-SDR on its own roof antenna watches the 2 m and 70 cm repeater outputs near your GPS position. When the radio is idle, Repeater Scout also checks weak candidates with the radio's own, more sensitive receiver over CI-V.
 2. **Confirm.** Before it trusts a listing, Repeater Scout decodes the repeater's ID (CW, voice via whisper.cpp, or D-STAR header) or its CTCSS tone and matches it to the directory. If it can't tell two repeaters apart, it says so and sets no tone.
-3. **Propose.** It announces the best confirmed repeater ahead: "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard on the last two trips."
+3. **Propose.** The head unit buzzes loud enough to hear over your music, and its screen shows the best confirmed repeater ahead: "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard on the last two trips."
 4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset, tone). One button press, or one touch on the radio, and you're on it. Main stays yours.
 5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
 
-**No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still announces the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
+**No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still buzzes and shows the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
 
 ## Safety rules
 
@@ -37,7 +37,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
 | Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have |
 | NVMe drive + M.2 adapter | Storage that survives constant logging | Have |
-| USB speaker | Speaks the announcements (the Pi 5 has no headphone jack) | To choose |
+| Piezo buzzer on the head unit | Alerts you can hear over music; the screen says what each one is | Have |
 | Dash head unit: Pico 2 W, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | Have the Pico 2 W; screen and buttons to buy |
 | 3D-printed PETG enclosure | Houses the head unit, with a sun hood | To design and print |
 | 3D-printed PETG Pi case | Houses the Pi 5, Active Cooler and M.2 HAT+ out of sight in the cab | To design and print |
@@ -59,7 +59,7 @@ Everything below ships together as one build. There's no staged version 1 and ve
 - **Radio-as-receiver confirmation.** Idle scans of candidates on Sub, heard/not-heard logging with GPS.
 - **ID and tone confirmation.** CW decoder, whisper.cpp voice ID, CTCSS decoder.
 - **Liveness and linked systems.** Scores across trips, dead-listing flags, detecting linked repeater networks.
-- **Dash head unit, voice and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big buttons, night dimming), spoken announcements, and a phone view over the Pi's Wi-Fi hotspot. The head unit and phone view go through a design review before any UI code is written.
+- **Dash head unit and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big lit buttons, night dimming, and a buzzer for alerts), and a phone view over the Pi's Wi-Fi hotspot. The head unit and phone view go through a design review before any UI code is written.
 - **Power and shutdown.** Runs from the Jackery. When the drive ends, Repeater Scout counts down 60 seconds and shuts itself down unless you press a button, and a dash power button boots it again.
 
 ## Repeater data

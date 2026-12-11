@@ -31,7 +31,7 @@ Researched 2026-11-29. The RTL-SDR row was redone on 2026-12-04 after RTL-SDR Bl
 
 **Halted power draw:** set `POWER_OFF_ON_HALT=1` with `sudo rpi-eeprom-config --edit`, and a halted Pi drops from about 1.2 W to about 0.01 W.
 
-**Power note:** the Pi 5 limits its USB ports to 600 mA total unless its supply negotiates 5 V/5 A over USB-C PD. With the speaker and head unit added, the USB devices can exceed that limit, so set `PSU_MAX_CURRENT=5000` in the EEPROM ([build guide step 2](build-guide.md#step-2-power-from-the-jackery)). That's safe because the converter really can supply 5 A. The head unit draws well under 1 W, so it can run from a Pi USB port.
+**Power note:** the Pi 5 limits its USB ports to 600 mA total unless its supply negotiates 5 V/5 A over USB-C PD. With the SDR, GPS and head unit together, the USB devices can reach that limit, so set `PSU_MAX_CURRENT=5000` in the EEPROM ([build guide step 2](build-guide.md#step-2-power-from-the-jackery)). That's safe because the converter really can supply 5 A. The head unit draws well under 1 W, so it can run from a Pi USB port.
 
 ## Dash head unit
 
@@ -43,6 +43,7 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 | Screen | Pimoroni Pico Display Pack 2.0: 320×240 IPS, 4 small buttons, RGB LED | [shop.pimoroni.com](https://shop.pimoroni.com/en-us/products/pico-display-pack-2-0) | The Pico plugs into its back. The Pico 2 has the same footprint, and Pimoroni's MicroPython release v1.29.0-2 includes a Pico 2 build. The big buttons get wired to free Pico pins (see the [build guide's pin plan](build-guide.md#step-5-the-head-unit-on-the-bench)). |
 | Buttons | Adafruit 30 mm arcade button with LED, translucent clear | [adafruit.com/products/3491](https://www.adafruit.com/products/3491) | Buy one per function (4 to 6 is likely). Get **clear** (3491): its two LEDs are in parallel with their own resistors, so a Pico pin drives them directly at 3.3 V (about 2 mA, dimmer than at 5 V). Avoid red (3489) and yellow: their LEDs are in series and need 5 V plus a transistor. |
 | Head unit cable | Ailun 10 ft USB-A to micro-USB, USB 2.0 data, 3-pack | [B06XYH75NQ](https://www.amazon.com/dp/B06XYH75NQ) | Must be a data cable, not charge-only. The Pico 2 has a micro-USB port. **Still needed:** the 6 ft braided USB-C to micro-USB cable received 2026-12-06 suits flashing the Pico from a Mac, but it can't connect the head unit to the Pi 5. The Pi's USB-C port is power in only, and the head unit goes in a USB-A port. |
+| Alert buzzer | Piezo buzzer | | **Have.** Every alert is a buzzer pattern you can hear over music, then a glance at the screen. Build guide step 5 wires it through a 2N3904. |
 | Enclosure filament | PETG, 1.75 mm | | **Have.** For the head unit enclosure and the Pi case. Both come out of the truck when it is parked, and it parks in a garage, so neither needs a high-heat filament such as ASA. |
 | Power button lead | 2-pin header plus two-conductor wire to a momentary normally-open button | Any | Solder the header to the Pi 5's J2 pads (next to the RTC battery connector). It carries only a signal, no power. |
 
@@ -64,10 +65,9 @@ Don't add a 2 m / 70 cm bandpass filter as protection. It passes the Icom's own 
 
 Found while writing the [build guide](build-guide.md) on 2026-12-04:
 
-- **Speaker for the voice announcements.** The Pi 5 has no headphone jack and nothing on this list makes sound. Recommendation: a small USB-powered speaker that is itself a USB sound card ("USB audio" or "no driver" in the listing, no 3.5 mm plug), ideally with a volume knob. See build guide step 4.
 - **USB-A inline power meter**, to prove the head unit stays under 1 W (ISC-46).
-- **Small parts:** a 2-pin 2.54 mm header for J2, butt splices and heat-shrink for the 12 V leads, and 22 AWG hookup wire. You'd need 2N3904 transistors and 1 kΩ resistors only if the clear buttons' LEDs turn out too dim by day.
-- **After January:** a small USB 2 hub (five USB devices once the CI-V cable joins) and a solderable 3.5 mm stereo plug for the CI-V cable.
+- **Small parts:** a 2-pin 2.54 mm header for J2, butt splices and heat-shrink for the 12 V leads, and 22 AWG hookup wire. One 2N3904 transistor and one 1 kΩ resistor drive the buzzer. You'd need more of each only if the clear buttons' LEDs turn out too dim by day.
+- **After January:** a solderable 3.5 mm stereo plug for the CI-V cable.
 
 ## Repeater data
 
@@ -79,7 +79,7 @@ Found while writing the [build guide](build-guide.md) on 2026-12-04:
 
 ## Already have
 
-Icom ID-5100A, USB GPS dongle, dual-band mag mount (SMA), NanoVNA (for the isolation measurement), Jackery Explorer, HackRF One (parked surveys only).
+Icom ID-5100A, USB GPS dongle, dual-band mag mount (SMA), NanoVNA (for the isolation measurement), Jackery Explorer, HackRF One (parked surveys only), piezo buzzer (head unit alerts).
 
 Received 2026-12-06: Pico 2 W, 12 V to 5 V converters, Nooelec NESDR SMArt v5 with a USB-A extension cable, fused 12 V plug, and a 6 ft braided USB-C to micro-USB cable (for the Mac, not the Pi).
 

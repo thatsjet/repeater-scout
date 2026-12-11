@@ -17,7 +17,7 @@ On the Oregon to Arizona drive, finding a working 2 m / 70 cm repeater is guessw
 
 ## Vision
 
-You pull out of the driveway, and Repeater Scout already has the next repeater on the Sub band. A quiet voice says "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard active on the last two trips," and one press puts you on it. Every listing Repeater Scout hands you is one it has heard identify itself, not one copied from a website. With each run up or down I-5 and US-93, the map of live repeaters gets more accurate, and the radio's own SD card list gets cleaner even on days the Pi stays home.
+You pull out of the driveway, and Repeater Scout already has the next repeater on the Sub band. A chirp cuts through the music, and a glance at the head unit shows "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard active on the last two trips." One press puts you on it. Every listing Repeater Scout hands you is one it has heard identify itself, not one copied from a website. With each run up or down I-5 and US-93, the map of live repeaters gets more accurate, and the radio's own SD card list gets cleaner even on days the Pi stays home.
 
 ## Out of Scope
 
@@ -35,7 +35,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - **Evidence beats the directory.** RepeaterBook is a prior, not truth. A repeater's own decoded ID, a decoded tone, and repeated silence all outrank a listing.
 - **Never guess a tone.** When two repeaters share a frequency and Repeater Scout can't tell them apart, it shows both and writes no tone (AE4JC's rule).
 - **The operator stays in command.** Repeater Scout proposes; the driver decides. Anything that changes what you're talking on needs your touch.
-- **Eyes on the road.** Every in-motion interaction is voice out plus one physical button. Nothing requires reading a screen while driving.
+- **Eyes on the road.** Every in-motion alert is a buzzer pattern you can hear over music, so you know what kind of alert it is before you look. What it's about takes one glance at the head unit, and acting on it takes one physical button. Repeater Scout has no spoken voice: in these criteria, "announce" means a buzzer pattern plus a message on the head unit's screen.
 - **Fail quiet and safe.** On any doubt (stale GPS, ambiguous ID, lost CI-V link), Repeater Scout does nothing rather than something wrong.
 - **The radio is optional.** Everything that listens, confirms and learns works the same with no radio connected. Only tuning the Sub band needs the ID-5100A.
 
@@ -44,7 +44,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground, tip = speaker audio), so a mono CT-17 plug must be re-terminated as a stereo plug with nothing on the tip.
 - Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a 3D-printed PETG case mounted out of sight in the cab. The Pi and the head unit come out of the truck when it's parked, and the truck parks in a garage, so neither sits in a hot parked cab.
 - Power comes from Jet's Jackery Explorer: its 12 V car port, through a plug fused at 5 A, into a 5 V/5 A converter.
-- The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen and 30 mm buttons, in a 3D-printed PETG enclosure with a sun hood. It connects to the Pi with one USB cable.
+- The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen, 30 mm lit buttons and a piezo buzzer, in a 3D-printed PETG enclosure with a sun hood. It connects to the Pi with one USB cable.
 - The SDR is a Nooelec NESDR SMArt v5 (an RTL-SDR with a 0.5 ppm TCXO) on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
 - A 2 m / 70 cm bandpass filter does not protect the SDR from the ID-5100's own transmissions (they are in-band).
 - Position comes from a USB GPS dongle. A fix older than 30 seconds is treated as no fix.
@@ -97,7 +97,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Running without the radio (collect mode)**
 
-- [ ] ISC-51: With no radio connected, Repeater Scout runs a complete drive session in collect mode. SDR discovery, ID and tone confirmation, heard/silent logging, liveness scoring, proposals, voice and the head unit all work, and the missing radio is announced once at start and never again. Probe: a full drive session with no CI-V cable completes with a full observation log.
+- [ ] ISC-51: With no radio connected, Repeater Scout runs a complete drive session in collect mode. SDR discovery, ID and tone confirmation, heard/silent logging, liveness scoring, proposals, alerts and the head unit all work, and the missing radio is announced once at start and never again. Probe: a full drive session with no CI-V cable completes with a full observation log.
 - [ ] ISC-52: Repeater Scout picks its mode by itself. With no CI-V device, or no reply from the radio, it runs in collect mode. When the radio starts answering it moves to full mode within 10 s, and when the link drops (ISC-7) it moves back. Neither switch needs a restart or loses an observation.
 - [ ] ISC-53: Collect mode gives up nothing on the data side. Replaying the same recorded SDR capture and GPS track in collect mode and in full mode (with a simulated radio) produces identical SDR detections, ID and tone confirmations, and SDR heard/silent records.
 - [ ] ISC-54: Every heard/silent record names the receiver that made it (SDR or radio) and the session's mode. An SDR pass counts the same toward the liveness score in either mode, and radio checks only add evidence, so collect-mode trips count fully on every later trip.
@@ -112,7 +112,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Operator interface**
 
-- [ ] ISC-27: Repeater Scout announces the next proposed repeater by voice with name, frequency, offset, tone and last-heard info.
+- [ ] ISC-27: Repeater Scout announces the next proposed repeater with its own buzzer pattern and shows its name, frequency, offset, tone and last-heard info on the head unit's screen.
 - [ ] ISC-28: One physical button accepts the proposed repeater.
 
 **Power and hardware**
@@ -127,8 +127,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
 - [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
 - [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi.
-- [ ] ISC-39: Anti: no in-motion function is reachable only through the display; each works by button plus voice.
-- [ ] ISC-40: The button set and the display layout are defined in a G1 design pack that Jet approves before any display or button code is written.
+- [ ] ISC-39: Anti: no in-motion function needs more than a glance at the screen; each is announced by a buzzer pattern and acted on with one arcade button.
+- [ ] ISC-40: The button set, the display layout, the button lights and the buzzer patterns are defined in a G1 design pack that Jet approves before any display or button code is written.
 - [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
 - [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
 - [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi.
@@ -341,7 +341,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: Proposer
-  description: Ranks the best confirmed repeater ahead from position, listings and liveness. Feeds voice and the head unit in both modes, and SubBandController in full mode.
+  description: Ranks the best confirmed repeater ahead from position, listings and liveness. Feeds the head unit in both modes, and SubBandController in full mode.
   satisfies: [ISC-55]
   depends_on: [PositionService, ListingsStore, IdConfirmer, LivenessModel]
   parallelizable: true
@@ -388,14 +388,14 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   depends_on: [PositionService]
   parallelizable: true
 
-- name: VoiceAndButton
-  description: Offline TTS announcements and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack). Accept reaches SubBandController only in full mode.
+- name: AlertsAndButtons
+  description: Buzzer-pattern alerts with a message on the screen, the button lights, and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack). Accept reaches SubBandController only in full mode.
   satisfies: [ISC-27, ISC-28, ISC-37, ISC-38]
   depends_on: [Proposer, DashDesignPack]
   parallelizable: true
 
 - name: DashDesignPack
-  description: G1 design pack for the dash display layout and the button set, reviewed with Jet as real pixels before any UI code.
+  description: G1 design pack for the dash display layout, the button set, the button lights and the buzzer patterns, reviewed with Jet as real pixels before any UI code.
   satisfies: [ISC-39, ISC-40]
   depends_on: []
   parallelizable: true
@@ -470,4 +470,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-06: The head unit's board is a Pico 2 W (Jet). It has the same RP2350 and header pinout as the Pico 2, plus a CYW43439 wireless chip on internal pins GP23, GP24, GP25 and GP29. The build guide's pin plan uses none of those (GP0–GP5, GP9–GP11, GP21, GP22, GP26). The Wi-Fi stays off, because the head unit talks to the Pi over USB only, and it runs Pimoroni's `pico2_w` build from release v1.29.0-2 (confirmed in the release assets).
 - 2026-12-08: The CanaKit Pi 5 came with no case (Jet). Jet chose to print a vented ASA case for the Pi stack over the official case's base with the lid off or a store-bought case. ASA already suits the cab's heat for the head unit, so ISC-48 now covers both printed parts, and ISC-57 checks that the Active Cooler still keeps the Pi from throttling inside the case. The case is measured from the assembled stack in build guide step 1 and needed by step 7.
 - 2026-12-08: Both printed parts are PETG, not ASA. Jet: "I won't be leaving this in the car" and "I'll be parking my car in the garage." The ASA choice and ISC-48's 80 °C heat soak assumed a summer cab parked in the sun, which never happens, and Jet has plenty of PETG and no ASA. ISC-48 is retired. ISC-57's throttle check stays, because the Pi still runs inside a case.
-- Open: which USB speaker carries the voice (build guide step 4); CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.
+- 2026-12-11: Repeater Scout doesn't speak. Jet usually has music or an audiobook playing, so a voice would get lost. Jet: a beep or buzz "distinct enough to be heard through the din of the cab, then glance at display to see what it is." Every alert is now a pattern from a piezo buzzer on the head unit (Jet has one), with the button lights and a message on the screen. The eyes-on-road principle now allows one glance at the screen instead of none, and acting on an alert is still one arcade button. The G1 design pack (ISC-40) also sets the buzzer patterns and button lights. Dropping the USB speaker frees a USB port, so the CI-V cable no longer needs a hub.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.
