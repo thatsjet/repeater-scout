@@ -42,7 +42,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 ## Constraints
 
 - Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground, tip = speaker audio), so a mono CT-17 plug must be re-terminated as a stereo plug with nothing on the tip.
-- Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a 3D-printed PETG case mounted out of sight in the cab. The Pi and the head unit come out of the truck when it's parked, and the truck parks in a garage, so neither sits in a hot parked cab.
+- Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a GeeekPi metal case mounted out of sight in the cab. The Pi and the head unit come out of the truck when it's parked, and the truck parks in a garage, so neither sits in a hot parked cab.
 - Power comes from Jet's Jackery Explorer: its 12 V car port, through a plug fused at 5 A, into a 5 V/5 A converter.
 - The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen, 30 mm lit buttons and a piezo buzzer, in a 3D-printed PETG enclosure with a sun hood. It connects to the Pi with one USB cable.
 - The SDR is a Nooelec NESDR SMArt v5 (an RTL-SDR with a 0.5 ppm TCXO) on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
@@ -137,7 +137,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
 - ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
-- [ ] ISC-57: In its printed case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`).
+- [ ] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`).
 
 **Anti-criteria**
 
@@ -413,7 +413,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: PiCase
-  description: 3D-printed vented PETG case for the Pi 5, Active Cooler and M.2 HAT+ stack, measured from the assembled stack, with openings for the USB ports, USB-C power and the J2 lead.
+  description: GeeekPi metal case (bought) for the Pi 5, Active Cooler and M.2 HAT+ stack, with the J2 leads routed out and the fit checked at install.
   satisfies: [ISC-57]
   depends_on: []
   parallelizable: true
@@ -472,4 +472,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-08: Both printed parts are PETG, not ASA. Jet: "I won't be leaving this in the car" and "I'll be parking my car in the garage." The ASA choice and ISC-48's 80 °C heat soak assumed a summer cab parked in the sun, which never happens, and Jet has plenty of PETG and no ASA. ISC-48 is retired. ISC-57's throttle check stays, because the Pi still runs inside a case.
 - 2026-12-11: Repeater Scout doesn't speak. Jet usually has music or an audiobook playing, so a voice would get lost. Jet: a beep or buzz "distinct enough to be heard through the din of the cab, then glance at display to see what it is." Every alert is now a pattern from a piezo buzzer on the head unit (Jet has one), with the button lights and a message on the screen. The eyes-on-road principle now allows one glance at the screen instead of none, and acting on an alert is still one arcade button. The G1 design pack (ISC-40) also sets the buzzer patterns and button lights. Dropping the USB speaker frees a USB port, so the CI-V cable no longer needs a hub.
 - 2026-12-11: The dash power button's leads are soldered straight to J2, red on one pad and black on the other, with no header. Jet soldered the header first and found that with the M.2 HAT+ fitted there's no room for its connector. A 2-pin inline connector just outside the Pi's case lets the Pi unplug from the dash run when it comes out of the truck.
+- 2026-12-11: The Pi goes in a bought GeeekPi metal case (Amazon B0CYNX2P9Z, $12.50) instead of a printed one. Jet: "way less hassle than printing one." Its listing names the Active Cooler and GeeekPi's own top-mounted M.2 boards but not the official M.2 HAT+, so build guide step 7 checks the fit. The metal keeps the Pi's noise away from the SDR but weakens its Wi-Fi, so step 7 also checks that the phone view's hotspot reaches the driver's seat. ISC-57's throttle check still applies.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.

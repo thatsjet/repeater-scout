@@ -40,7 +40,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | Piezo buzzer on the head unit | Alerts you can hear over music; the screen says what each one is | Have |
 | Dash head unit: Pico 2 W, 2.0 in IPS screen, 30 mm buttons | Glanceable current and next repeater and system health; accept, skip, repeat, mute, long-press shutdown | Have the Pico 2 W; screen and buttons to buy |
 | 3D-printed PETG enclosure | Houses the head unit, with a sun hood | To design and print |
-| 3D-printed PETG Pi case | Houses the Pi 5, Active Cooler and M.2 HAT+ out of sight in the cab | To design and print |
+| GeeekPi metal Pi 5 case | Houses the Pi 5, Active Cooler and M.2 HAT+ out of sight in the cab | Bought |
 | Dash power button on the Pi 5's J2 pads | Boots the Pi | To wire |
 | Clip-on ferrites, short USB extension, flat coax pass-through | Noise control and cable routing | Have |
 | NanoVNA | Measures antenna-to-antenna isolation before the first drive | Have |

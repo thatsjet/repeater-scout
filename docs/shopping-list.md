@@ -21,6 +21,7 @@ Researched 2026-11-29. The RTL-SDR row was redone on 2026-12-04 after RTL-SDR Bl
 | NVMe storage | Raspberry Pi SSD Kit, 256 GB (official M.2 HAT+ plus Raspberry Pi SSD) | [raspberrypi.com product page](https://www.raspberrypi.com/products/ssd-kit/) | **M.2 HAT+ received 2026-12-08; 2230 drive received 2026-12-09** from Amazon (cheaper than the kit). The first drive was a 2280, which the standard HAT+ can't hold (2230 and 2242 only), so it went back. Use "Buy now" on that page to pick an approved US reseller. The kit includes a 16 mm stacking header, so the GPIO pins stay usable, and the HAT+ fits over the Active Cooler. Don't buy the "Compact" HAT+, which has no stacking header. |
 | NVMe storage, on Amazon | Raspberry Pi SSD Kit, 512 GB | [B0DKNZQJDV](https://www.amazon.com/dp/B0DKNZQJDV) | The only Raspberry Pi-branded kit seen on Amazon. Skip the "Generic"-brand 256 GB kit listings. |
 | Active Cooler | Official Raspberry Pi Active Cooler | [B0CNW52ZMC](https://www.amazon.com/dp/B0CNW52ZMC) | **Received 2026-12-08.** Many third-party sellers use "Official" in the title. Needed even with a case fan: Raspberry Pi's docs say the M.2 HAT+ fits the official Pi 5 case only with the lid and the case fan removed, so the Active Cooler under the HAT+ does the cooling. |
+| Pi case | GeeekPi metal case for Raspberry Pi 5 (fits PCIe-to-M.2 boards and the Active Cooler), $12.50 | [B0CYNX2P9Z](https://www.amazon.com/dp/B0CYNX2P9Z) | **Bought 2026-12-11.** The listing names GeeekPi's own M.2 boards (N04, N05, X1000, X1001), not the official M.2 HAT+, so check the fit when you close it up (build guide step 7). The metal also weakens the Pi's Wi-Fi, so check the phone view's hotspot from the driver's seat. |
 | Raspberry Pi 5 (if you need one) | Pi 5, 8 GB | Approved reseller via raspberrypi.com | **Received 2026-12-08** (CanaKit). It was showing out of stock on Amazon. |
 | 12 V to 5 V/5 A, USB-C | PlusRoc waterproof 12/24 V to 5 V 5 A buck converter, USB-C out | [B0FD735LFG](https://www.amazon.com/dp/B0FD735LFG) | **Received 2026-12-06.** Sealed case suits a truck. Fed from the Jackery's 12 V car port through the plug below. |
 | 12 V to 5 V, alternative | 3-pack 12/24 V to 5 V 5 A USB-C step-down, listed for Pi 4/Pi 5 | [B0HG7XDGXF](https://www.amazon.com/dp/B0HG7XDGXF) | |
@@ -44,7 +45,7 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 | Buttons | Adafruit 30 mm arcade button with LED, translucent clear | [adafruit.com/products/3491](https://www.adafruit.com/products/3491) | Buy one per function (4 to 6 is likely). Get **clear** (3491): its two LEDs are in parallel with their own resistors, so a Pico pin drives them directly at 3.3 V (about 2 mA, dimmer than at 5 V). Avoid red (3489) and yellow: their LEDs are in series and need 5 V plus a transistor. |
 | Head unit cable | Ailun 10 ft USB-A to micro-USB, USB 2.0 data, 3-pack | [B06XYH75NQ](https://www.amazon.com/dp/B06XYH75NQ) | Must be a data cable, not charge-only. The Pico 2 has a micro-USB port. **Still needed:** the 6 ft braided USB-C to micro-USB cable received 2026-12-06 suits flashing the Pico from a Mac, but it can't connect the head unit to the Pi 5. The Pi's USB-C port is power in only, and the head unit goes in a USB-A port. |
 | Alert buzzer | Piezo buzzer | | **Have.** Every alert is a buzzer pattern you can hear over music, then a glance at the screen. Build guide step 5 wires it through a 2N3904. |
-| Enclosure filament | PETG, 1.75 mm | | **Have.** For the head unit enclosure and the Pi case. Both come out of the truck when it is parked, and it parks in a garage, so neither needs a high-heat filament such as ASA. |
+| Enclosure filament | PETG, 1.75 mm | | **Have.** For the head unit enclosure. It comes out of the truck when it is parked, and the truck parks in a garage, so it doesn't need a high-heat filament such as ASA. |
 | Power button lead | Red and black leads soldered straight to J2, a 2-pin inline connector, and two-conductor wire to a momentary normally-open button | Any | Solder the leads directly to the Pi 5's J2 pads (next to the RTC battery connector). A header's connector doesn't fit under the M.2 HAT+. It carries only a signal, no power. |
 
 ## ⚠️ Limiter warning: measure before the first drive
@@ -83,6 +84,6 @@ Icom ID-5100A, USB GPS dongle, dual-band mag mount (SMA), NanoVNA (for the isola
 
 Received 2026-12-06: Pico 2 W, 12 V to 5 V converters, Nooelec NESDR SMArt v5 with a USB-A extension cable, fused 12 V plug, and a 6 ft braided USB-C to micro-USB cable (for the Mac, not the Pi).
 
-Received 2026-12-08: Raspberry Pi 5 (CanaKit, no case), M.2 HAT+, and the Active Cooler. The Pi case gets printed in PETG (build guide step 7).
+Received 2026-12-08: Raspberry Pi 5 (CanaKit, no case), M.2 HAT+, and the Active Cooler. The Pi goes in a GeeekPi metal case, bought 2026-12-11.
 
 Received 2026-12-09: the 2230 NVMe drive.
