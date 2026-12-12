@@ -119,7 +119,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 - [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or a radio that was connected this session drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
 - [ ] ISC-33: The isolation between the Icom antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md` before the first drive with the Icom in the truck, connected or not. With the Icom aboard, the SDR is connected to the roof antenna in motion only if 47 dBm minus that isolation is below the limiter's rated maximum input, with margin. The limiter stays inline on every drive, with or without the Icom.
-- [ ] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device).
+- [x] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device). Evidence 2026-12-11: with the SD card removed, `findmnt -no SOURCE /` over SSH returned `/dev/nvme0n1p2`, and `/boot/firmware` was `/dev/nvme0n1p1`.
 
 **Dash display and buttons**
 
@@ -132,7 +132,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
 - [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
 - [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi.
-- [ ] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output).
+- [x] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output). Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2.
 - [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.

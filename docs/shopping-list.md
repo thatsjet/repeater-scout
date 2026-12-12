@@ -26,7 +26,7 @@ Researched 2026-11-29. The RTL-SDR row was redone on 2026-12-04 after RTL-SDR Bl
 | 12 V to 5 V/5 A, USB-C | PlusRoc waterproof 12/24 V to 5 V 5 A buck converter, USB-C out | [B0FD735LFG](https://www.amazon.com/dp/B0FD735LFG) | **Received 2026-12-06.** Sealed case suits a truck. Fed from the Jackery's 12 V car port through the plug below. |
 | 12 V to 5 V, alternative | 3-pack 12/24 V to 5 V 5 A USB-C step-down, listed for Pi 4/Pi 5 | [B0HG7XDGXF](https://www.amazon.com/dp/B0HG7XDGXF) | |
 | 12 V car-port plug | Fused cigarette-lighter male plug with bare-wire pigtail, 3-pack | [B08TWNDRMQ](https://www.amazon.com/dp/B08TWNDRMQ) | **Received 2026-12-06.** It ships with a 15 A fuse. The converter draws only about 2.5 to 3 A at 12 V, so swap in a 5 A fuse of the same type. |
-| microSD (optional) | Any card you have | | Only needed for first setup if you flash the NVMe through the Pi. Repeater Scout runs from the NVMe. |
+| microSD | Any card of 8 GB or more | | For the headless setup in build guide step 1: the OS boots from it once, then gets copied to the NVMe. Repeater Scout runs from the NVMe. |
 
 **Jackery checks:** make sure the car port doesn't turn itself off under a light load, and don't leave the Jackery in a parked cab in an Arizona summer.
 

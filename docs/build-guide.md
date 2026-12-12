@@ -39,7 +39,7 @@ These aren't on the shopping list:
 - One 2N3904 transistor and one 1 kΩ resistor for the buzzer, plus one more of each per button only if the button LEDs turn out too dim by day (step 5).
 - A USB-A inline power meter, to prove the head unit stays under 1 W (ISC-46).
 - Velcro, zip ties, and a strap for the Jackery.
-- For step 1, either an Ethernet cable plus a keyboard and monitor, or a microSD card.
+- For step 1, a microSD card of 8 GB or more for the headless setup.
 - For step 9 only, a solderable 3.5 mm stereo (TRS) plug.
 
 ## How it all connects
@@ -136,35 +136,70 @@ This step comes first because everything it needs is on hand, and its result can
 
 **Bench power:** any USB-C supply that gives 5 V at 3 A or more is fine for now. On a 3 A supply the Pi limits USB devices to 600 mA in total, which doesn't matter until step 3.
 
-**Install the OS onto the NVMe.** Use whichever route you have the gear for:
+**Install the OS, headless.** No monitor or keyboard: the OS goes onto a microSD card first, and then gets copied to the NVMe over SSH. (With Ethernet, a keyboard and a monitor, a network install writes straight to the NVMe instead: boot with no card and hold Shift. Then pick up at step 8 below.)
 
-- **Network install (no SD card).** You need Ethernet, a keyboard and a monitor on the micro-HDMI port. Boot with no SD card and hold Shift. Raspberry Pi Imager loads over the network.
-- **microSD first.** Flash Raspberry Pi OS (with desktop) to a microSD card with Imager on the Mac and boot from it. Then run Imager on the Pi, with a screen attached or over VNC, and write to the NVMe. Remove the card afterward.
+On the Mac:
 
-Either way, pick **Raspberry Pi OS Lite (64-bit)** with the **NVMe drive** as the target. In Imager's customization screen, set the hostname (for example `scout`), your username, SSH with your public key, the home Wi-Fi and the time zone. With no SD card inserted, the Pi 5 boots from the NVMe.
+1. Install Raspberry Pi Imager (`brew install --cask raspberry-pi-imager`). Choose **Raspberry Pi 5**, **Raspberry Pi OS Lite (64-bit)** and the microSD card.
+2. In the customization screen, set the hostname (`scout`), your username and password, the home Wi-Fi (country US) and the time zone. Turn on SSH with public-key authentication only, paste your public key (`cat ~/.ssh/id_ed25519.pub`), and write the card.
 
-**Then, over SSH:**
+On the Pi, over SSH:
+
+3. Put the card in and power up. Give it about 2 minutes, because the first boot reboots once. Then `ssh <you>@scout.local`.
+4. Update the system and the bootloader:
+
+   ```bash
+   sudo apt update && sudo apt full-upgrade -y
+   sudo rpi-eeprom-update -a
+   sudo reboot
+   ```
+
+5. Check that `lsblk` lists `nvme0n1`. If it doesn't, reseat the ribbon at both ends.
+6. Copy the running system to the NVMe with Jeff Geerling's fork of rpi-clone (the original is unmaintained and doesn't handle NVMe):
+
+   ```bash
+   sudo apt install -y git
+   git clone https://github.com/geerlingguy/rpi-clone.git
+   sudo cp rpi-clone/rpi-clone rpi-clone/rpi-clone-setup /usr/local/sbin/
+   sudo rpi-clone nvme0n1
+   ```
+
+   Answer `yes`, press Enter to skip the label, and press Enter again when it asks to unmount. The copy keeps everything from step 2, Wi-Fi and SSH key included.
+7. **Check the copy before you pull the card.** `lsblk -o NAME,PARTUUID` must show `nvme0n1p1` and `nvme0n1p2`. A drive with no partitions means the clone didn't run, and a Pi booted without the card would find nothing to start. Then confirm that the copy's boot files point at the drive:
+
+   ```bash
+   sudo mkdir -p /mnt/nb /mnt/nr && sudo mount -o ro /dev/nvme0n1p1 /mnt/nb && sudo mount -o ro /dev/nvme0n1p2 /mnt/nr && grep -o 'root=[^ ]*' /mnt/nb/cmdline.txt && grep -v '^#' /mnt/nr/etc/fstab; sudo umount /mnt/nb /mnt/nr
+   ```
+
+   Every `PARTUUID` it prints should match the `nvme0n1` IDs from `lsblk`, not the card's.
+8. Run `sudo rpi-eeprom-config --edit`, keep the existing lines, and set these two (change `BOOT_ORDER` in place rather than adding a second one):
+
+   ```ini
+   BOOT_ORDER=0xf416
+   POWER_OFF_ON_HALT=1
+   ```
+
+   `0xf416` is read right to left: NVMe first, then the SD card, then USB. `POWER_OFF_ON_HALT=1` lets a halted Pi drop to about 0.01 W, and the power button (or J2) still boots it. `PSU_MAX_CURRENT` waits for step 2. The Pi writes the new settings to its boot chip during the next boot, so that boot is a little slower. If the editor fails with "Error opening terminal", the Pi doesn't know your Mac terminal's type: run `sudo TERM=xterm-256color rpi-eeprom-config --edit` instead.
+9. Run `sudo halt`, unplug the power, take the card out, and power up. SSH in again; the host key doesn't change.
+
+**The status LED is your only view without a screen.** Green flickers only with SD card activity, so it stays solid green on the NVMe, which is normal. If the Pi doesn't come back on the network, put the card back in and power-cycle. It boots from the card when the NVMe has nothing bootable, and step 7's checks show what went wrong.
+
+**Stop a bump on the power button from shutting the Pi down.** On Raspberry Pi OS Lite a single press shuts it down, and J2 behaves the same way. Shutdown belongs to the head unit's 3-second long-press instead (ISC-37, ISC-38). A drop-in file survives system updates that replace `logind.conf`:
 
 ```bash
-sudo apt update && sudo apt full-upgrade -y
-sudo rpi-eeprom-update -a        # latest bootloader
-sudo rpi-eeprom-config --edit    # add the line below, keep the existing lines
+sudo mkdir -p /etc/systemd/logind.conf.d
+printf '[Login]\nHandlePowerKey=ignore\n' | sudo tee /etc/systemd/logind.conf.d/power-key.conf
+sudo reboot
 ```
 
-```ini
-POWER_OFF_ON_HALT=1
-```
-
-That line lets a halted Pi drop to about 0.01 W, and the power button (or J2) still boots it.
-
-Next, stop a bump on the power button from shutting the Pi down. On Raspberry Pi OS Lite a single press shuts it down, and J2 behaves the same way. Shutdown belongs to the head unit's 3-second long-press instead (ISC-37, ISC-38). Edit `/etc/systemd/logind.conf`, set `HandlePowerKey=ignore`, and reboot. Booting a halted Pi happens in the power chip, not in Linux, so the button still boots it.
+Booting a halted Pi happens in the power chip, not in Linux, so the button still boots it.
 
 **Done when:**
 
-- `findmnt /` shows an `nvme` device (ISC-34).
-- `sudo rpi-eeprom-config` shows `POWER_OFF_ON_HALT=1` (ISC-44).
+- `findmnt -no SOURCE /` shows `/dev/nvme0n1p2` (ISC-34).
+- `sudo rpi-eeprom-config` shows `BOOT_ORDER=0xf416` and `POWER_OFF_ON_HALT=1` (ISC-44).
 - A brief press of the onboard power button on a running Pi does nothing (ISC-38).
-- After `sudo halt`, a press boots it again.
+- After `sudo halt`, a press boots it again, and so does briefly touching the two J2 leads together.
 
 ## Step 2: Power from the Jackery
 
