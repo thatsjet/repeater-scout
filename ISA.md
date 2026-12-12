@@ -133,7 +133,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
 - [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
 - [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi. Partial evidence 2026-12-11: after `sudo halt`, briefly touching the bare J2 leads together booted scout. The tick waits for the dash button on its full cable run (build guide step 6).
-- [x] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output). Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2.
+- [x] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output). Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2. Evidence 2026-12-12: after `sudo halt`, the Explorer 550 read 0 W, with the plug's LED and the Pi's red standby LED lit (`docs/power.md`).
 - [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
