@@ -126,12 +126,12 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-35: The dash display shows the repeater currently on Sub (or "no radio" in collect mode) and the proposed next repeater.
 - [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
 - [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
-- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi.
+- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's shutdown button is still to test.
 - [ ] ISC-39: Anti: no in-motion function needs more than a glance at the screen; each is announced by a buzzer pattern and acted on with one arcade button.
 - [ ] ISC-40: The button set, the display layout, the button lights and the buzzer patterns are defined in a G1 design pack that Jet approves before any display or button code is written.
 - [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
 - [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
-- [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi.
+- [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi. Partial evidence 2026-12-11: after `sudo halt`, briefly touching the bare J2 leads together booted scout. The tick waits for the dash button on its full cable run (build guide step 6).
 - [x] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output). Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2.
 - [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
