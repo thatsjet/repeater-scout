@@ -34,7 +34,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 | USB GPS dongle | Position for every observation | Have |
 | Dual-band mag-mount antenna | Dedicated receive antenna on the cab roof, about 8 ft from the Icom's antenna | Have |
 | Nooelec NESDR SMArt v5 (an RTL-SDR) | Wideband receiver | Have |
-| Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | To buy |
+| Inline SMA RF limiter | Protects the SDR from the Icom's 50 W transmissions | Have |
 | Jackery Explorer + fused 12 V plug + 5 V/5 A converter | Power for the Pi, kept off the truck's electrical system | Have |
 | NVMe drive + M.2 adapter | Storage that survives constant logging | Have |
 | Piezo buzzer on the head unit | Alerts you can hear over music; the screen says what each one is | Have |
