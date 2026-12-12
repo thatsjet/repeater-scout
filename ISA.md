@@ -47,6 +47,7 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - The dash head unit is a Raspberry Pi Pico 2 W (its wireless chip stays off) with a 2.0 in IPS screen, 30 mm lit buttons and a piezo buzzer, in a 3D-printed PETG enclosure with a sun hood. It connects to the Pi with one USB cable.
 - The SDR is a Nooelec NESDR SMArt v5 (an RTL-SDR with a 0.5 ppm TCXO) on a dedicated dual-band mag mount on the cab roof, about 8 ft from the Icom's rear driver-side antenna, with an inline RF limiter. Antenna spacing gives only ~20 to 30 dB of isolation, so a 50 W transmission reaches the SDR far above any SDR's safe input without the limiter.
 - A 2 m / 70 cm bandpass filter does not protect the SDR from the ID-5100's own transmissions (they are in-band).
+- Jet may carry an Icom ID-52A handheld (5 W on 2 m and 70 cm) and transmit on it from the cab. Repeater Scout doesn't control it and can't tell when it keys, so the SDR learns of its transmissions only from clipping (ISC-56), and ISC-33 gates any drive with it aboard.
 - Position comes from a USB GPS dongle. A fix older than 30 seconds is treated as no fix.
 - Everything needed on the road (repeater data, map tiles, models, logs) is stored on the Pi.
 - Operation stays within FCC Part 97. Automatic control of transmissions is not used.
@@ -118,7 +119,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 **Power and hardware**
 
 - [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or a radio that was connected this session drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
-- [ ] ISC-33: The isolation between the Icom antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md` before the first drive with the Icom in the truck, connected or not. With the Icom aboard, the SDR is connected to the roof antenna in motion only if 47 dBm minus that isolation is below the limiter's rated maximum input, with margin. The limiter stays inline on every drive, with or without the Icom.
+- [ ] ISC-33: Before the first drive with a transmitter in the truck, the isolation between its antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md`. The transmitters are the ID-5100A (50 W, +47 dBm, at its rear driver-side antenna, connected over CI-V or not) and the ID-52A handheld (5 W, +37 dBm, on its own antenna at each spot in the cab it transmits from, the worst spot counting). With a transmitter aboard, the SDR is connected to the roof antenna in motion only if that transmitter's maximum output minus its isolation is below the limiter's rated maximum input, with margin. Any other transmitter is measured and named here before it rides. The limiter stays inline on every drive, with or without a transmitter.
 - [x] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device). Evidence 2026-12-11: with the SD card removed, `findmnt -no SOURCE /` over SSH returned `/dev/nvme0n1p2`, and `/boot/firmware` was `/dev/nvme0n1p1`.
 
 **Dash display and buttons**
@@ -260,9 +261,9 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 - isc: ISC-33
   type: bench-measurement
-  check: S21 between the two antennas at 146 and 446 MHz
-  threshold: 47 dBm minus isolation is below the limiter's max input by ≥ 6 dB
-  tool: NanoVNA, port 1 on the Icom antenna, port 2 on the roof antenna
+  check: S21 between each transmitter's antenna (ID-5100A, ID-52A) and the roof antenna at 146 and 446 MHz
+  threshold: each transmitter's max output (ID-5100A +47 dBm, ID-52A +37 dBm) minus its isolation is below the limiter's max input by ≥ 6 dB
+  tool: NanoVNA, port 1 on the transmitter's antenna, port 2 on the roof antenna
 
 - isc: ISC-30
   type: anti-probe
@@ -473,4 +474,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-11: Repeater Scout doesn't speak. Jet usually has music or an audiobook playing, so a voice would get lost. Jet: a beep or buzz "distinct enough to be heard through the din of the cab, then glance at display to see what it is." Every alert is now a pattern from a piezo buzzer on the head unit (Jet has one), with the button lights and a message on the screen. The eyes-on-road principle now allows one glance at the screen instead of none, and acting on an alert is still one arcade button. The G1 design pack (ISC-40) also sets the buzzer patterns and button lights. Dropping the USB speaker frees a USB port, so the CI-V cable no longer needs a hub.
 - 2026-12-11: The dash power button's leads are soldered straight to J2, red on one pad and black on the other, with no header. Jet soldered the header first and found that with the M.2 HAT+ fitted there's no room for its connector. A 2-pin inline connector just outside the Pi's case lets the Pi unplug from the dash run when it comes out of the truck.
 - 2026-12-11: The Pi goes in a bought GeeekPi metal case (Amazon B0CYNX2P9Z, $12.50) instead of a printed one. Jet: "way less hassle than printing one." Its listing names the Active Cooler and GeeekPi's own top-mounted M.2 boards but not the official M.2 HAT+, so build guide step 7 checks the fit. The metal keeps the Pi's noise away from the SDR but weakens its Wi-Fi, so step 7 also checks that the phone view's hotspot reaches the driver's seat. ISC-57's throttle check still applies.
+- 2026-12-12: ISC-33 now covers the ID-52A handheld. Jet may bring it on the January drive and transmit on a repeater the scout finds. At 5 W (+37 dBm) it needs at least 23 dB of isolation from the roof antenna, measured at each spot in the cab it transmits from. So with the ID-52A aboard, ISC-33 gates the January drive after all. Shutting the scout down to transmit was ruled out: it protects nothing, because the limiter is passive and the RF reaches it and the SDR whether the Pi is on or off. The scout keeps running, and ISC-56 marks the clipped seconds as blinded. A TX-keyed coax relay can't protect against the ID-52A, since nothing tells the Pi when it keys.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.

@@ -10,7 +10,7 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 
 | Step | What | Parts it needs | Needed for January? |
 |------|------|----------------|---------------------|
-| [0](#step-0-measure-antenna-isolation-start-here) | Measure antenna isolation | NanoVNA, Icom, mag mount (all on hand) | Yes, if the Icom rides in the truck |
+| [0](#step-0-measure-antenna-isolation-start-here) | Measure antenna isolation | NanoVNA, ID-5100, ID-52A, mag mount (all on hand) | Yes, if the ID-5100 or ID-52A rides in the truck |
 | [1](#step-1-the-pi-on-the-bench) | The Pi on the bench | Pi 5, Active Cooler, SSD kit, any USB-C supply, red and black hookup wire | Yes |
 | [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
@@ -100,23 +100,32 @@ The Pi's 40-pin GPIO header carries nothing. The SSD kit's stacking header passe
 
 ## Step 0: Measure antenna isolation (start here)
 
-This step comes first because everything it needs is on hand, and its result can change what you buy. It's ISC-33. It must be passed before any drive with the Icom in the truck, connected or not.
+This step comes first because everything it needs is on hand, and its result can change what you buy. It's ISC-33. Each transmitter needs a passing measurement before any drive with it in the truck: the ID-5100 (connected or not) and the ID-52A handheld. If the ID-52A comes on the January drive, this gates January too.
 
-**Why:** the Icom puts out 50 W (+47 dBm). The roof antenna picks up whatever the two antennas fail to isolate. The cheap limiter protects the SDR, but it only survives +20 dBm itself. The pass mark keeps 6 dB of margin under that: +47 − isolation ≤ +14 dBm, so **isolation must be at least 33 dB at both 146 and 446 MHz**.
+**Why:** the roof antenna picks up whatever a transmitter's antenna fails to isolate from it. The cheap limiter protects the SDR, but it only survives +20 dBm itself. The pass mark keeps 6 dB of margin under that, so the power at the SDR end must be +14 dBm or less, **at both 146 and 446 MHz**:
 
-1. Put the mag mount where it will ride: on the cab roof, as far from the Icom's antenna as the roof allows. Mark the spot with painter's tape. Moving it later changes the isolation, so measure again if you move it.
-2. Turn the Icom off and disconnect its antenna coax from the radio. Never transmit while the NanoVNA is attached to either antenna.
+| Transmitter | Max output | Isolation needed |
+|-------------|------------|------------------|
+| ID-5100 | 50 W (+47 dBm) | at least 33 dB |
+| ID-52A | 5 W (+37 dBm) | at least 23 dB |
+
+Don't plan on shutting the scout down to transmit. The limiter needs no power, and the RF reaches it and the SDR whether the Pi is on or off. Leave it running: ISC-56 marks the seconds your transmission clips the SDR as blinded.
+
+1. Put the mag mount where it will ride: on the cab roof, as far from the ID-5100's antenna as the roof allows. Mark the spot with painter's tape. Moving it later changes the isolation, so measure again if you move it.
+2. Turn both radios off. Disconnect the ID-5100's antenna coax from the radio, and unscrew the ID-52A's antenna. Never transmit while the NanoVNA is attached to any antenna.
 3. Calibrate the NanoVNA with the two test leads you'll use: full SOLT calibration, with the through standard joining the two lead ends. Do one sweep of 144–148 MHz and one of 440–450 MHz. Two narrow sweeps read more cleanly than one wide one.
-4. Connect port 1 (CH0) to the Icom's antenna coax, at the end that plugs into the radio, using whatever adapter gets it to SMA. Connect port 2 (CH1) to the roof antenna's coax, at the end that will plug into the limiter. Measuring at those ends counts both coax runs, which is the real path.
-5. Read S21 (LOGMAG) at 146 MHz and at 446 MHz. Isolation is the S21 reading with its minus sign dropped: S21 of −31 dB means 31 dB of isolation.
-6. Record the readings in `docs/rf-isolation.md` with this table:
+4. Connect port 2 (CH1) to the roof antenna's coax, at the end that will plug into the limiter. It stays there for both radios.
+5. **ID-5100:** connect port 1 (CH0) to its antenna coax, at the end that plugs into the radio, using whatever adapter gets it to SMA. Measuring at those ends counts both coax runs, which is the real path.
+6. **ID-52A:** screw its antenna onto port 1's test lead (if both ends are male, an SMA female-to-female barrel joins them). Hold it upright where the radio sits when you transmit, for example in hand at the driver's seat. Measure every spot you'll transmit from; the worst one counts. The bare antenna lacks the radio's body and your hand, so the reading is approximate, which is part of what the 6 dB margin is for.
+7. Read S21 (LOGMAG) at 146 MHz and at 446 MHz. Isolation is the S21 reading with its minus sign dropped: S21 of −31 dB means 31 dB of isolation.
+8. Record the readings in `docs/rf-isolation.md` with this table:
 
-   | Date | Roof antenna position | S21 at 146 MHz | S21 at 446 MHz | Power at the SDR end (47 − isolation) | Pass (≤ +14 dBm)? |
-   |------|-----------------------|----------------|----------------|---------------------------------------|-------------------|
+   | Date | Transmitter and spot | Roof antenna position | S21 at 146 MHz | S21 at 446 MHz | Power at the SDR end (max output − isolation) | Pass (≤ +14 dBm)? |
+   |------|----------------------|-----------------------|----------------|----------------|-----------------------------------------------|-------------------|
 
-**If it fails:** first try the far front corner of the roof and measure again. If it still fails, the ISA's options are a higher-power limiter or a coax relay that disconnects the SDR whenever the Icom transmits. Whichever you choose, the SDR doesn't ride on the roof antenna with the Icom aboard until a measurement passes.
+**If it fails:** first try the far front corner of the roof and measure again. If the ID-5100 still fails, the ISA's options are a higher-power limiter or a coax relay that disconnects the SDR whenever it transmits. A relay can't help with the ID-52A, because nothing tells the Pi when it keys, so its options are a higher-power limiter or leaving it home. Whichever you choose, the SDR doesn't ride on the roof antenna with a transmitter aboard until that transmitter's measurement passes.
 
-**Done when:** both readings pass and are recorded (ISC-33).
+**Done when:** both readings pass and are recorded for each transmitter that will ride along (ISC-33).
 
 ## Step 1: The Pi on the bench
 
