@@ -203,12 +203,32 @@ sudo reboot
 
 Booting a halted Pi happens in the power chip, not in Linux, so the button still boots it.
 
+**Keep the NVMe from freezing.** A Pi 5 can lock up when an NVMe drive with no onboard memory drops into deep power saving, and most 2230 drives (this build's Micron 2550 included) have none. These four changes come from a Pi 5 server that froze this way; the fourth was added after it froze once more with the first three in place:
+
+1. **PCIe and NVMe power saving off** (`pcie_aspm=off nvme_core.default_ps_max_latency_us=0` added to `cmdline.txt`). It costs about 0.3 to 0.5 W.
+2. **A journal that survives reboots,** so a crash leaves a record. Pi OS keeps the journal in RAM (`40-rpi-volatile-storage.conf`), and creating `/var/log/journal` doesn't change that. A drop-in that sorts after that file does.
+3. **The hardware watchdog pinned on,** which reboots a hung kernel. Pi OS already turns it on with a 1-minute timeout (`40-rpi-enable-watchdog.conf`); the pin keeps it on if an update drops that file.
+4. **The NVMe I/O watchdog** ([`pi/nvme-io-watchdog.sh`](../pi/nvme-io-watchdog.sh)). The hardware watchdog misses a stalled drive, because the kernel keeps running while everything on the disk freezes. This writes 4 KB to the drive every 30 s and reboots after 4 failures in a row, about 2 minutes. After 3 of its own reboots in an hour it stops rebooting and only logs.
+
+[`pi/nvme-hardening.sh`](../pi/nvme-hardening.sh) makes all four changes and reboots, and it's safe to run again. It enables the I/O watchdog only if the drive passes one probe first. From the repo on the Mac:
+
+```bash
+scp pi/nvme-hardening.sh pi/nvme-io-watchdog.sh pi/nvme-io-watchdog.service <you>@scout.local:
+ssh -t <you>@scout.local sudo ./nvme-hardening.sh
+```
+
+Leave the PCIe link at its default Gen 2 speed: don't add `dtparam=pciex1_gen=3`.
+
 **Done when:**
 
 - `findmnt -no SOURCE /` shows `/dev/nvme0n1p2` (ISC-34).
 - `sudo rpi-eeprom-config` shows `BOOT_ORDER=0xf416` and `POWER_OFF_ON_HALT=1` (ISC-44).
 - A brief press of the onboard power button on a running Pi does nothing (ISC-38).
 - After `sudo halt`, a press boots it again, and so does briefly touching the two J2 leads together.
+- `cat /sys/module/nvme_core/parameters/default_ps_max_latency_us` prints `0`, and `cat /proc/cmdline` includes `pcie_aspm=off`.
+- After one more reboot, `journalctl --list-boots` lists the boot before it.
+- `systemctl show -p RuntimeWatchdogUSec` shows `1min`.
+- `systemctl is-active nvme-io-watchdog` prints `active`, and `journalctl -u nvme-io-watchdog -b` shows `armed=1`.
 
 ## Step 2: Power from the Jackery
 

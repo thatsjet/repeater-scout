@@ -1,0 +1,18 @@
+[Unit]
+Description=NVMe I/O-stall watchdog (reboots the Pi if its NVMe drive stops answering)
+Documentation=file:///usr/local/sbin/nvme-io-watchdog.sh
+# Not tied to the NVMe mount on purpose: it has to keep running when that mount wedges.
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/nvme-io-watchdog.sh
+Restart=always
+RestartSec=5
+# Keep it from being OOM-killed or starved before it can act.
+OOMScoreAdjust=-900
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

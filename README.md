@@ -87,7 +87,7 @@ Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/212686055530
 
 ## Status
 
-Planning, with the build guide written and parts on order. The only code so far is `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so it can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
+Planning, with the build guide written and parts on order. The only code so far is the NVMe hardening scripts in `pi/` and `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so that tool can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
 
 ## License
 
