@@ -260,7 +260,7 @@ fused plug (swap in a 5 A fuse) ---- + lead ---- splice ---- converter IN +
 
 - `get_throttled` is `0x0` after the load test.
 - The halted draw reads close to zero.
-- The watts are written down (ISC-44).
+- The watts are written down in [`docs/power.md`](power.md) (ISC-44).
 
 ## Step 3: SDR and GPS
 

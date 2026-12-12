@@ -138,7 +138,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
 - ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
-- [ ] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`).
+- [x] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`). Evidence 2026-12-12: in the GeeekPi case on the Explorer 550's car port, through the fused plug and the PlusRoc converter, with `PSU_MAX_CURRENT=5000`, `stress-ng --cpu 4 --timeout 30m` passed (15:18 to 15:48). Sampled every 30 s, all 63 readings showed `throttled=0x0`, with a peak of 66.4 °C and a lowest 5 V input of 5.15 V. The kernel logged no undervoltage that boot, and `get_throttled` was still `0x0` after the run. The Jackery read 7 W under load with no USB devices attached.
 
 **Anti-criteria**
 
