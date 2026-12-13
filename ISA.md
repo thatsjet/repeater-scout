@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 1/56
+progress: 4/62
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-06T09:33:31-08:00
+updated: 2026-12-12T19:32:12-07:00
 ---
 
 ## Problem
@@ -138,6 +138,15 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
 - ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
+
+**Hotspot and phone view**
+
+- [ ] ISC-58: Within 60 s of booting, or of losing every Wi-Fi network saved on the Pi (such as Jet's home network), the Pi runs its own WPA2 hotspot, and a phone that joins it can open the phone view. The hotspot's name and password exist only on the Pi, never in the repository.
+- [ ] ISC-59: When a saved Wi-Fi network comes back in range (pulling into the driveway), the Pi drops its hotspot and joins that network within 5 minutes, so SSH and the at-home import work without touching the Pi.
+- [ ] ISC-60: With no internet, the phone view shows a map of the truck's current position drawn from map data stored on the Pi, its direction of travel from the GPS track, and the upcoming target repeaters ahead, each with its frequency and the date it was last heard (or "never heard").
+- [ ] ISC-61: While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12).
+- [ ] ISC-62: Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions).
+- [ ] ISC-63: The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written.
 - [x] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`). Evidence 2026-12-12: in the GeeekPi case on the Explorer 550's car port, through the fused plug and the PlusRoc converter, with `PSU_MAX_CURRENT=5000`, `stress-ng --cpu 4 --timeout 30m` passed (15:18 to 15:48). Sampled every 30 s, all 63 readings showed `throttled=0x0`, with a peak of 66.4 °C and a lowest 5 V input of 5.15 V. The kernel logged no undervoltage that boot, and `get_throttled` was still `0x0` after the run. The Jackery read 7 W under load with no USB devices attached.
 
 **Anti-criteria**
@@ -324,6 +333,42 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: heard or silent records during an injected near-overload carrier
   threshold: 0
   tool: pytest replay with a synthetic strong carrier
+
+- isc: ISC-58
+  type: bench-test
+  check: boot, and separately switch off the home network, with the Pi in its closed case; a phone in the driver's seat joins the hotspot and loads the phone view
+  threshold: hotspot up and the view loads within 60 s; `git grep` finds no hotspot name or password in the repo
+  tool: phone + stopwatch, NetworkManager log, git grep
+
+- isc: ISC-59
+  type: bench-test
+  check: with the hotspot up, bring the home network back in range
+  threshold: Pi joined to the home network and `ssh scout.local` works within 5 min
+  tool: NetworkManager log + ssh from the Mac
+
+- isc: ISC-60
+  type: replay-test
+  check: phone view on the hotspot with the internet unreachable, fed a replayed GPS track
+  threshold: map, position, direction of travel and target list with frequency and last-heard date all draw; zero requests leave the Pi
+  tool: replayed gpsd track + browser network log
+
+- isc: ISC-61
+  type: replay-test
+  check: phone view while the replayed track advances and then stops sending fixes
+  threshold: updates at least every 5 s; "no position" within 1 s of the fix passing 30 s old
+  tool: replayed gpsd track + browser timestamps
+
+- isc: ISC-62
+  type: anti-probe
+  check: the same drive session replayed with and without a phone joined
+  threshold: identical alerts, head-unit actions and observation log
+  tool: replay + event and command log comparison
+
+- isc: ISC-63
+  type: review
+  check: G1 design pack approval before phone view code
+  threshold: Jet's approval is dated before the first phone view commit
+  tool: git log + the design pack's approval note
 ```
 
 ## Features
@@ -396,8 +441,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: DashDesignPack
-  description: G1 design pack for the dash display layout, the button set, the button lights and the buzzer patterns, reviewed with Jet as real pixels before any UI code.
-  satisfies: [ISC-39, ISC-40]
+  description: G1 design pack for the dash display layout, the button set, the button lights, the buzzer patterns and the phone view's screens, reviewed with Jet as real pixels before any UI code.
+  satisfies: [ISC-39, ISC-40, ISC-63]
   depends_on: []
   parallelizable: true
 
@@ -423,6 +468,18 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   description: Jackery-fed 5 V supply, drive-end auto-shutdown with a cancelable countdown, J2 power button, POWER_OFF_ON_HALT, NVMe boot, offline-session hardening.
   satisfies: [ISC-25, ISC-29, ISC-34, ISC-41, ISC-42, ISC-43, ISC-44]
   depends_on: []
+  parallelizable: true
+
+- name: WifiFallback
+  description: NetworkManager setup that joins the Wi-Fi networks saved on the Pi and otherwise runs the Pi's own WPA2 hotspot, switching back when a saved network returns. Its credentials live only on the Pi.
+  satisfies: [ISC-58, ISC-59]
+  depends_on: []
+  parallelizable: true
+
+- name: PhoneView
+  description: Web page the Pi serves over its hotspot. Shows an offline map of the current position, the direction of travel, and the upcoming targets with frequency and last-heard date. The map data comes from a source that allows offline storage (such as a Protomaps extract of OpenStreetMap), never bulk-downloaded from OpenStreetMap's tile servers, whose policy forbids it.
+  satisfies: [ISC-60, ISC-61, ISC-62]
+  depends_on: [DashDesignPack, WifiFallback, PositionService, Proposer, LivenessModel]
   parallelizable: true
 ```
 
@@ -476,4 +533,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-11: The Pi goes in a bought GeeekPi metal case (Amazon B0CYNX2P9Z, $12.50) instead of a printed one. Jet: "way less hassle than printing one." Its listing names the Active Cooler and GeeekPi's own top-mounted M.2 boards but not the official M.2 HAT+, so build guide step 7 checks the fit. The metal keeps the Pi's noise away from the SDR but weakens its Wi-Fi, so step 7 also checks that the phone view's hotspot reaches the driver's seat. ISC-57's throttle check still applies.
 - 2026-12-12: ISC-33 now covers the ID-52A handheld. Jet may bring it on the January drive and transmit on a repeater the scout finds. At 5 W (+37 dBm) it needs at least 23 dB of isolation from the roof antenna, measured at each spot in the cab it transmits from. So with the ID-52A aboard, ISC-33 gates the January drive after all. Shutting the scout down to transmit was ruled out: it protects nothing, because the limiter is passive and the RF reaches it and the SDR whether the Pi is on or off. The scout keeps running, and ISC-56 marks the clipped seconds as blinded. A TX-keyed coax relay can't protect against the ID-52A, since nothing tells the Pi when it keys.
 - 2026-12-12: The scout gets the four NVMe changes from another of Jet's Pi 5s, a server that froze overnight: PCIe and NVMe power saving off (`pcie_aspm=off nvme_core.default_ps_max_latency_us=0`), a persistent journal, the hardware watchdog pinned at 1 min, and a userspace I/O watchdog that reboots after about 2 minutes of disk stall. The hardware watchdog can't see a stall, because the kernel keeps running; the server froze once more with the first three in place. The scout's drive, a Micron 2550, has no onboard memory, which is the kind that freezes. The server's per-minute health log was skipped; ISC-57 tests throttling and undervoltage on the real supply. Current Pi OS keeps the journal in RAM through `40-rpi-volatile-storage.conf`, so creating `/var/log/journal` isn't enough, and a `90-persistent.conf` drop-in overrides it. Build guide step 1 and `pi/nvme-hardening.sh` carry the changes. Verified on scout the same day: APST latency 0, "PCIe ASPM is disabled" in the kernel log, journal files in `/var/log/journal`, `RuntimeWatchdogUSec=1min`, and the I/O watchdog active with `armed=1`.
-- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout.
+- 2026-12-12: The phone view gets criteria (ISC-58 to ISC-63). The README already promised a phone view over the Pi's hotspot, but no criterion said what it shows or when the hotspot runs. Jet: when the scout isn't near a Wi-Fi network it knows, "it should spin up its own hotspot which would allow us to present a UX for the user, a map of current location, possibly direction of travel, and upcoming targets to check, maybe with last heard dates." The view is never needed in motion, and alerts stay on the head unit. The home network's name and the hotspot's password stay out of this public repo. The phone view's screens join the G1 design pack.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion.

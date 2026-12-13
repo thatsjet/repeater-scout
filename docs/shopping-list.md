@@ -9,7 +9,8 @@ Researched 2026-11-29. The RTL-SDR row was redone on 2026-12-04 after RTL-SDR Bl
 | CI-V cable | NEWASHAN USB CI-V cable, CT-17 / OPC-I17 compatible; the listing names the ID-5100 | [B0BGMG7HMV](https://www.amazon.com/dp/B0BGMG7HMV) | The ID-5100 support is the seller's claim only. **Corrected 2026-12-04:** the SP2 jack carries CI-V on its *ring* and speaker audio on its tip, so a mono CT-17 plug doesn't work there as is. It needs a stereo plug wired data to ring, ground to sleeve, tip unconnected (see [build guide step 9](build-guide.md#step-9-after-january-the-radio)). Not needed for the January drive. |
 | CI-V cable, alternative | Valley Enterprises FTDI USB CI-V cable, CT-17 compatible | [B004L0T4UM](https://www.amazon.com/dp/B004L0T4UM) | Genuine FTDI chip, which is reliable on Linux. The listing doesn't name the ID-5100. Same plug caveat as above. |
 | RTL-SDR | Nooelec NESDR SMArt v5, SDR only (not the antenna bundle): RTL2832U with an R860 (R820T2) tuner, 0.5 ppm TCXO, SMA input, aluminum case | [B01HA642SW](https://www.amazon.com/dp/B01HA642SW) | **Received 2026-12-06.** Buy from Nooelec's own Amazon store. The seller should be Nooelec and the title should say v5, because other sellers can list on the same page. Skip no-name "RTL-SDR V5" dongles: RTL-SDR Blog hasn't released a V5. The RTL-SDR Blog V4 is discontinued and many of its listings are fakes. A genuine RTL-SDR Blog V3 from a seller on [RTL-SDR Blog's reseller list](https://www.rtl-sdr.com/buy-rtl-sdr-dvb-t-dongles/) is an equal alternative. |
-| RF limiter | Acxico (also sold as JMT) PIN diode SMA limiter, 10 MHz to 6 GHz, 0 dBm limit | [B09KN5LZB1](https://www.amazon.com/dp/B09KN5LZB1) | **Received 2026-12-11.** **Its own rated maximum input is only +20 dBm (100 mW).** Read the warning below before relying on it. |
+| RF limiter | Mini-Circuits VLM-33-S+: metal coaxial limiter, 30 to 3000 MHz, about 0.23 dB loss, 2 W (+33 dBm) maximum input, output held to about +11.5 dBm. SMA female in, SMA male out. | [Digi-Key](https://www.digikey.com/en/products/detail/mini-circuits/VLM-33-S/21727704) | **Ordered 2026-12-12 from Digi-Key, $76.34 plus $8.49 shipping.** The specs come from Mini-Circuits' product table in search results. Their datasheet refused automated loads, so check it when the part arrives. The female end faces the antenna and the male end screws straight onto the SDR, so no male-to-male jumper is needed. At the full 2 W input its output is a little above the SDR's +10 dBm limit, but the step 0 isolation keeps the real input far below that. |
+| RF limiter, first one (failed) | Acxico (also sold as JMT) PIN diode SMA limiter, 10 MHz to 6 GHz, 0 dBm limit | [B09KN5LZB1](https://www.amazon.com/dp/B09KN5LZB1) | **Received 2026-12-11. Failed its bench test 2026-12-12; return it.** It passed signal in one direction only. The other way it cut everything by 29 to 44 dB, and the loss changed each time it was reconnected, which points to a bad joint inside. Its rated maximum input was also only +20 dBm (100 mW). |
 | Short USB extension | StarTech 6 in USB-A male to female | [B000E5CYW8](https://www.amazon.com/dp/B000E5CYW8) | **Covered 2026-12-06:** the SDR came with a USB-A extension cable, so this is needed only if that one turns out too short. Moves the dongle away from the Pi's noise. |
 | Flat coax pass-through | 30 cm SMA male to SMA female flat window cable, 2-pack | [B0BZ74VKWR](https://www.amazon.com/dp/B0BZ74VKWR) | Only if the door seal would pinch the mag mount's cable. Most flat cables are RP-SMA, which is the wrong connector, so check for plain SMA. |
 | Clip-on ferrites | Snap-on ferrite kit, 3.5 to 13 mm, 30 pieces | [B0C9QNNR63](https://www.amazon.com/dp/B0C9QNNR63) | Measure your USB and power cables (usually 3.5 to 5 mm) and the Icom's antenna coax, which gets two or three of its own (build guide step 7). |
@@ -50,14 +51,14 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 
 ## ⚠️ Limiter warning: measure before the first drive
 
-The cheap 0 dBm limiters do protect the RTL-SDR, whose maximum input is about +10 dBm. But the limiter itself is only rated to survive +20 dBm. My rough estimate for a 50 W transmission 8 ft away is +17 to +27 dBm at the roof antenna, which puts the limiter at or past its own limit.
+The limiter protects the RTL-SDR, whose maximum input is about +10 dBm, but the limiter has a maximum input of its own. The cheap 0 dBm limiters are rated for only +20 dBm. The VLM-33-S+ is rated for 2 W (+33 dBm). My rough estimate for a 50 W transmission 8 ft away is +17 to +27 dBm at the roof antenna. That's at or past the cheap limiters' limit, and inside the VLM-33-S+'s.
 
 The SDR is part of the build from day one, so this measurement comes before the first drive:
 
 1. **Measure the isolation without transmitting.** With your NanoVNA, connect port 1 to the Icom's antenna and port 2 to the roof antenna, then read S21 at 146 and 446 MHz.
 2. **Do the math.** The power reaching the SDR is 47 dBm (50 W) minus the measured isolation.
 3. **Choose the protection.**
-   - If the result is under +20 dBm with margin, the cheap limiter is enough.
+   - If the result is at least 6 dB under the limiter's rating (+27 dBm or less for the VLM-33-S+), the limiter is enough.
    - If it's higher, there are three options: move the roof antenna farther from the Icom's antenna, use a higher-power limiter, or add a coax relay that disconnects the SDR when you transmit.
 
 Don't add a 2 m / 70 cm bandpass filter as protection. It passes the Icom's own transmissions.
@@ -88,4 +89,6 @@ Received 2026-12-08: Raspberry Pi 5 (CanaKit, no case), M.2 HAT+, and the Active
 
 Received 2026-12-09: the 2230 NVMe drive.
 
-Received 2026-12-11: the RF limiter.
+Received 2026-12-11: the RF limiter. It failed its bench test on 2026-12-12.
+
+Ordered 2026-12-12: Mini-Circuits VLM-33-S+ limiter from Digi-Key, to replace it.
