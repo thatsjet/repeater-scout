@@ -1,0 +1,14 @@
+[Unit]
+Description=Repeater Scout Wi-Fi fallback (own hotspot away from saved networks)
+Documentation=file:///usr/local/sbin/wifi-fallback.sh
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/wifi-fallback.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

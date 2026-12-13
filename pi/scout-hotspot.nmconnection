@@ -1,0 +1,20 @@
+# The scout's own hotspot: open, named scout (ISC-58).
+# autoconnect=false: only wifi-fallback.sh starts it, so it never beats a saved
+# network at boot. 2.4 GHz for range through the truck's cab.
+[connection]
+id=scout-hotspot
+type=wifi
+interface-name=wlan0
+autoconnect=false
+
+[wifi]
+mode=ap
+ssid=scout
+band=bg
+channel=6
+
+[ipv4]
+method=shared
+
+[ipv6]
+method=disabled

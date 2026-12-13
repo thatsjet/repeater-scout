@@ -219,6 +219,22 @@ ssh -t <you>@scout.local sudo ./nvme-hardening.sh
 
 Leave the PCIe link at its default Gen 2 speed: don't add `dtparam=pciex1_gen=3`.
 
+**Give it its own hotspot away from home.** Away from every Wi-Fi network saved on the Pi, the Pi runs an open hotspot named `scout`, with no password, so your phone can reach it on the road. [`pi/wifi-fallback.sh`](../pi/wifi-fallback.sh) checks every 15 s. If the Pi has been off a saved network for two checks in a row, it starts the hotspot. While the hotspot runs, it scans every 2 minutes and rejoins a saved network as soon as one is in range. Phones joined to the hotspot stay connected through the scan. From the repo on the Mac:
+
+```bash
+scp pi/wifi-fallback-setup.sh pi/wifi-fallback.sh pi/wifi-fallback.service pi/scout-hotspot.nmconnection <you>@scout.local:
+ssh -t <you>@scout.local sudo ./wifi-fallback-setup.sh
+```
+
+[`pi/wifi-fallback-test.sh`](../pi/wifi-fallback-test.sh) tests it. It makes your saved networks look out of range and times the hotspot. Then it brings them back and times the rejoin. SSH drops for the whole test, so run it detached, join `scout` with your phone when it appears, and afterward read `wifi-fallback-test.log` in your home folder:
+
+```bash
+scp pi/wifi-fallback-test.sh <you>@scout.local:
+ssh -t <you>@scout.local sudo systemd-run --unit=wifi-test --collect /home/<you>/wifi-fallback-test.sh
+```
+
+Run it again with `boot` added after the script's path to test a reboot with no saved network in range. Your saved networks come back 4 minutes after the Pi boots.
+
 **Done when:**
 
 - `findmnt -no SOURCE /` shows `/dev/nvme0n1p2` (ISC-34).
@@ -229,6 +245,7 @@ Leave the PCIe link at its default Gen 2 speed: don't add `dtparam=pciex1_gen=3`
 - After one more reboot, `journalctl --list-boots` lists the boot before it.
 - `systemctl show -p RuntimeWatchdogUSec` shows `1min`.
 - `systemctl is-active nvme-io-watchdog` prints `active`, and `journalctl -u nvme-io-watchdog -b` shows `armed=1`.
+- `wifi-fallback-test.log` shows `ISC-58 PASS` and `ISC-59 PASS`. After the `boot` run, `journalctl -b -o short-monotonic -u wifi-fallback` shows "starting the hotspot" under 50 s, and the Pi is back on your home network within 3 minutes of the 4-minute mark.
 
 ## Step 2: Power from the Jackery
 

@@ -59,7 +59,7 @@ Everything below ships together as one build. There's no staged version 1 and ve
 - **Radio-as-receiver confirmation.** Idle scans of candidates on Sub, heard/not-heard logging with GPS.
 - **ID and tone confirmation.** CW decoder, whisper.cpp voice ID, CTCSS decoder.
 - **Liveness and linked systems.** Scores across trips, dead-listing flags, detecting linked repeater networks.
-- **Dash head unit and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big lit buttons, night dimming, and a buzzer for alerts), and a phone view. Away from any Wi-Fi network it knows, the Pi runs its own hotspot, and a phone that joins it sees an offline map of where the truck is, which way it's heading, and the repeaters ahead to check, with when each was last heard. The head unit and phone view go through a design review before any UI code is written.
+- **Dash head unit and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big lit buttons, night dimming, and a buzzer for alerts), and a phone view. Away from any Wi-Fi network it knows, the Pi runs its own open hotspot, `scout`, and a phone that joins it sees an offline map of where the truck is, which way it's heading, and the repeaters ahead to check, with when each was last heard. The head unit and phone view go through a design review before any UI code is written.
 - **Power and shutdown.** Runs from the Jackery. When the drive ends, Repeater Scout counts down 60 seconds and shuts itself down unless you press a button, and a dash power button boots it again.
 
 ## Repeater data

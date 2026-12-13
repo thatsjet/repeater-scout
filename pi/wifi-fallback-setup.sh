@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Wi-Fi fallback (ISC-58, ISC-59): installs the scout's own open hotspot, named
+# scout, and the service that runs it whenever no saved Wi-Fi network
+# is in range. Safe to run again. Run it on the Pi from the folder that holds
+# scout-hotspot.nmconnection, wifi-fallback.sh and wifi-fallback.service:
+#   sudo ./wifi-fallback-setup.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $EUID -eq 0 ]] || { echo "Run it with sudo." >&2; exit 1; }
+
+# NetworkManager ignores a profile that other users can read.
+install -m 0600 scout-hotspot.nmconnection /etc/NetworkManager/system-connections/
+nmcli con load /etc/NetworkManager/system-connections/scout-hotspot.nmconnection
+
+install -m 0755 wifi-fallback.sh /usr/local/sbin/
+install -m 0644 wifi-fallback.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable wifi-fallback
+systemctl restart wifi-fallback
+echo "Wi-Fi fallback is running. Away from every saved network, join the open hotspot scout."

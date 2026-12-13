@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 4/62
+progress: 5/62
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-12T19:32:12-07:00
+updated: 2026-12-13T16:13:08-07:00
 ---
 
 ## Problem
@@ -141,8 +141,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Hotspot and phone view**
 
-- [ ] ISC-58: Within 60 s of booting, or of losing every Wi-Fi network saved on the Pi (such as Jet's home network), the Pi runs its own WPA2 hotspot, and a phone that joins it can open the phone view. The hotspot's name and password exist only on the Pi, never in the repository.
-- [ ] ISC-59: When a saved Wi-Fi network comes back in range (pulling into the driveway), the Pi drops its hotspot and joins that network within 5 minutes, so SSH and the at-home import work without touching the Pi.
+- [ ] ISC-58: Within 60 s of booting, or of losing every Wi-Fi network saved on the Pi (such as Jet's home network), the Pi runs its own open hotspot named `scout` (no password), and a phone that joins it can open the phone view. Hotspot half proven 2026-12-13 on the bench, with Jet's phone seeing and joining `scout`. After losing the saved networks, `pi/wifi-fallback-test.sh` logged "ISC-58 PASS: hotspot up 32 s after losing the saved networks". On its `boot` run, the hotspot was active 43.6 s after the kernel started (`journalctl -o short-monotonic`). The previous boot's last journal entry came 9.1 s before that kernel start, so the reboot itself took no more than 52.7 s to reach the hotspot. Of the 43.6 s, 35 s is the fallback waiting on purpose: 20 s for NetworkManager to try saved networks, then two checks 15 s apart. The phone view half waits on PhoneView, so this stays unchecked.
+- [x] ISC-59: When a saved Wi-Fi network comes back in range (pulling into the driveway), the Pi drops its hotspot and joins that network within 5 minutes, so SSH and the at-home import work without touching the Pi. Evidence 2026-12-13: `pi/wifi-fallback-test.sh` on the bench, with the hotspot up and Jet's phone joined to it, turned the home network's autoconnect back on (the home network was physically in range all along, so the test stood in for arriving). The fallback's scan from hotspot mode found the network on its next pass, and the log reads "ISC-59 PASS: rejoined a saved network 73 s after it came back". `ssh scout.local` from the Mac worked right after. A real driveway arrival hasn't been timed yet.
 - [ ] ISC-60: With no internet, the phone view shows a map of the truck's current position drawn from map data stored on the Pi, its direction of travel from the GPS track, and the upcoming target repeaters ahead, each with its frequency and the date it was last heard (or "never heard").
 - [ ] ISC-61: While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12).
 - [ ] ISC-62: Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions).
@@ -336,15 +336,15 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 - isc: ISC-58
   type: bench-test
-  check: boot, and separately switch off the home network, with the Pi in its closed case; a phone in the driver's seat joins the hotspot and loads the phone view
-  threshold: hotspot up and the view loads within 60 s; `git grep` finds no hotspot name or password in the repo
-  tool: phone + stopwatch, NetworkManager log, git grep
+  check: boot, and separately take away every saved network (`pi/wifi-fallback-test.sh` turns their autoconnect off), with the Pi in its closed case; a phone in the driver's seat joins the hotspot and loads the phone view
+  threshold: hotspot up and the view loads within 60 s
+  tool: pi/wifi-fallback-test.sh log, phone + stopwatch, NetworkManager log
 
 - isc: ISC-59
   type: bench-test
-  check: with the hotspot up, bring the home network back in range
+  check: with the hotspot up, bring the home network back in range (`pi/wifi-fallback-test.sh` turns its autoconnect back on after the hold)
   threshold: Pi joined to the home network and `ssh scout.local` works within 5 min
-  tool: NetworkManager log + ssh from the Mac
+  tool: pi/wifi-fallback-test.sh log + ssh from the Mac
 
 - isc: ISC-60
   type: replay-test
@@ -471,7 +471,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: WifiFallback
-  description: NetworkManager setup that joins the Wi-Fi networks saved on the Pi and otherwise runs the Pi's own WPA2 hotspot, switching back when a saved network returns. Its credentials live only on the Pi.
+  description: NetworkManager setup that joins the Wi-Fi networks saved on the Pi and otherwise runs the Pi's own open hotspot, `scout`, switching back when a saved network returns. One interface: the radio scans for saved networks while the hotspot runs.
   satisfies: [ISC-58, ISC-59]
   depends_on: []
   parallelizable: true
@@ -534,4 +534,5 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-12: ISC-33 now covers the ID-52A handheld. Jet may bring it on the January drive and transmit on a repeater the scout finds. At 5 W (+37 dBm) it needs at least 23 dB of isolation from the roof antenna, measured at each spot in the cab it transmits from. So with the ID-52A aboard, ISC-33 gates the January drive after all. Shutting the scout down to transmit was ruled out: it protects nothing, because the limiter is passive and the RF reaches it and the SDR whether the Pi is on or off. The scout keeps running, and ISC-56 marks the clipped seconds as blinded. A TX-keyed coax relay can't protect against the ID-52A, since nothing tells the Pi when it keys.
 - 2026-12-12: The scout gets the four NVMe changes from another of Jet's Pi 5s, a server that froze overnight: PCIe and NVMe power saving off (`pcie_aspm=off nvme_core.default_ps_max_latency_us=0`), a persistent journal, the hardware watchdog pinned at 1 min, and a userspace I/O watchdog that reboots after about 2 minutes of disk stall. The hardware watchdog can't see a stall, because the kernel keeps running; the server froze once more with the first three in place. The scout's drive, a Micron 2550, has no onboard memory, which is the kind that freezes. The server's per-minute health log was skipped; ISC-57 tests throttling and undervoltage on the real supply. Current Pi OS keeps the journal in RAM through `40-rpi-volatile-storage.conf`, so creating `/var/log/journal` isn't enough, and a `90-persistent.conf` drop-in overrides it. Build guide step 1 and `pi/nvme-hardening.sh` carry the changes. Verified on scout the same day: APST latency 0, "PCIe ASPM is disabled" in the kernel log, journal files in `/var/log/journal`, `RuntimeWatchdogUSec=1min`, and the I/O watchdog active with `armed=1`.
 - 2026-12-12: The phone view gets criteria (ISC-58 to ISC-63). The README already promised a phone view over the Pi's hotspot, but no criterion said what it shows or when the hotspot runs. Jet: when the scout isn't near a Wi-Fi network it knows, "it should spin up its own hotspot which would allow us to present a UX for the user, a map of current location, possibly direction of travel, and upcoming targets to check, maybe with last heard dates." The view is never needed in motion, and alerts stay on the head unit. The home network's name and the hotspot's password stay out of this public repo. The phone view's screens join the G1 design pack.
-- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion.
+- 2026-12-13: The hotspot is open and named `scout`, in the repo, reversing the 2026-12-12 call to keep its name and password off the repo. Jet: "I don't want a hidden ssid or password. This is going to be in my truck and on the road, no others nearby to join and if they do so what? Very similar to DigiPi." He chose no password over a documented one. A stranger who joins reaches only the phone view, because SSH takes keys only. A probe on the Pi 5 showed its radio can scan (`iw scan ap-force`) while the hotspot runs, and the hotspot stayed up through it, so the fallback needs no second interface or radio.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.
