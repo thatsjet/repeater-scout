@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 6/67
+progress: 7/70
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-13T17:25:00-07:00
+updated: 2026-12-13T18:24:00-07:00
 ---
 
 ## Problem
@@ -106,7 +106,7 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 - [ ] ISC-52: Repeater Scout picks its mode by itself. With no CI-V device, or no reply from the radio, it runs in collect mode. When the radio starts answering it moves to full mode within 10 s, and when the link drops (ISC-7) it moves back. Neither switch needs a restart or loses an observation.
 - [ ] ISC-53: Collect mode gives up nothing on the data side. Replaying the same recorded SDR capture and GPS track in collect mode and in full mode (with a simulated radio) produces identical SDR detections, ID and tone confirmations, and SDR heard/silent records.
 - [ ] ISC-54: Every heard/silent record names the receiver that made it (SDR or radio) and the session's mode. An SDR pass counts the same toward the liveness score in either mode, and radio checks only add evidence, so collect-mode trips count fully on every later trip.
-- [ ] ISC-55: In collect mode, proposals are announced and shown with frequency, offset and tone so they can be dialed in by hand, the display shows "no radio" where the Sub band would be, and no button sends anything to a radio.
+- [ ] ISC-55: In collect mode, proposals are announced and shown with frequency, offset and tone so they can be dialed in by hand, the display's status line shows "no radio", and no button sends anything to a radio.
 
 **Data and offline**
 
@@ -128,7 +128,7 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 
 **Dash display and buttons**
 
-- [ ] ISC-35: The dash display shows the repeater currently on Sub (or "no radio" in collect mode) and the proposed next repeater.
+- [ ] ISC-35: The dash display shows the proposed next repeater and whether a radio is connected ("no radio" in collect mode). It doesn't repeat the Sub band, which the radio's own display already shows.
 - [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
 - [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
 - [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's shutdown button is still to test.
@@ -141,6 +141,9 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 - [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
 - [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
 - [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
+- [ ] ISC-69: Skip shows the next best candidate without changing Sub, and only once: the skipped repeater can be proposed again on the next check if it's still the best.
+- [ ] ISC-70: Quiet silences the buzzer until it's pressed again. Its light stays on while alerts are silenced, the screen keeps updating, and alerts sound again on the next drive.
+- [ ] ISC-71: Each screen corner beside a button names what that button does in the current state, and a corner with no label means that button does nothing then.
 - ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
 
 **Hotspot and phone view**
@@ -150,7 +153,7 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 - [ ] ISC-60: With no internet, the phone view shows a map of the truck's current position drawn from map data stored on the Pi, its direction of travel from the GPS track, and the upcoming target repeaters ahead, each with its frequency and the date it was last heard (or "never heard").
 - [ ] ISC-61: While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12).
 - [ ] ISC-62: Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions).
-- [ ] ISC-63: The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written.
+- [x] ISC-63: The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written. Evidence 2026-12-13: the pack's phone view (map with heading and targets, and the no-position state) is on the private G1 canvas, and Jet approved round 2 that day ("looks good for now"). No phone view code exists yet.
 
 **Any operator's rig**
 
@@ -411,6 +414,24 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
   check: an operator who isn't Jet, with a supported radio, follows only the repo's docs from a fresh clone, through their own route import, radio hookup and a drive
   threshold: Repeater Scout proposes and tunes on their drive; 0 code edits; no help beyond the docs
   tool: fresh clone + their own exports, radio and vehicle
+
+- isc: ISC-69
+  type: unit-test
+  check: Skip pressed on a proposal, then the next proposal check with the skipped repeater still the best
+  threshold: the next best shows at once, 0 Sub commands, and the skipped one is proposed again on the next check
+  tool: unittest on the proposer with a simulated button and CI-V command log
+
+- isc: ISC-70
+  type: unit-test
+  check: Quiet pressed, then three alerts, then Quiet again; separately, Quiet left on across a restart
+  threshold: 0 buzzer patterns while on and the light lit; screen updates continue; alerts sound after the second press and after the restart
+  tool: unittest with a simulated buzzer and head unit
+
+- isc: ISC-71
+  type: review + unit-test
+  check: every head unit state in the G1 pack, rendered by the firmware
+  threshold: each labeled corner matches what its button does in that state; each unlabeled corner's button does nothing there
+  tool: state-by-state capture of the real screen + button-press log
 ```
 
 ## Features
@@ -484,7 +505,7 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 
 - name: AlertsAndButtons
   description: Buzzer-pattern alerts with a message on the screen, the button lights, and the head unit's buttons (accept, long-press shutdown, and the rest of the button set from the G1 design pack). Accept reaches SubBandController only in full mode.
-  satisfies: [ISC-27, ISC-28, ISC-37, ISC-38]
+  satisfies: [ISC-27, ISC-28, ISC-37, ISC-38, ISC-69, ISC-70]
   depends_on: [Proposer, DashDesignPack]
   parallelizable: true
 
@@ -495,8 +516,8 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
   parallelizable: true
 
 - name: DashDisplay
-  description: Pico 2 W head unit firmware. Draws current/next repeater and system health on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
-  satisfies: [ISC-35, ISC-36, ISC-45, ISC-46, ISC-47]
+  description: Pico 2 W head unit firmware. Draws the next repeater, system health and the corner button labels on the 2.0 in IPS screen, reads the buttons, dims at night, talks to the Pi over USB serial.
+  satisfies: [ISC-35, ISC-36, ISC-45, ISC-46, ISC-47, ISC-71]
   depends_on: [DashDesignPack, Proposer, PositionService]
   parallelizable: true
 
@@ -592,4 +613,6 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
 - 2026-12-13: The listings store is `scout/listings.py`, the first module of a `scout` Python package the runtime will grow from. It uses only the standard library, in line with `tools/rb_pull.py` and Jet's preference for Python. The real export decided four rules. A listing's identity is its output frequency, callsign and position, because two Nevada repeaters share a frequency, a callsign and a place name but sit 55 km apart with different tones. The input frequency is stored as listed and never computed from the offset sign, because one row's sign disagrees with its input. Tones are kept as listed, such as "107.2" (CTCSS) or "D023" (DCS), with `CSQ` and blank both meaning no tone. Whatever writes a tone to a radio checks its form first. Every listing in the export is stored, whatever its band or mode. Jet: "for other users who might try this project, I want ANYTHING they export (their choice as to their radio's capabilities) to get loaded into the database," and "same goes for DMR, whatever." The operator's radio decides which of them Repeater Scout proposes and tunes (ISC-64). A D-STAR listing also keeps the group list's routing: its repeater callsign with module letter ("W7ABC  B", RPT1) and its gateway ("W7ABC  G", RPT2). All 9 D-STAR listings on Jet's route have both. Re-importing a route updates its listings in place and keeps their ids, so liveness history stays attached. A listing missing from a newer export stays in the database for now.
 - 2026-12-13: Repeater Scout is for any operator's rig, not only Jet's truck. Jet: "I'm building this for anyone who might want to use repeaterscout in their rig to load a route and tune their radio. The ultimate goal is to support finding and tuning whatever repeaters the operator's rig supports." And: "we don't have to BUILD it all today, or even test it on day one. But want to be clear that the project isn't done until any operator can load a route, hook up their radio, and go." The Goal now opens with that, and ISC-68 is the done gate: an operator who isn't Jet gets from a fresh clone to a drive using only the docs. The out-of-scope line "No DMR/P25/digital voice operation" is removed. Each radio's profile decides what Repeater Scout proposes and tunes (ISC-64), and a new radio is one more driver (ISC-67). Jet's build stays the reference rig and the first one tested. For the ID-5100A that brings D-STAR into scope: tuning with RPT1, RPT2 and UR CQCQCQ only (ISC-65), and confirming by the callsign in a D-STAR header (ISC-66). DMR and Fusion wait for a radio whose driver supports them; the ID-5100A can't use either.
 - 2026-12-13: First whisper.cpp measurement for ISC-16, on the scout. Setup: v1.9.6, a Release build (Cortex-A76 flags, dotprod), 3 threads to leave a core for the SDR, and a 30 s NOAA Weather Radio clip from the bench SDR (synthetic voice, no station ID). The rule, written before the runs: pick the largest English model that transcribes the clip in 15 s or less with the forecast's words right. On the Jackery supply (`get_throttled` 0x0 throughout, CPU at 2.4 GHz in every sample, input no lower than 5.12 V), the medians of 5 alternating runs were tiny.en 3.79 s (3.78–3.80), base.en 8.91 s (8.84–8.98) and small.en 28.50 s (28.41–28.55). Encoding takes half to two thirds of each run, and whisper always encodes a 30 s window, so a short voice ID costs about as much as this clip. All three got the forecast's words except one town name, Scappoose, which every model misspelled. base.en heard "wind calm" as "wind column" twice; tiny.en and small.en got it right. Each model's 5 transcripts were identical. By the rule, small.en is too slow and tiny.en is the pick, but the clip has no callsign, so the model choice waits on recorded repeater voice IDs. An earlier run on the bench supply was invalid: it sagged to 4.67 V under load, and the CPU dropped to 1.0 GHz for part of the run.
+- 2026-12-13: G1 design pack round 1, on a private canvas (claude.ai artifact "Repeater Scout head unit design pack (G1)"). Jet picked Direction A, "Ahead first", over side-by-side Sub and Ahead, and over a three-repeater route strip. He dropped its Sub line: "I can see main and sub on the screen for the 5100, so having it again makes little sense." ISC-35 and ISC-55 now say the display shows what's ahead and whether a radio is connected. The four buttons go two on each side of the screen, Jet: "Accept top left, skip below it, quiet top right, power bottom right." Each screen corner labels the button beside it. The phone view stays as drawn (Jet: "looks super cool"). Quick picks: Skip removes a proposal just this once, so it can come back on the next check; night keeps the same colors and dims the screen and lights; Quiet stays on until pressed again and resets each drive; the five buzzer rhythms get judged by ear on the bench with the real piezo before they're final. Round 2, with every state in Direction A, is on the canvas for approval. G1 isn't approved yet.
+- 2026-12-13: G1 approved for the head unit's screen, buttons and button lights, and for the phone view. Jet approved round 2: "looks good for now." The five buzzer rhythms stay open until he judges them by ear on the bench, so ISC-40 waits on them; ISC-63 is checked. The pack's behaviors are now criteria: Skip (ISC-69), Quiet (ISC-70) and the corner labels (ISC-71). Jet may redo the head unit later with smaller buttons, but the 30 mm buttons are already ordered, so nothing changes now.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; which CI-V commands set DV mode, RPT1, RPT2 and UR on the ID-5100A, and whether its Sub band can run DV; which radios get drivers after the ID-5100A; whether CI-V works over the UT-133 Bluetooth module; implementation language for the SDR/DSP parts (the listings store is Python; Python is the likely fit for the rest, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.
