@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Fetch the phone view's offline map (ISC-60): an OpenStreetMap vector extract
-# covering your routes, cut from a Protomaps daily build with the pmtiles tool,
-# into data/map.pmtiles. Run it at home with internet, on the Pi or on another
-# computer (then copy the file into the Pi's data/ folder).
+# Fetch the phone view's offline map (ISC-60, ISC-73): an OpenStreetMap vector
+# extract along your routes, cut from a Protomaps daily build with the pmtiles
+# tool, into data/map.pmtiles. Run it at home with internet, on the Pi or on
+# another computer (then copy the file into the Pi's data/ folder).
 #
-#   tools/fetch_map.sh [--bbox MIN_LON,MIN_LAT,MAX_LON,MAX_LAT] [--margin DEGREES]
+#   tools/fetch_map.sh [--corridor-km KM] [--bbox MIN_LON,MIN_LAT,MAX_LON,MAX_LAT]
 #                      [--maxzoom N] [--build YYYYMMDD] [--out PATH] [--yes]
 #
-# With no --bbox, the box holds every repeater in data/listings.sqlite plus a
-# margin on each side (default 0.25 degrees, about 25 km). Max zoom 12 (the
-# default) shows streets in towns; a route from Oregon to Arizona comes to
-# about 220 MB. The script prints the expected size first and, from a
-# terminal, asks before downloading. --yes skips the question.
+# The map covers a corridor either side of every route saved in data/routes/
+# (python3 -m scout.routes add; 25 km each side unless --corridor-km says
+# otherwise). --bbox takes a box instead, and needs no saved route. Max zoom 12
+# (the default) shows streets in towns. The script prints the expected size
+# first and, from a terminal, asks before downloading. --yes skips the question.
 #
 # The pmtiles tool comes from its GitHub release, checked against a pinned
 # SHA-256, into data/bin/. The map never comes from OpenStreetMap's tile
@@ -31,12 +31,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 fail() { echo "$*" >&2; exit 1; }
 
-bbox="" margin=0.25 maxzoom=12 build="" out="$ROOT/data/map.pmtiles" yes=0
+bbox="" corridor=25 maxzoom=12 build="" out="$ROOT/data/map.pmtiles" yes=0
 while [ $# -gt 0 ]; do
   case "$1" in --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
   case "$1" in
     --bbox) bbox="${2:?--bbox needs a value}"; shift 2 ;;
-    --margin) margin="${2:?--margin needs a value}"; shift 2 ;;
+    --corridor-km) corridor="${2:?--corridor-km needs a value}"; shift 2 ;;
     --maxzoom) maxzoom="${2:?--maxzoom needs a value}"; shift 2 ;;
     --build) build="${2:?--build needs a value}"; shift 2 ;;
     --out) out="${2:?--out needs a value}"; shift 2 ;;
@@ -47,21 +47,27 @@ while [ $# -gt 0 ]; do
 done
 num='-?[0-9]+(\.[0-9]+)?'
 [ -z "$bbox" ] || [[ "$bbox" =~ ^$num,$num,$num,$num$ ]] || fail "--bbox takes MIN_LON,MIN_LAT,MAX_LON,MAX_LAT, such as -124.0,32.8,-110.6,46.7"
+[[ "$corridor" =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ "$corridor" =~ [1-9] ]] || fail "--corridor-km takes a distance in km, such as 25"
 [[ "$maxzoom" =~ ^[0-9]+$ ]] && [ "$maxzoom" -le 15 ] || fail "--maxzoom takes a zoom from 0 to 15"
 [ -z "$build" ] || [[ "$build" =~ ^[0-9]{8}$ ]] || fail "--build takes a date, YYYYMMDD"
 
-if [ -z "$bbox" ]; then
-  bbox="$(python3 "$ROOT/tools/route_bbox.py" --margin "$margin")"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+if [ -n "$bbox" ]; then
+  area="--bbox=$bbox" what="the box $bbox"
+else
+  what="$(cd "$ROOT" && python3 -m scout.routes --dir "$ROOT/data/routes" region \
+    --out "$work/region.geojson" --corridor-km "$corridor")" || exit 1
+  area="--region=$work/region.geojson"
 fi
+
 if [ -z "$build" ]; then
   build="$(curl -fsSL "$BUILD_LIST" | grep -o '"key":"[0-9]\{8\}\.pmtiles"' | grep -o '[0-9]\{8\}' | sort | tail -1)" \
     || fail "Couldn't read the list of Protomaps builds at $BUILD_LIST."
 fi
 src="$BUILDS/$build.pmtiles"
 part="${out%.pmtiles}.part.pmtiles"
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
@@ -96,8 +102,8 @@ if [ ! -x "$pmtiles" ]; then
   chmod +x "$pmtiles"
 fi
 
-echo "Map: Protomaps build $build, box $bbox, zoom 0 to $maxzoom."
-plan="$("$pmtiles" extract "$src" "$part" --bbox="$bbox" --maxzoom="$maxzoom" --dry-run 2>&1)" \
+echo "Map: Protomaps build $build, $what, zoom 0 to $maxzoom."
+plan="$("$pmtiles" extract "$src" "$part" "$area" --maxzoom="$maxzoom" --dry-run 2>&1)" \
   || fail "pmtiles couldn't plan the extract: $plan"
 size="$(printf '%s\n' "$plan" | sed -n 's/.*transferred \(.*\) (overfetch.*archive size of \(.*\)$/\2 (a \1 download)/p')"
 echo "Expected size: ${size:-unknown}."
@@ -111,7 +117,7 @@ fi
 # serves half a file and a failed run leaves the old map in place.
 mkdir -p "$(dirname "$out")"
 rm -f "$part"
-"$pmtiles" extract "$src" "$part" --bbox="$bbox" --maxzoom="$maxzoom" --quiet
+"$pmtiles" extract "$src" "$part" "$area" --maxzoom="$maxzoom" --quiet
 mv "$part" "$out"
 
 echo "Wrote $out ($(du -h "$out" | cut -f1))."

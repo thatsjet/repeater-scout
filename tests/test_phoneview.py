@@ -1,5 +1,4 @@
-"""Tests for the phone view (ISC-60, ISC-61): scout/phoneview/, plus
-tools/route_bbox.py, which sizes its offline map.
+"""Tests for the phone view (ISC-60, ISC-61): scout/phoneview/.
 
 Every repeater here is made up: invented places, KX0 callsigns, and
 frequencies picked for the test. No RepeaterBook data lives in this repo.
@@ -13,7 +12,6 @@ import os
 import re
 import shutil
 import socket
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -28,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from scout import config as config_module  # noqa: E402
-from scout import geo, listings  # noqa: E402
+from scout import geo  # noqa: E402
 from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
@@ -357,35 +355,6 @@ class PageRenderTest(unittest.TestCase):
         self.assertEqual(dom.count('<div class="distance">—</div>'), 3)
         self.assertNotIn("PROPOSED", dom)
         self.assertNotIn('class="truck"', dom)
-
-
-class RouteBboxTest(unittest.TestCase):
-    def run_tool(self, db: Path, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(ROOT / "tools" / "route_bbox.py"), "--db", str(db), *args],
-                              capture_output=True, text=True, timeout=30)
-
-    def test_the_box_around_every_listing_plus_the_margin(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Path(tmp) / "listings.sqlite"
-            with sqlite3.connect(db) as con:
-                con.executescript(listings.SCHEMA)
-                for i, (lat, lon) in enumerate(((45.1, -122.2), (39.0, -117.0), (34.0, -112.5))):
-                    con.execute(
-                        "INSERT INTO listings (callsign, output_hz, input_hz, icom_mode, latitude, longitude,"
-                        " position_exact, location, county, state, modes, source, imported_at)"
-                        " VALUES (?, 146940000, 146340000, 'FM', ?, ?, 1, 'Testville', 'Alpha', 'Oregon', 'FM',"
-                        " 'test.csv', '2026-12-13T00:00:00Z')", (f"KX0B{i}", lat, lon))
-            got = self.run_tool(db, "--margin", "0.5")
-            self.assertEqual((got.returncode, got.stdout.strip()), (0, "-122.7000,33.5000,-112.0000,45.6000"))
-
-    def test_an_empty_database_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Path(tmp) / "listings.sqlite"
-            with sqlite3.connect(db) as con:
-                con.executescript(listings.SCHEMA)
-            got = self.run_tool(db)
-            self.assertEqual((got.returncode, got.stdout), (1, ""))
-            self.assertIn("no listings", got.stderr)
 
 
 if __name__ == "__main__":
