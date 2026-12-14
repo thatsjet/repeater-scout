@@ -1,7 +1,9 @@
 """The core: one step a second. It takes what the edges gathered since the
-last step (the fix, what the SDR heard, ID and tone confirmations, button
-presses, radio events) and returns the ScoutState every screen draws from,
-plus the buzzer patterns to play. All hardware lives outside it, so a
+last step (the fix, what the SDR heard, ID and tone confirmations, the
+head unit's button actions, radio events) and returns the ScoutState every
+screen draws from, plus the buzzer patterns to play. What each button does in
+each state is the head unit's actions() table (scout/headunit.py), so the
+corner labels and the behaviour can't drift apart (ISC-71). All hardware lives outside it, so a
 recorded drive can be replayed through it in collect or full mode (ISC-51,
 ISC-53).
 """
@@ -9,10 +11,10 @@ ISC-53).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
 
 from scout.config import Config
 from scout.driveend import DriveEnd
+from scout.headunit import Action, Buzz
 from scout.liveness import liveness
 from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
@@ -27,20 +29,6 @@ STARTING_GRACE_S = 60.0
 LIVENESS_REFRESH_S = 60.0
 DETECTION_GAP_S = 10.0       # a carrier back after this long is a new detection
 COUNTDOWN_REPEAT_S = 15.0
-POWER_HOLD_S = 3.0
-
-
-class Button(Enum):
-    ACCEPT = "accept"
-    SKIP = "skip"
-    QUIET = "quiet"
-    POWER = "power"
-
-
-@dataclass(frozen=True)
-class Press:
-    button: Button
-    held_s: float = 0.1
 
 
 @dataclass
@@ -50,7 +38,7 @@ class Inputs:
     heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
     blinded: bool = False                        # the SDR was overloaded (ISC-56)
     confirmations: list[tuple[int, str, str]] = field(default_factory=list)  # (listing id, method, value)
-    presses: list[Press] = field(default_factory=list)
+    actions: list[Action] = field(default_factory=list)    # from headunit.action_for()
     radio_events: list[str] = field(default_factory=list)  # from ModeSupervisor.tick()
     radio_state: RadioState | None = None
     mode: Mode = Mode.COLLECT
@@ -62,7 +50,7 @@ class Inputs:
 @dataclass(frozen=True)
 class Output:
     state: ScoutState
-    buzz: tuple[str, ...]                        # pattern names, played in order
+    buzz: tuple[Buzz, ...]                       # patterns, played in order
     halt: bool                                   # shut the Pi down now
 
 
@@ -108,14 +96,14 @@ class ScoutCore:
         self._blind_reason = "clipping"
 
     async def step(self, now: float, inp: Inputs) -> Output:
-        buzz: list[str] = []
+        buzz: list[Buzz] = []
         mode = inp.mode.value
         stamp = None if inp.fix is None else {"lat": inp.fix.lat, "lon": inp.fix.lon,
                                               "fix_age_s": round(inp.fix.age(now), 1), "fix_time": inp.fix.fix_time}
 
         for event in inp.radio_events:
             if event in ("no_radio", "radio_lost"):
-                buzz.append("attention")
+                buzz.append(Buzz.LOOK)
             if event == "radio_lost":
                 self.drive_end.radio_dropped()
 
@@ -140,49 +128,47 @@ class ScoutCore:
             self.live, self._live_at = liveness(self.log.path), now
 
         skip = False
-        for press in inp.presses:
+        for action in inp.actions:
             if self.drive_end.counting:
                 self.drive_end.cancel(now)          # any press cancels the countdown, and does nothing else (ISC-41)
                 self._countdown_buzz_at = None
                 continue
-            if press.button is Button.POWER:
-                if press.held_s >= POWER_HOLD_S:
-                    self._halting = True             # ISC-37; anything shorter does nothing (ISC-38)
-            elif press.button is Button.QUIET:
-                self.quiet = not self.quiet
-            elif press.button is Button.SKIP:
-                if self.subband.pending is not None:
-                    self.subband.cancel()
-                    self._pending = None
-                else:
-                    skip = True
-            elif press.button is Button.ACCEPT:
+            if action is Action.SHUT_DOWN:
+                self._halting = True                 # the head unit sends it only after a 3 s hold (ISC-37, ISC-38)
+            elif action is Action.TOGGLE_QUIET:
+                self.quiet = not self.quiet          # ISC-70
+            elif action is Action.CANCEL_TUNE:
+                self.subband.cancel()
+                self._pending = None
+            elif action is Action.SKIP:
+                skip = True                          # ISC-69
+            elif action is Action.ACCEPT:
                 buzz += await self._accept(now, inp)
 
         if inp.radio_state is not None:
             self.subband.observe(inp.radio_state, now)
         if await self.subband.tick(now) is Outcome.TUNED:
-            buzz.append("tuned")
+            buzz.append(Buzz.TUNED)
             self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
 
         proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip)
         if proposal.changed and proposal.proposal is not None:
-            buzz.append("repeater_ahead")
+            buzz.append(Buzz.AHEAD)
 
         if inp.fix is not None:
             self._ever_fix = self._had_fix = True
         elif self._had_fix:
             self._had_fix = False
-            buzz.append("attention")                 # the fix just went stale
+            buzz.append(Buzz.LOOK)                   # the fix just went stale
 
         event = self.drive_end.update(now, inp.fix)
         if event == "countdown":
-            buzz.append("shutting_down")
+            buzz.append(Buzz.SHUTDOWN)
             self._countdown_buzz_at = now
         elif event == "halt":
             self._halting = True
         elif self.drive_end.counting and now - self._countdown_buzz_at >= COUNTDOWN_REPEAT_S:
-            buzz.append("shutting_down")
+            buzz.append(Buzz.SHUTDOWN)
             self._countdown_buzz_at = now
 
         halt_now = self._halting and not self._halt_sent
@@ -204,7 +190,7 @@ class ScoutCore:
             self.log.record_blinded(self._blind_since, utc_now(), self._blind_reason)
             self._blind_since = None
 
-    async def _accept(self, now: float, inp: Inputs) -> list[str]:
+    async def _accept(self, now: float, inp: Inputs) -> list[Buzz]:
         target = self._last_proposal       # what the screen showed when the button was pressed
         if target is None or inp.mode is not Mode.FULL:
             return []                                # collect mode: no button sends anything (ISC-55)
@@ -215,11 +201,11 @@ class ScoutCore:
         outcome = await self.subband.accept(request, now)
         if outcome is Outcome.TUNED:
             self._tuned, self._tuned_until, self._pending = target, now + TUNED_SHOW_S, None
-            return ["tuned"]
+            return [Buzz.TUNED]
         if outcome is Outcome.NOT_YET:
-            return ["not_yet"]
+            return [Buzz.NOT_YET]
         self._pending = None
-        return ["attention"] if outcome is Outcome.FAILED else []
+        return [Buzz.LOOK] if outcome is Outcome.FAILED else []
 
     def _state(self, now: float, inp: Inputs, proposal) -> ScoutState:
         self._last_proposal = proposal.proposal

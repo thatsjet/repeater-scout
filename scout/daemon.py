@@ -24,7 +24,8 @@ from pathlib import Path
 
 from scout import config as config_module
 from scout import geo, listings as listings_module
-from scout.core import Button, Inputs, Output, Press, ScoutCore
+from scout.core import Inputs, Output, ScoutCore
+from scout.headunit import Action
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
 from scout.radio.driver import RadioDriver
@@ -43,7 +44,7 @@ class Gathered:
     heard: dict[int, float] = field(default_factory=dict)
     blinded: bool = False
     confirmations: list[tuple[int, str, str]] = field(default_factory=list)
-    presses: list[Press] = field(default_factory=list)
+    actions: list[Action] = field(default_factory=list)
     sdr: Sdr = Sdr.NONE
 
 
@@ -125,7 +126,7 @@ class Scout:
             fix = self.position.current()
             out = await self.core.step(now, Inputs(
                 fix=fix, fix_age_s=self.position.fix_age(), heard=got.heard, blinded=got.blinded,
-                confirmations=got.confirmations, presses=got.presses, radio_events=events,
+                confirmations=got.confirmations, actions=got.actions, radio_events=events,
                 radio_state=radio_state, mode=self.supervisor.mode, link=self.supervisor.link,
                 sdr=got.sdr, night=self._night(fix)))
             self.latest = out
@@ -233,9 +234,9 @@ class Scout:
             return None
         return build(self.cfg)
 
-    def press(self, button: Button, held_s: float) -> None:
-        """Called by the head unit link for each button press."""
-        self.gathered.presses.append(Press(button, held_s))
+    def act(self, action: Action) -> None:
+        """Called by the head unit link for each press that does something."""
+        self.gathered.actions.append(action)
 
     def start_headunit(self, tasks: list) -> None:
         """Attaches the head unit link when its module is installed (see scout/headunit.py)."""

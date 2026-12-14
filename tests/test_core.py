@@ -16,7 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import geo  # noqa: E402
 from scout.config import Config  # noqa: E402
-from scout.core import Button, Inputs, Press, ScoutCore  # noqa: E402
+from scout.core import Inputs, ScoutCore  # noqa: E402
+from scout import headunit  # noqa: E402
+from scout.headunit import Action, Buzz  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import RadioState  # noqa: E402
@@ -74,12 +76,13 @@ class Replay:
     async def run(self, seconds=3000, press_accept_once=True):
         accepted = False
         for t, fix in track(seconds):
-            presses = []
+            actions = []
             if press_accept_once and not accepted and self.outputs and self.outputs[-1].state.phase is Phase.PROPOSING:
-                presses, accepted = [Press(Button.ACCEPT)], True
+                act = headunit.action_for(self.outputs[-1].state, headunit.Press(headunit.Button.ACCEPT, 120))
+                actions, accepted = ([act] if act else []), True
             confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
-                fix=fix, fix_age_s=0.0, heard=heard_at(fix), confirmations=confirmations, presses=presses,
+                fix=fix, fix_age_s=0.0, heard=heard_at(fix), confirmations=confirmations, actions=actions,
                 radio_events=(["radio_connected"] if self.full else ["no_radio"]) if t == 0 else [],
                 radio_state=QUIET_RADIO if self.full else None,
                 mode=Mode.FULL if self.full else Mode.COLLECT, link=Link.OK if self.full else Link.NONE))
@@ -120,14 +123,14 @@ class ReplayTest(unittest.TestCase):
         passes = self.collect.table("SELECT listing_id, result FROM passes ORDER BY listing_id")
         self.assertEqual(passes, [(1, "heard"), (2, "heard")])
         self.assertEqual(self.collect.table("SELECT count(*) FROM confirmations"), [(1,)])
-        attention = sum(o.buzz.count("attention") for o in self.collect.outputs)
+        attention = sum(o.buzz.count(Buzz.LOOK) for o in self.collect.outputs)
         self.assertEqual(attention, 1)  # the missing radio, announced once
 
     def test_the_confirmed_repeater_is_proposed_in_both_modes(self):
         for replay in (self.collect, self.full):
             proposed = {o.state.proposal.listing_id for o in replay.outputs if o.state.phase is Phase.PROPOSING}
             self.assertEqual(proposed, {1})
-            self.assertEqual(sum(o.buzz.count("repeater_ahead") for o in replay.outputs), 1)
+            self.assertEqual(sum(o.buzz.count(Buzz.AHEAD) for o in replay.outputs), 1)
 
     def test_accept_tunes_sub_only_in_full_mode(self):  # ISC-55
         self.assertEqual([c for c, _ in self.full.radio.commands], ["tune_sub"])
@@ -146,8 +149,13 @@ class StepTest(unittest.TestCase):
         self.log.start_session()
         self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
 
-    def step(self, t, fix=None, presses=()):
-        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, presses=list(presses))))
+    def step(self, t, fix=None, actions=()):
+        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, actions=list(actions))))
+
+    def press(self, out, button, ms=120):
+        """What the head unit would send for this press on the screen out shows."""
+        act = headunit.action_for(out.state, headunit.Press(button, ms))
+        return [act] if act else []
 
     def parked(self, t):
         return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None, 3)
@@ -158,7 +166,7 @@ class StepTest(unittest.TestCase):
 
     def test_losing_the_fix_is_announced_once(self):
         self.step(0, self.parked(0))
-        self.assertEqual(self.step(1).buzz, ("attention",))
+        self.assertEqual(self.step(1).buzz, (Buzz.LOOK,))
         self.assertEqual(self.step(2).buzz, ())
 
     def test_countdown_any_press_cancels(self):  # ISC-29, ISC-41
@@ -167,13 +175,14 @@ class StepTest(unittest.TestCase):
         for t in range(15 * 60 + 1):
             out = self.step(t, self.parked(t))
         self.assertIs(out.state.phase, Phase.COUNTDOWN)
-        self.assertIn("shutting_down", out.buzz)
-        out = self.step(15 * 60 + 2, self.parked(0), [Press(Button.SKIP)])
+        self.assertIn(Buzz.SHUTDOWN, out.buzz)
+        out = self.step(15 * 60 + 2, self.parked(0), self.press(out, headunit.Button.SKIP))
         self.assertIsNot(out.state.phase, Phase.COUNTDOWN)
 
     def test_power_needs_a_3_s_hold(self):  # ISC-37, ISC-38
-        self.assertFalse(self.step(0, self.parked(0), [Press(Button.POWER, 2.9)]).halt)
-        out = self.step(1, self.parked(1), [Press(Button.POWER, 3.0)])
+        shown = self.step(0, self.parked(0))
+        self.assertFalse(self.step(0.5, self.parked(0), self.press(shown, headunit.Button.POWER, 2900)).halt)
+        out = self.step(1, self.parked(1), self.press(shown, headunit.Button.POWER, 3000))
         self.assertTrue(out.halt)
         self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
         self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
@@ -204,10 +213,10 @@ class StepTest(unittest.TestCase):
             con.close()
 
     def test_quiet_silences_the_buzzer_until_pressed_again(self):  # ISC-70
-        self.step(0, self.parked(0))
-        out = self.step(1, None, [Press(Button.QUIET)])
+        shown = self.step(0, self.parked(0))
+        out = self.step(1, None, self.press(shown, headunit.Button.QUIET))
         self.assertEqual((out.buzz, out.state.quiet), ((), True))
-        out = self.step(2, self.parked(2), [Press(Button.QUIET)])
+        out = self.step(2, self.parked(2), self.press(out, headunit.Button.QUIET))
         self.assertFalse(out.state.quiet)
 
 
