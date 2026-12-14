@@ -4,6 +4,8 @@
 
 Repeater directories go stale. On the Oregon to Arizona drive, listings for repeaters that went silent, changed tone, or moved are common, so programming the radio from RepeaterBook alone has never worked. Repeater Scout treats the directory as a starting guess and trusts only what it hears: a repeater's own Morse or voice ID, the tone it transmits, and how many times it has been silent when it should have been heard.
 
+It's built for any operator: load your own route, hook up your radio, and go. Repeater Scout finds and tunes whatever repeaters your radio supports, analog or digital, and each supported radio gets its own driver. The first is the Icom ID-5100A (FM and D-STAR on 2 m and 70 cm), in the author's truck. Today that's the goal, not yet the state: see [Status](#status).
+
 The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 ## How it works
@@ -11,7 +13,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 1. **Listen.** While you drive, an RTL-SDR on its own roof antenna watches the 2 m and 70 cm repeater outputs near your GPS position. When the radio is idle, Repeater Scout also checks weak candidates with the radio's own, more sensitive receiver over CI-V.
 2. **Confirm.** Before it trusts a listing, Repeater Scout decodes the repeater's ID (CW, voice via whisper.cpp, or D-STAR header) or its CTCSS tone and matches it to the directory. If it can't tell two repeaters apart, it says so and sets no tone.
 3. **Propose.** The head unit buzzes loud enough to hear over your music, and its screen shows the best confirmed repeater ahead: "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard on the last two trips."
-4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset, tone). One button press, or one touch on the radio, and you're on it. Main stays yours.
+4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset and tone, or a D-STAR repeater's routing). One button press, or one touch on the radio, and you're on it. Main stays yours.
 5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
 
 **No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still buzzes and shows the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
@@ -71,7 +73,13 @@ Repeater Scout starts from RepeaterBook's listings, and each user gets their own
 3. Export each route's results twice: once as **CSV**, and once as **Icom → Repeater Group List (near repeater)** with Repeater Name "Near City", comma separator and tone squelch Off. Save both in the repo's `exports/` folder, which git ignores. RepeaterBook doesn't say what the account keeps after you cancel, so don't rely on it.
 4. Cancel if you don't plan to use Plus again. Another month later refreshes your routes.
 
-Repeater Scout reads both files. The group list carries each repeater's position. The CSV carries separate uplink and downlink tones, DCS codes and linked systems (AllStar, EchoLink, IRLP). Both list the same repeaters in the same order. The step-by-step guide, `docs/data-setup.md`, gets written along with the importer.
+Repeater Scout reads both files. The group list carries each repeater's position. The CSV carries separate uplink and downlink tones, DCS codes and linked systems (AllStar, EchoLink, IRLP). Both list the same repeaters in the same order. Import each route's pair, in either order:
+
+```bash
+python3 -m scout.listings import exports/<the CSV> exports/<the group list>
+```
+
+It keeps every listing in the pair, whatever its band or mode, in `data/listings.sqlite`, which git ignores, and refuses a pair whose rows don't match. Importing a newer export of the same route updates its listings in place. The step-by-step guide, `docs/data-setup.md`, is still to be written.
 
 ## Open questions
 
@@ -87,7 +95,7 @@ Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/212686055530
 
 ## Status
 
-Planning, with the build guide written and parts on order. The only code so far is the NVMe hardening scripts in `pi/` and `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so that tool can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
+Planning, with the build guide written and parts on order. The code so far: the Pi setup scripts in `pi/` (NVMe hardening, SDR and GPS, and the Wi-Fi fallback hotspot), the listings importer in `scout/listings.py`, and `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so that tool can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
 
 ## License
 

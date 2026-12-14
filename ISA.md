@@ -5,10 +5,10 @@ project: Repeater Scout
 effort: E3
 effort_source: explicit
 phase: observe
-progress: 5/62
+progress: 6/67
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-13T16:13:08-07:00
+updated: 2026-12-13T17:25:00-07:00
 ---
 
 ## Problem
@@ -26,9 +26,8 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - **No live internet dependency while driving.** Most of the route has no cell coverage; online lookups happen only at home.
 - **No HackRF in the driving setup.** It's reserved for parked band surveys.
 - **No wiring into the truck's electrical system.** No ignition sense and no fuse taps. The Pi runs from the Jackery.
-- **No DMR/P25/digital voice operation.** Repeater Scout may log digital repeaters it hears, but joining them is not part of this project.
 - **No dash display or phone UI code before a G1 design pack is approved** (product ceremony, G0 to G5 gates).
-- **Not a general scanner app.** Scope is amateur 2 m and 70 cm repeater outputs along a known route.
+- **Not a general scanner app.** Scope is amateur repeater outputs along a known route, in the bands and modes the operator's radio supports.
 
 ## Principles
 
@@ -37,9 +36,12 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 - **The operator stays in command.** Repeater Scout proposes; the driver decides. Anything that changes what you're talking on needs your touch.
 - **Eyes on the road.** Every in-motion alert is a buzzer pattern you can hear over music, so you know what kind of alert it is before you look. What it's about takes one glance at the head unit, and acting on it takes one physical button. Repeater Scout has no spoken voice: in these criteria, "announce" means a buzzer pattern plus a message on the head unit's screen.
 - **Fail quiet and safe.** On any doubt (stale GPS, ambiguous ID, lost CI-V link), Repeater Scout does nothing rather than something wrong.
-- **The radio is optional.** Everything that listens, confirms and learns works the same with no radio connected. Only tuning the Sub band needs the ID-5100A.
+- **The radio is optional.** Everything that listens, confirms and learns works the same with no radio connected. Only tuning needs a radio.
+- **The operator's rig sets the scope.** Repeater Scout loads every listing the operator exports, and it finds and tunes whatever repeaters their radio supports, analog or digital. Each radio gets a driver that declares its bands and modes. Jet's ID-5100A (FM, narrow FM and D-STAR on 2 m and 70 cm) is the first.
 
 ## Constraints
+
+These describe Jet's build, the reference rig and the first one tested. Another operator's rig will differ: the radio-specific constraints bind only the ID-5100A's driver.
 
 - Radio is an Icom ID-5100A, controlled only over CI-V through the 3.5 mm [SP2] jack. CI-V on this jack is half-duplex (ring = TX/RX data, sleeve = ground, tip = speaker audio), so a mono CT-17 plug must be re-terminated as a stereo plug with nothing on the tip.
 - Compute is a Raspberry Pi 5 with the Active Cooler and an M.2 HAT+, booting from NVMe, in a GeeekPi metal case mounted out of sight in the cab. The Pi and the head unit come out of the truck when it's parked, and the truck parks in a garage, so neither sits in a hot parked cab.
@@ -54,7 +56,9 @@ You pull out of the driveway, and Repeater Scout already has the next repeater o
 
 ## Goal
 
-A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate. With no radio connected it does all the same listening, confirming and logging, so a trip without the Icom adds just as much to what it knows.
+Any operator can load a route, hook up their radio, and go. Repeater Scout finds the repeaters along their route that are actually on the air and tunes their radio to them, for whatever repeaters that radio supports. The project isn't done until that works for an operator who isn't Jet (ISC-68). It doesn't all have to be built or tested on day one.
+
+The first rig is Jet's: a Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate. With no radio connected it does all the same listening, confirming and logging, so a trip without the Icom adds just as much to what it knows.
 
 ## Criteria
 
@@ -106,7 +110,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 
 **Data and offline**
 
-- [ ] ISC-24: At home, Repeater Scout imports the operator's own RepeaterBook Plus Route Search exports (the analog 2 m and 70 cm listings along the routes they drive) into the local database, keeping each repeater's position, callsign, frequencies and tones. Each route needs two files: the CSV export and the Icom Repeater Group List, matched row by row.
+- [x] ISC-24: At home, Repeater Scout imports the operator's own RepeaterBook Plus Route Search exports (every listing along the routes they drive, in whatever bands and modes they chose to export for their radio) into the local database, keeping each repeater's position, callsign, frequencies, tones and modes. Each route needs two files: the CSV export and the Icom Repeater Group List, matched row by row. Evidence 2026-12-13: `python3 -m scout.listings import` with Jet's Oregon to Arizona pair imported all 348 listings (123 on 2 m, 225 on 70 cm, 8 of them D-STAR only), on the Mac and again on the scout (`~/repeater-scout/data/listings.sqlite`). A separate cross-check script compared every row of both files with the database: 348 checked, 0 mismatched or missing, and 0 without input frequency or position. Each row matched on input frequency, both tones, position kind, Icom mode, modes, state and county. Two listings have no callsign because RepeaterBook lists none for them. The CSV alone is refused ("Missing the Icom Repeater Group List. The CSV export has no positions…"), and so is the ID-5100 memory export. `tests/test_listings.py` (14 tests, synthetic data, including D-STAR, DMR and 6 m rows) passes on both machines.
 - [ ] ISC-25: Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes).
 - [ ] ISC-26: Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card.
 - [ ] ISC-49: `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own routes: a one-month RepeaterBook Plus subscription, a Route Search per route, the export format Repeater Scout reads, downloading the files before cancelling, running the import, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their routes.
@@ -147,6 +151,14 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - [ ] ISC-61: While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12).
 - [ ] ISC-62: Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions).
 - [ ] ISC-63: The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written.
+
+**Any operator's rig**
+
+- [ ] ISC-64: Repeater Scout proposes and tunes only listings the operator's radio can use, judged by that radio's profile (the bands and modes it supports), and keeps every other listing stored. With no radio connected, it proposes for the radio the operator has set up. The ID-5100A's profile is 2 m and 70 cm, with FM, narrow FM and D-STAR.
+- [ ] ISC-65: In full mode, Repeater Scout tunes a D-STAR repeater on the ID-5100A's Sub band in DV mode, with the listing's repeater callsign and module as RPT1 and its gateway as RPT2. It only ever sets UR to CQCQCQ, because other UR values can link the repeater to a reflector.
+- [ ] ISC-66: Repeater Scout confirms a D-STAR repeater by decoding the repeater callsign from a D-STAR header the SDR hears and matching it to the listing.
+- [ ] ISC-67: Each radio Repeater Scout supports is one driver that declares the radio's profile and how to tune it. Adding a radio means adding a driver, and nothing else in Repeater Scout changes.
+- [ ] ISC-68: Done means any operator can "load a route, hook up their radio, and go" (Jet). An operator new to the project, with a radio Repeater Scout supports, follows only the repo's docs from a fresh clone. They import their own route's exports, connect their radio, and drive with Repeater Scout tuning it, with no code changes and no help from Jet.
 - [x] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`). Evidence 2026-12-12: in the GeeekPi case on the Explorer 550's car port, through the fused plug and the PlusRoc converter, with `PSU_MAX_CURRENT=5000`, `stress-ng --cpu 4 --timeout 30m` passed (15:18 to 15:48). Sampled every 30 s, all 63 readings showed `throttled=0x0`, with a peak of 66.4 °C and a lowest 5 V input of 5.15 V. The kernel logged no undervoltage that boot, and `get_throttled` was still `0x0` after the run. The Jackery read 7 W under load with no USB devices attached.
 
 **Anti-criteria**
@@ -217,8 +229,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - isc: ISC-24
   type: integration-test
   check: import a synthetic sample export (never real RepeaterBook data in the repo), then one real export of Jet's route
-  threshold: every 2 m / 70 cm analog record lands with frequency, input, tones, position and callsign; nothing outside 144–148 / 420–450 MHz; an export format without position is refused with a clear message
-  tool: import tests + the importer (not yet written) with Jet's own export
+  threshold: every record in the export, whatever its band or mode, lands with frequency, input, tones, modes, position and callsign; an export format without position is refused with a clear message
+  tool: tests/test_listings.py + `python3 -m scout.listings import` with Jet's own export
 
 - isc: ISC-49
   type: walkthrough
@@ -369,15 +381,51 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   check: G1 design pack approval before phone view code
   threshold: Jet's approval is dated before the first phone view commit
   tool: git log + the design pack's approval note
+
+- isc: ISC-64
+  type: unit-test
+  check: one listings set (FM, narrow FM, D-STAR, DMR, 6 m and 222 MHz entries) proposed for two different radio profiles
+  threshold: each profile's proposals hold only its own bands and modes; the stored listings are unchanged
+  tool: unittest with synthetic listings and two profiles
+
+- isc: ISC-65
+  type: integration-test
+  check: a D-STAR proposal accepted in full mode, against the ID-5100A (or its CI-V simulator before January)
+  threshold: Sub is in DV on the listing's frequency with RPT1 and RPT2 from the listing; 0 UR writes other than CQCQCQ across the whole command log
+  tool: CI-V command log + readback over CI-V
+
+- isc: ISC-66
+  type: replay
+  check: recorded D-STAR transmissions from a known repeater, plus one from a repeater with a different callsign on the same frequency
+  threshold: the known repeater is confirmed; the other is not matched to that listing
+  tool: SDR recordings + the D-STAR header decoder
+
+- isc: ISC-67
+  type: review + test
+  check: a second, simulated radio driver added in its own module
+  threshold: it passes the shared driver tests, with 0 edits outside its module
+  tool: git diff --stat + the shared driver tests
+
+- isc: ISC-68
+  type: walkthrough
+  check: an operator who isn't Jet, with a supported radio, follows only the repo's docs from a fresh clone, through their own route import, radio hookup and a drive
+  threshold: Repeater Scout proposes and tunes on their drive; 0 code edits; no help beyond the docs
+  tool: fresh clone + their own exports, radio and vehicle
 ```
 
 ## Features
 
 ```yaml
-- name: CivDriver
-  description: Thin CI-V driver for the ID-5100A (read/set frequency, duplex, offset, tone; TX state; squelch and S-meter if supported). No TX commands.
-  satisfies: [ISC-1, ISC-2, ISC-3, ISC-4, ISC-5, ISC-6, ISC-7, ISC-30]
+- name: RadioDriverInterface
+  description: The boundary every radio driver implements, its profile (bands and modes) and its tuning commands, plus the shared tests every driver must pass.
+  satisfies: [ISC-67]
   depends_on: []
+  parallelizable: false  # the drivers and Proposer build on it
+
+- name: CivDriver
+  description: The ID-5100A's driver, thin over CI-V (read/set frequency, duplex, offset, tone; DV mode with RPT1, RPT2 and UR CQCQCQ only; TX state; squelch and S-meter if supported). No TX commands.
+  satisfies: [ISC-1, ISC-2, ISC-3, ISC-4, ISC-5, ISC-6, ISC-7, ISC-30, ISC-65]
+  depends_on: [RadioDriverInterface]
   parallelizable: false  # everything else drives the radio through it
 
 - name: ModeSupervisor
@@ -387,9 +435,9 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: true
 
 - name: Proposer
-  description: Ranks the best confirmed repeater ahead from position, listings and liveness. Feeds the head unit in both modes, and SubBandController in full mode.
-  satisfies: [ISC-55]
-  depends_on: [PositionService, ListingsStore, IdConfirmer, LivenessModel]
+  description: Ranks the best confirmed repeater ahead from position, listings and liveness, among the listings the operator's radio profile can use. Feeds the head unit in both modes, and SubBandController in full mode.
+  satisfies: [ISC-55, ISC-64]
+  depends_on: [PositionService, ListingsStore, IdConfirmer, LivenessModel, RadioDriverInterface]
   parallelizable: true
 
 - name: SubBandController
@@ -417,8 +465,8 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   parallelizable: false
 
 - name: IdConfirmer
-  description: CW ID decoder, whisper.cpp voice ID, CTCSS decoder; matching rules that gate every tone write.
-  satisfies: [ISC-15, ISC-16, ISC-17, ISC-18, ISC-19, ISC-32]
+  description: CW ID decoder, whisper.cpp voice ID, CTCSS decoder, D-STAR header decoder; matching rules that gate every tone write.
+  satisfies: [ISC-15, ISC-16, ISC-17, ISC-18, ISC-19, ISC-32, ISC-66]
   depends_on: [ListingsStore]
   parallelizable: true
 
@@ -481,6 +529,12 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
   satisfies: [ISC-60, ISC-61, ISC-62]
   depends_on: [DashDesignPack, WifiFallback, PositionService, Proposer, LivenessModel]
   parallelizable: true
+
+- name: OperatorGuide
+  description: The docs that take an operator who isn't Jet from a fresh clone to a drive: their own data (docs/data-setup.md), the build, hooking up their radio, and the first drive.
+  satisfies: [ISC-68]
+  depends_on: [ListingsStore, RadioDriverInterface, CivDriver, Proposer, SubBandController, PiPowerAndBoot]
+  parallelizable: false  # the last walkthrough; it proves everything else together
 ```
 
 ## Decisions
@@ -535,4 +589,7 @@ A Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub 
 - 2026-12-12: The scout gets the four NVMe changes from another of Jet's Pi 5s, a server that froze overnight: PCIe and NVMe power saving off (`pcie_aspm=off nvme_core.default_ps_max_latency_us=0`), a persistent journal, the hardware watchdog pinned at 1 min, and a userspace I/O watchdog that reboots after about 2 minutes of disk stall. The hardware watchdog can't see a stall, because the kernel keeps running; the server froze once more with the first three in place. The scout's drive, a Micron 2550, has no onboard memory, which is the kind that freezes. The server's per-minute health log was skipped; ISC-57 tests throttling and undervoltage on the real supply. Current Pi OS keeps the journal in RAM through `40-rpi-volatile-storage.conf`, so creating `/var/log/journal` isn't enough, and a `90-persistent.conf` drop-in overrides it. Build guide step 1 and `pi/nvme-hardening.sh` carry the changes. Verified on scout the same day: APST latency 0, "PCIe ASPM is disabled" in the kernel log, journal files in `/var/log/journal`, `RuntimeWatchdogUSec=1min`, and the I/O watchdog active with `armed=1`.
 - 2026-12-12: The phone view gets criteria (ISC-58 to ISC-63). The README already promised a phone view over the Pi's hotspot, but no criterion said what it shows or when the hotspot runs. Jet: when the scout isn't near a Wi-Fi network it knows, "it should spin up its own hotspot which would allow us to present a UX for the user, a map of current location, possibly direction of travel, and upcoming targets to check, maybe with last heard dates." The view is never needed in motion, and alerts stay on the head unit. The home network's name and the hotspot's password stay out of this public repo. The phone view's screens join the G1 design pack.
 - 2026-12-13: The hotspot is open and named `scout`, in the repo, reversing the 2026-12-12 call to keep its name and password off the repo. Jet: "I don't want a hidden ssid or password. This is going to be in my truck and on the road, no others nearby to join and if they do so what? Very similar to DigiPi." He chose no password over a documented one. A stranger who joins reaches only the phone view, because SSH takes keys only. A probe on the Pi 5 showed its radio can scan (`iw scan ap-force`) while the hotspot runs, and the hotspot stayed up through it, so the fallback needs no second interface or radio.
-- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; whether CI-V works over the UT-133 Bluetooth module; implementation language (Python is the likely fit for SDR/DSP on the Pi, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.
+- 2026-12-13: The listings store is `scout/listings.py`, the first module of a `scout` Python package the runtime will grow from. It uses only the standard library, in line with `tools/rb_pull.py` and Jet's preference for Python. The real export decided four rules. A listing's identity is its output frequency, callsign and position, because two Nevada repeaters share a frequency, a callsign and a place name but sit 55 km apart with different tones. The input frequency is stored as listed and never computed from the offset sign, because one row's sign disagrees with its input. Tones are kept as listed, such as "107.2" (CTCSS) or "D023" (DCS), with `CSQ` and blank both meaning no tone. Whatever writes a tone to a radio checks its form first. Every listing in the export is stored, whatever its band or mode. Jet: "for other users who might try this project, I want ANYTHING they export (their choice as to their radio's capabilities) to get loaded into the database," and "same goes for DMR, whatever." The operator's radio decides which of them Repeater Scout proposes and tunes (ISC-64). A D-STAR listing also keeps the group list's routing: its repeater callsign with module letter ("W7ABC  B", RPT1) and its gateway ("W7ABC  G", RPT2). All 9 D-STAR listings on Jet's route have both. Re-importing a route updates its listings in place and keeps their ids, so liveness history stays attached. A listing missing from a newer export stays in the database for now.
+- 2026-12-13: Repeater Scout is for any operator's rig, not only Jet's truck. Jet: "I'm building this for anyone who might want to use repeaterscout in their rig to load a route and tune their radio. The ultimate goal is to support finding and tuning whatever repeaters the operator's rig supports." And: "we don't have to BUILD it all today, or even test it on day one. But want to be clear that the project isn't done until any operator can load a route, hook up their radio, and go." The Goal now opens with that, and ISC-68 is the done gate: an operator who isn't Jet gets from a fresh clone to a drive using only the docs. The out-of-scope line "No DMR/P25/digital voice operation" is removed. Each radio's profile decides what Repeater Scout proposes and tunes (ISC-64), and a new radio is one more driver (ISC-67). Jet's build stays the reference rig and the first one tested. For the ID-5100A that brings D-STAR into scope: tuning with RPT1, RPT2 and UR CQCQCQ only (ISC-65), and confirming by the callsign in a D-STAR header (ISC-66). DMR and Fusion wait for a radio whose driver supports them; the ID-5100A can't use either.
+- 2026-12-13: First whisper.cpp measurement for ISC-16, on the scout. Setup: v1.9.6, a Release build (Cortex-A76 flags, dotprod), 3 threads to leave a core for the SDR, and a 30 s NOAA Weather Radio clip from the bench SDR (synthetic voice, no station ID). The rule, written before the runs: pick the largest English model that transcribes the clip in 15 s or less with the forecast's words right. On the Jackery supply (`get_throttled` 0x0 throughout, CPU at 2.4 GHz in every sample, input no lower than 5.12 V), the medians of 5 alternating runs were tiny.en 3.79 s (3.78–3.80), base.en 8.91 s (8.84–8.98) and small.en 28.50 s (28.41–28.55). Encoding takes half to two thirds of each run, and whisper always encodes a 30 s window, so a short voice ID costs about as much as this clip. All three got the forecast's words except one town name, Scappoose, which every model misspelled. base.en heard "wind calm" as "wind column" twice; tiny.en and small.en got it right. Each model's 5 transcripts were identical. By the rule, small.en is too slow and tiny.en is the pick, but the clip has no callsign, so the model choice waits on recorded repeater voice IDs. An earlier run on the bench supply was invalid: it sagged to 4.67 V under load, and the CPU dropped to 1.0 GHz for part of the run.
+- Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; which CI-V commands set DV mode, RPT1, RPT2 and UR on the ID-5100A, and whether its Sub band can run DV; which radios get drivers after the ID-5100A; whether CI-V works over the UT-133 Bluetooth module; implementation language for the SDR/DSP parts (the listings store is Python; Python is the likely fit for the rest, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.
