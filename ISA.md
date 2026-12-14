@@ -8,7 +8,7 @@ phase: observe
 progress: 15/70
 mode: interactive
 started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-13T21:10:00-07:00
+updated: 2026-12-14T09:00:00-07:00
 ---
 
 ## Problem
@@ -629,4 +629,5 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
   9. **D-STAR:** a header is sent only when a transmission starts, so D-STAR confirmations depend on traffic.
   10. **Phone view:** "Data courtesy of RepeaterBook.com." is in its footer; the map ignores touch; it needs iOS Safari 15 or later; no captive portal, so it's bookmarked as http://scout.local.
   11. **Not run:** the auto-mode safety check refused tools/fetch_map.sh on scout (it downloads and runs the pmtiles tool and about 220 MB). Run it on scout to give the phone view its map.
+- 2026-12-14: Recordings of real repeaters stay local. Jet: "keep the recordings local, don't commit them". They carry other hams' voices and callsigns. Clips live in `data/recordings/` on the machine that made them, and `.gitignore` also ignores audio and IQ files (`.wav`, `.flac`, `.mp3`, `.ogg`, `.cu8`, `.cs8`, `.iq`) anywhere else in the repo; `test_recordings_are_ignored_wherever_they_are_saved` checks it. The repo's decoder tests stay synthetic, so ISC-15, ISC-17 and ISC-66 are proven by a local run against Jet's clips, recorded as evidence here, and a fresh clone skips them.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; which CI-V commands set DV mode, RPT1, RPT2 and UR on the ID-5100A, and whether its Sub band can run DV; which radios get drivers after the ID-5100A; whether CI-V works over the UT-133 Bluetooth module; implementation language for the SDR/DSP parts (the listings store is Python; Python is the likely fit for the rest, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.

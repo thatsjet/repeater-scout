@@ -8,3 +8,14 @@ exports/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Recordings of real repeaters carry other hams' voices and callsigns: they stay
+# on the machines that made them (data/recordings/), never in the repo, wherever
+# they're saved.
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.cu8
+*.cs8
+*.iq

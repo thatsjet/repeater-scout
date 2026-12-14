@@ -9,7 +9,9 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -121,6 +123,14 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("data/", ignored)
         self.assertIn("exports/", ignored)
         self.assertIn(".env", ignored)
+
+    @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "needs a git checkout")
+    def test_recordings_are_ignored_wherever_they_are_saved(self):
+        paths = ["data/recordings/146.940-cw-id.wav", "tests/fixtures/clip.wav", "capture.cu8",
+                 "tools/notes/kx0aaa.iq", "voice.flac", "id.mp3", "id.ogg", "capture.cs8"]
+        done = subprocess.run(["git", "check-ignore", "--no-index", *paths], cwd=ROOT,
+                              capture_output=True, text=True)
+        self.assertEqual(sorted(done.stdout.split()), sorted(paths))
 
 
 class StubRepeaterBook:
