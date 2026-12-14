@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from scout.config import Config
+from scout.confirm import Confirmation
 from scout.driveend import DriveEnd
 from scout.headunit import Action, Buzz
 from scout.liveness import liveness
@@ -39,7 +40,7 @@ class Inputs:
     heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
     listened: dict[int, float] = field(default_factory=dict)  # output Hz -> seconds the SDR listened, unblinded
     blinded: bool = False                        # the SDR was overloaded (ISC-56)
-    confirmations: list[tuple[int, str, str]] = field(default_factory=list)  # (listing id, method, value)
+    confirmations: list = field(default_factory=list)   # Confirmation, or (listing id, method, value)
     actions: list[Action] = field(default_factory=list)    # from headunit.action_for()
     radio_events: list[str] = field(default_factory=list)  # from ModeSupervisor.tick()
     radio_state: RadioState | None = None
@@ -81,6 +82,7 @@ class ScoutCore:
         self.drive_end = DriveEnd(parked_s=cfg.drive_end.parked_min * 60, countdown_s=cfg.drive_end.countdown_s)
         self.live = liveness(log.path)
         self.confirmed_now: set[int] = set()
+        self.tone_blocked: set[int] = set()
         self.quiet = False
         self._started = now
         self._live_at = now
@@ -112,10 +114,13 @@ class ScoutCore:
                 self.drive_end.radio_dropped()
 
         confirmed_ids = set()
-        for listing_id, method, value in inp.confirmations:
-            if listing_id in self.listings and stamp is not None:
-                self.log.record_confirmation(listing_id, method, value, "sdr", mode, stamp)
-                confirmed_ids.add(listing_id)
+        for c in inp.confirmations:
+            c = c if isinstance(c, Confirmation) else Confirmation(*c)
+            if c.listing_id in self.listings and stamp is not None:
+                self.log.record_confirmation(c.listing_id, c.method, c.value, "sdr", mode, stamp)
+                confirmed_ids.add(c.listing_id)
+                if not c.tone_ok:
+                    self.tone_blocked.add(c.listing_id)   # its output's tone disagreed with the listing
         self.confirmed_now |= confirmed_ids
 
         transmitting = inp.mode is Mode.FULL and inp.radio_state is not None and bool(inp.radio_state.transmitting)
@@ -157,7 +162,7 @@ class ScoutCore:
             buzz.append(Buzz.TUNED)
             self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
 
-        proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip)
+        proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip, no_tone=self.tone_blocked)
         if proposal.changed and proposal.proposal is not None:
             buzz.append(Buzz.AHEAD)
         if self.subband.pending is not None and (

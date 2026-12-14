@@ -39,7 +39,7 @@ ROUTE = [
     ("145.290000", "144.69000", "123.0", "88.5", "KX0BBB", "Sample City", "Gamma", "Arizona", "FM Fusion ",
      "KX0BBB", "FM", "Exact", "34.000000", "-112.000000"),
     ("440.100000", "445.10000", "", "", "KX0CCC", "Dstar Hill", "Gamma", "Arizona", "DSTAR ",
-     "KX0CCC  B", "DV", "Exact", "34.500000", "-112.500000"),
+     "KX0CCC B", "DV", "Exact", "34.500000", "-112.500000"),
     ("52.810000", "51.11000", "", "", "KX0DDD", "Six Ridge", "Gamma", "Arizona", "FM ",
      "KX0DDD", "FM", "Exact", "34.600000", "-112.600000"),
     ("444.500000", "449.50000", "131.8", "203.5", "KX0EEE", "Twin Town", "Delta", "Nevada", "FM ",
@@ -70,7 +70,7 @@ class ListingsImportTest(unittest.TestCase):
             w = csv.writer(f)
             w.writerow(GROUP_HEADER)
             for r in route:
-                gateway = r[9][:-1] + "G" if r[10] == "DV" else ""   # "KX0CCC  B" -> "KX0CCC  G"
+                gateway = r[9][:-1] + "G" if r[10] == "DV" else ""   # "KX0CCC B" -> "KX0CCC G"
                 w.writerow(["01", "Repeaters", r[5], r[7], r[9], gateway, r[0], "DUP+", "0.600000", r[10],
                             "TONE", f"{r[2]}Hz", "YES", r[11], r[12], r[13], "--:--"])
         return csv_path, group_path
@@ -103,7 +103,7 @@ class ListingsImportTest(unittest.TestCase):
         import_route(list(self.write_route()), self.db)
         dstar, = self.rows(callsign="KX0CCC")
         self.assertEqual((dstar["icom_mode"], dstar["modes"], dstar["output_hz"]), ("DV", "DSTAR", 440_100_000))
-        self.assertEqual((dstar["dstar_repeater"], dstar["dstar_gateway"]), ("KX0CCC  B", "KX0CCC  G"))
+        self.assertEqual((dstar["dstar_repeater"], dstar["dstar_gateway"]), ("KX0CCC B", "KX0CCC G"))
         self.assertEqual({(r["dstar_repeater"], r["dstar_gateway"]) for r in self.rows(icom_mode="FM")},
                          {(None, None)})
         six, = self.rows(callsign="KX0DDD")

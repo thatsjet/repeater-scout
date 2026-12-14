@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 SILENT_PASSES_TO_FLAG = 3
@@ -82,4 +83,14 @@ def liveness(log_path: Path) -> dict[int, Liveness]:
         return {}  # a log with no tables yet
     finally:
         con.close()
-    return {r[0]: Liveness(r[0], r[1], r[2], r[3], r[4], r[5], r[6][:10] if r[6] else None) for r in rows}
+    return {r[0]: Liveness(r[0], r[1], r[2], r[3], r[4], r[5], _local_date(r[6])) for r in rows}
+
+
+def _local_date(stamp: str | None) -> str | None:
+    """The Pi's local date of a UTC timestamp: an evening drive isn't tomorrow's."""
+    if not stamp:
+        return None
+    try:
+        return datetime.fromisoformat(stamp).astimezone().date().isoformat()
+    except ValueError:
+        return stamp[:10]

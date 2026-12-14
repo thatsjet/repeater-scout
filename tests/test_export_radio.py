@@ -40,7 +40,7 @@ class L:
 FM = L(1, 145_270_000, 144_670_000, "107.2", location="Sample City Peak North")
 DCS = L(2, 444_500_000, 449_500_000, "D023")
 DV = L(3, 440_100_000, 445_100_000, icom_mode="DV", modes="DSTAR", callsign="KX0CCC",
-       dstar_repeater="KX0CCC  B", dstar_gateway="KX0CCC  G")
+       dstar_repeater="KX0CCC B", dstar_gateway="KX0CCC G")
 NARROW = L(4, 146_940_000, 146_340_000, "100.0", icom_mode="FM-N")
 DMR = L(5, 443_000_000, 448_000_000, modes="DMR")
 TWIN = L(6, 147_000_000, 147_600_000, "88.5")      # same callsign as FM
@@ -58,7 +58,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(rows[1][2:12], ["DUP+", "5", "25kHz", "FM", "KX0AAA Testville", "OFF", "DTCS(T)",
                                          "88.5Hz", "88.5Hz", "023"])
         self.assertEqual((rows[2][5], rows[2][8], rows[2][13], rows[2][16], rows[2][17]),
-                         ("DV", "OFF", "DSQL", "KX0CCC  B", "KX0CCC  G"))
+                         ("DV", "OFF", "DSQL", "KX0CCC B", "KX0CCC G"))
         self.assertEqual(rows[3][5], "FM-N")
         self.assertTrue(all(len(r) == len(MEMORY_HEADER) for r in rows))
 
@@ -68,7 +68,7 @@ class ExportTest(unittest.TestCase):
                                    "DUP-", "0.600000", "FM", "TONE", "107.2Hz", "YES", "Exact", "45.100000",
                                    "-122.200000", "--:--"])
         self.assertEqual(rows[1][4], "KX0AAA2")
-        self.assertEqual((rows[2][4], rows[2][5], rows[2][9]), ("KX0CCC  B", "KX0CCC  G", "DV"))
+        self.assertEqual((rows[2][4], rows[2][5], rows[2][9]), ("KX0CCC B", "KX0CCC G", "DV"))
         self.assertTrue(all(len(r) == len(REPEATER_HEADER) for r in rows))
 
     def test_only_confirmed_usable_and_not_flagged(self):

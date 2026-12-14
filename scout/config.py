@@ -117,4 +117,7 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         cfg = replace(cfg, **{section.name: replace(current, **given)})
     if data:
         raise ConfigError(f"{path}: unknown section(s): {', '.join(sorted(data))}")
+    from scout.radio.profile import PROFILES
+    if cfg.radio.profile not in PROFILES:
+        raise ConfigError(f"{path}: [radio] profile {cfg.radio.profile!r} isn't one of {', '.join(sorted(PROFILES))}")
     return cfg

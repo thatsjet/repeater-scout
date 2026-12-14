@@ -33,7 +33,7 @@ FM = L(147_250_000, 147_850_000, tone_up="136.5")
 NARROW = L(146_940_000, 146_340_000, icom_mode="FM-N", tone_up="100.0")
 DCS = L(444_500_000, 449_500_000, tone_up="D023")
 DSTAR = L(440_100_000, 445_100_000, icom_mode="DV", modes="DSTAR",
-          dstar_repeater="KX0CCC  B", dstar_gateway="KX0CCC  G")
+          dstar_repeater="KX0CCC B", dstar_gateway="KX0CCC G")
 MIXED = L(442_000_000, 447_000_000, icom_mode="DV", modes="FM DSTAR", tone_up="88.5")
 DMR = L(443_000_000, 448_000_000, modes="DMR")
 SIX = L(52_810_000, 51_110_000)
@@ -84,7 +84,7 @@ class TuneRequestTest(unittest.TestCase):
 
     def test_dstar_carries_routing_and_no_tone(self):
         req = tune_request(DSTAR, ID_5100A, tone_confirmed=True)
-        self.assertEqual((req.mode, req.dv_rpt1, req.dv_rpt2, req.ctcss_hz), ("DV", "KX0CCC  B", "KX0CCC  G", None))
+        self.assertEqual((req.mode, req.dv_rpt1, req.dv_rpt2, req.ctcss_hz), ("DV", "KX0CCC B", "KX0CCC G", None))
 
     def test_unusable_listing_is_refused(self):
         with self.assertRaises(ValueError):

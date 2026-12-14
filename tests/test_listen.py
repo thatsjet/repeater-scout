@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import sdr  # noqa: E402
-from scout.listen import AUDIO_RATE, Listener  # noqa: E402
+from scout.confirm import Confirmation  # noqa: E402
+from scout.listen import Listener  # noqa: E402
 from scout.sdr import ChannelReading, RtlTcpClient  # noqa: E402
 
 np = sdr.np
@@ -30,9 +31,9 @@ class ListenerTest(unittest.TestCase):
         fake = FakeRtlTcp([146_940_000])
         calls = []
 
-        async def confirmer(audio, rate, cands):
-            calls.append((len(audio), rate, [c.id for c in cands]))
-            return [(cands[0].id, "ctcss", "100.0")]
+        async def confirmer(clip, cands):
+            calls.append((len(clip.iq), clip.sample_rate, clip.freq_hz, [c.id for c in cands]))
+            return [Confirmation(cands[0].id, "ctcss", "100.0")]
 
         clock = iter(clock_values)
 
@@ -41,7 +42,9 @@ class ListenerTest(unittest.TestCase):
             client = RtlTcpClient(port=server.sockets[0].getsockname()[1])
             listener = Listener(client, confirmer, listen_s=0.2, clock=lambda: next(clock))
             try:
-                results = [await listener.after_sweep(heard, candidates, confirmed) for _ in clock_values]
+                self.listened = {}
+                results = [await listener.after_sweep(heard, candidates, confirmed, self.listened)
+                           for _ in clock_values]
             finally:
                 await client.close()
                 server.close()
@@ -52,11 +55,12 @@ class ListenerTest(unittest.TestCase):
     def test_listens_once_and_hands_over_audio(self):
         heard = {146_940_000: ChannelReading(146_940_000, -20.0, 30.0)}
         results, calls, fake = self.run_listener(heard, {146_940_000: [L(7, 146_940_000)]}, set(), [0.0, 30.0])
-        self.assertEqual(results, [[(7, "ctcss", "100.0")], []])          # the second sweep is within 2 minutes
+        self.assertEqual(results, [[Confirmation(7, "ctcss", "100.0")], []])   # the second is within 2 minutes
         self.assertEqual(len(calls), 1)
-        n_bytes, rate, ids = calls[0]
-        self.assertEqual((rate, ids), (AUDIO_RATE, [7]))
-        self.assertAlmostEqual(n_bytes / 2 / AUDIO_RATE, 0.2, delta=0.02)
+        n_samples, rate, freq, ids = calls[0]
+        self.assertEqual((rate, freq, ids), (sdr.SAMPLE_RATE, 146_940_000, [7]))
+        self.assertAlmostEqual(n_samples / rate, 0.2, delta=0.01)
+        self.assertEqual(self.listened, {146_940_000: 0.2})    # the listen counts as listening time
         self.assertIn((sdr.CMD_FREQ, 146_940_000 + 100_000), fake.commands)
 
     def test_skips_listings_already_confirmed(self):

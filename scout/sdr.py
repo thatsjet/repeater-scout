@@ -279,23 +279,26 @@ class RtlTcpClient:
 
 @dataclass
 class Discovery:
-    """One sweep of the planned windows: the outputs heard and whether any
-    window was blinded."""
+    """One sweep of the planned windows: the outputs heard, how long each
+    output was listened to unblinded, and whether any window was blinded."""
     client: RtlTcpClient
     threshold_db: float = 10.0
     dwell_s: float = 1.0
     heard: dict[int, ChannelReading] = field(default_factory=dict)
 
-    async def sweep(self, freqs_hz: Iterable[int]) -> tuple[dict[int, ChannelReading], bool]:
+    async def sweep(self, freqs_hz: Iterable[int]) -> tuple[dict[int, ChannelReading], bool, dict[int, float]]:
         heard: dict[int, ChannelReading] = {}
+        listened: dict[int, float] = {}
         blinded = False
         for window in plan_windows(freqs_hz):
             cap = await self.client.capture(window, self.dwell_s)
             if cap.blinded:
                 blinded = True
                 continue
+            for f in window.freqs_hz:
+                listened[f] = listened.get(f, 0.0) + self.dwell_s
             for r in cap.readings:
                 if r.snr_db >= self.threshold_db:
                     heard[r.freq_hz] = r
         self.heard = heard
-        return heard, blinded
+        return heard, blinded, listened

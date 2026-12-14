@@ -1,10 +1,12 @@
 """Repeater Scout's service: the asyncio shell around ScoutCore.
 
-Edges, each its own task: gpsd (position), the radio supervisor (collect or
-full mode), SDR sweeps through rtl_tcp, the head unit's serial link and the
+Edges, each its own supervised task: gpsd (position), a fast radio poll, SDR
+sweeps and listens through rtl_tcp, the head unit's serial link, and the
 phone view's web server. Once a second the main loop hands the core what the
 edges gathered and passes the result to the head unit and the phone view.
-Nothing here needs the network beyond localhost (ISC-25).
+A task that fails is logged and started again; nothing an edge does can stop
+the service mid-drive. Nothing here needs the network beyond localhost
+(ISC-25).
 
 Run from the repo:  python3 -m scout.daemon [--config PATH]
 """
@@ -20,7 +22,9 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Awaitable, Callable
 
 from scout import config as config_module
 from scout import geo, listings as listings_module
@@ -30,22 +34,24 @@ from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
 from scout.radio.driver import RadioDriver
 from scout.radio.profile import PROFILES
-from scout.state import Link, Mode, Sdr
+from scout.state import Mode, Sdr
 from scout.subband import SubBandController
 from scout.supervisor import ModeSupervisor
 
 log = logging.getLogger("scout")
 STEP_S = 1.0
+SDR_STALE_S = 15.0        # no good sweep for this long: the SDR is shown as missing
+RESTART_S = 5.0
 
 
 @dataclass
 class Gathered:
     """What the edges collected since the last step. The main loop swaps it out."""
     heard: dict[int, float] = field(default_factory=dict)
+    listened: dict[int, float] = field(default_factory=dict)
     blinded: bool = False
-    confirmations: list[tuple[int, str, str]] = field(default_factory=list)
+    confirmations: list = field(default_factory=list)
     actions: list[Action] = field(default_factory=list)
-    sdr: Sdr = Sdr.NONE
 
 
 class Scout:
@@ -61,8 +67,10 @@ class Scout:
         self.gathered = Gathered()
         self.stop = asyncio.Event()
         self.latest: Output | None = None
+        self.sdr_state = Sdr.NONE
+        self._sdr_ok_at: float | None = None
         self._tx_seen = False      # a transmission seen by the fast poll since the last step
-        self.headunit = None       # set by start_headunit() when a head unit is plugged in
+        self.headunit = None       # set by start_headunit() when its module is present
         self.phoneview = None
 
     async def _open_radio(self) -> RadioDriver | None:
@@ -71,28 +79,21 @@ class Scout:
             return None
         try:
             from scout.radio.id5100 import ID5100Driver
-        except ImportError:
-            log.warning("no CI-V driver installed; staying in collect mode")
-            return None
-        try:
-            driver = ID5100Driver(path, address=self.cfg.radio.civ_address, baud=self.cfg.radio.civ_baud)
-            opener = getattr(driver, "open", None)
-            if opener is not None:
-                await opener()
-            return driver
-        except OSError as e:
-            log.warning("CI-V port %s didn't open: %s", path, e)
+            return ID5100Driver(path, address=self.cfg.radio.civ_address, baud=self.cfg.radio.civ_baud)
+        except (ImportError, OSError, ValueError) as e:
+            log.warning("CI-V radio at %s not usable: %s", path, e)
             return None
 
     async def run(self) -> int:
-        self.log.start_session()
+        self.log.start_session(self.cfg.coverage.min_silent_dwell_s)
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, self.stop.set)
-        tasks = [asyncio.create_task(follow_gpsd(self.position, self.cfg.gps.host, self.cfg.gps.port, self.stop)),
-                 asyncio.create_task(self._fast_radio_poll())]
+        tasks = [self._supervised("gpsd", lambda: follow_gpsd(self.position, self.cfg.gps.host, self.cfg.gps.port,
+                                                               self.stop)),
+                 self._supervised("radio poll", self._fast_radio_poll)]
         if self.cfg.sdr.enabled:
-            tasks.append(asyncio.create_task(self._sdr_loop()))
+            tasks.append(self._supervised("SDR", self._sdr_loop))
         self.start_headunit(tasks)
         self.start_phoneview()
         halted = False
@@ -112,55 +113,75 @@ class Scout:
             subprocess.run(["systemctl", "poweroff"], check=False)
         return 0
 
+    def _supervised(self, name: str, start: Callable[[], Awaitable[None]]) -> asyncio.Task:
+        """Runs an edge as a task that's started again whenever it fails."""
+        async def forever() -> None:
+            while not self.stop.is_set():
+                try:
+                    await start()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # noqa: BLE001 - an edge must never take the service down
+                    log.exception("%s failed; starting it again in %g s", name, RESTART_S)
+                try:
+                    await asyncio.wait_for(self.stop.wait(), timeout=RESTART_S)
+                except asyncio.TimeoutError:
+                    pass
+        return asyncio.create_task(forever(), name=name)
+
     async def _main_loop(self) -> bool:
         next_step = time.monotonic()
         while not self.stop.is_set():
             now = time.monotonic()
-            events = await self.supervisor.tick(now)
-            self.subband.radio = self.supervisor.driver if self.supervisor.mode is Mode.FULL else None
-            got, self.gathered = self.gathered, Gathered(sdr=self.gathered.sdr)
-            radio_state = self.supervisor.last_state
-            if self._tx_seen and radio_state.link_up:
-                radio_state = replace(radio_state, transmitting=True)   # a key-up shorter than a step still counts
-            self._tx_seen = False
-            fix = self.position.current()
-            out = await self.core.step(now, Inputs(
-                fix=fix, fix_age_s=self.position.fix_age(), heard=got.heard, blinded=got.blinded,
-                confirmations=got.confirmations, actions=got.actions, radio_events=events,
-                radio_state=radio_state, mode=self.supervisor.mode, link=self.supervisor.link,
-                sdr=got.sdr, night=self._night(fix)))
-            self.latest = out
-            if self.headunit is not None:
-                await self.headunit.show(out)
-            if out.halt:
+            try:
+                out = await self._step(now)
+            except Exception:  # noqa: BLE001 - log it and keep driving
+                log.exception("a step failed")
+                out = None
+            if out is not None and out.halt:
                 await asyncio.sleep(2.0)    # let the head unit show "Shutting down"
                 return True
-            next_step += STEP_S
+            next_step = max(next_step + STEP_S, time.monotonic())
             try:
                 await asyncio.wait_for(self.stop.wait(), timeout=max(0.0, next_step - time.monotonic()))
             except asyncio.TimeoutError:
                 pass
         return False
 
+    async def _step(self, now: float) -> Output:
+        events = await self.supervisor.tick(now)
+        self.subband.radio = self.supervisor.driver if self.supervisor.mode is Mode.FULL else None
+        got, self.gathered = self.gathered, Gathered()
+        radio_state = self.supervisor.last_state
+        if self._tx_seen and radio_state.link_up:
+            radio_state = replace(radio_state, transmitting=True)   # a key-up shorter than a step still counts
+        self._tx_seen = False
+        if self.cfg.sdr.enabled and (self._sdr_ok_at is None or now - self._sdr_ok_at > SDR_STALE_S):
+            self.sdr_state = Sdr.NONE
+        fix = self.position.current()
+        out = await self.core.step(now, Inputs(
+            fix=fix, fix_age_s=self.position.fix_age(), heard=got.heard, listened=got.listened,
+            blinded=got.blinded, confirmations=got.confirmations, actions=got.actions, radio_events=events,
+            radio_state=radio_state, mode=self.supervisor.mode, link=self.supervisor.link,
+            sdr=self.sdr_state, night=self._night(fix)))
+        self.latest = out
+        if self.headunit is not None:
+            await self.headunit.show(out)
+        return out
+
     def _night(self, fix) -> bool:
         if fix is None:
             return False
-        try:
-            from datetime import datetime, timezone
-
-            from scout.sun import is_night
-        except ImportError:
-            return False
+        from scout.sun import is_night
         return is_night(fix.lat, fix.lon, datetime.now(timezone.utc))
 
-    def _sdr_targets(self) -> list[int]:
-        """Output frequencies worth listening for: listings within the look-ahead."""
+    def _near(self) -> list:
+        """Listings within the look-ahead of the last fix."""
         fix = self.position.last()
         if fix is None:
             return []
         reach = self.cfg.proposer.lookahead_km * 1000
-        return [x.output_hz for x in self.listings
-                if geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= reach]
+        return [x for x in self.listings if geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= reach]
 
     async def _fast_radio_poll(self) -> None:
         """Polls the radio every 0.4 s in full mode, so a transmission is seen
@@ -175,63 +196,67 @@ class Scout:
                 else:
                     if state.link_up and state.transmitting:
                         self._tx_seen = True
-            await _sleep_or(self.stop, 0.4)
+            try:
+                await asyncio.wait_for(self.stop.wait(), timeout=0.4)
+            except asyncio.TimeoutError:
+                pass
 
     async def _sdr_loop(self) -> None:
-        try:
-            from scout.sdr import Discovery, RtlTcpClient
-        except ImportError:
-            return
         from scout.listen import Listener
+        from scout.sdr import Discovery, RtlTcpClient
         s = self.cfg.sdr
         client = RtlTcpClient(s.rtl_tcp_host, s.rtl_tcp_port, gain_tenths_db=int(s.gain_db * 10))
         discovery = Discovery(client, threshold_db=s.threshold_db, dwell_s=s.dwell_s)
         confirmer = self.build_confirmer()
         listener = Listener(client, confirmer) if confirmer is not None else None
         down = False
-        while not self.stop.is_set():
-            try:
-                heard, blinded = await discovery.sweep(self._sdr_targets())
-            except (OSError, asyncio.IncompleteReadError, RuntimeError) as e:
-                self.gathered.sdr = Sdr.NONE
-                if not down:
-                    log.warning("SDR unavailable (%s); retrying every 5 s", e)   # once per outage
-                    down = True
-                await client.close()
-                await _sleep_or(self.stop, 5.0)
-                continue
-            if down:
-                log.info("SDR back")
-                down = False
-            self.gathered.sdr = Sdr.BLINDED if blinded else Sdr.OK
-            self.gathered.blinded = self.gathered.blinded or blinded
-            for hz, reading in heard.items():
-                self.gathered.heard[hz] = max(reading.snr_db, self.gathered.heard.get(hz, -999.0))
-            if listener is not None and heard and not blinded:
+        try:
+            while not self.stop.is_set():
+                near = self._near()
                 try:
-                    found = await listener.after_sweep(heard, self._candidates_by_hz(heard), self.core.confirmed_now)
-                except (OSError, asyncio.IncompleteReadError, RuntimeError) as e:
-                    log.warning("listening for an ID failed (%s)", e)
-                    continue
-                self.gathered.confirmations.extend(found)
-        await client.close()
+                    heard, blinded, listened = await discovery.sweep({x.output_hz for x in near})
+                    if down:
+                        log.info("SDR back")
+                        down = False
+                    self._report(heard, blinded, listened)            # at once: a listen can take seconds
+                    if listener is not None and heard and not blinded:
+                        more: dict[int, float] = {}
+                        found = await listener.after_sweep(heard, self._candidates_by_hz(near, heard),
+                                                           self.core.confirmed_now, more)
+                        self._report({}, False, more)
+                        self.gathered.confirmations.extend(found)
+                except (OSError, EOFError, TimeoutError, ConnectionError, asyncio.IncompleteReadError) as e:
+                    if not down:
+                        log.warning("SDR unavailable (%s); retrying every 5 s", e)   # once per outage
+                        down = True
+                    await client.close()
+                    await asyncio.sleep(5.0)
+        finally:
+            await client.close()
 
-    def _candidates_by_hz(self, heard) -> dict[int, list]:
-        """The listings near enough to be what was heard, by output frequency."""
-        fix = self.position.last()
-        reach = self.cfg.proposer.lookahead_km * 1000
+    def _report(self, heard, blinded: bool, listened: dict[int, float]) -> None:
+        """Adds what the SDR heard and listened to, to what the next step gets."""
+        self._sdr_ok_at = time.monotonic()
+        self.sdr_state = Sdr.BLINDED if blinded else Sdr.OK
+        g = self.gathered
+        g.blinded = g.blinded or blinded
+        for hz, reading in heard.items():
+            g.heard[hz] = max(reading.snr_db, g.heard.get(hz, -999.0))
+        for hz, seconds in listened.items():
+            g.listened[hz] = g.listened.get(hz, 0.0) + seconds
+
+    @staticmethod
+    def _candidates_by_hz(near: list, heard) -> dict[int, list]:
+        """The nearby listings that could be what was heard, by output frequency."""
         out: dict[int, list] = {}
-        for x in self.listings:
-            if x.output_hz in heard and (fix is None or geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= reach):
+        for x in near:
+            if x.output_hz in heard:
                 out.setdefault(x.output_hz, []).append(x)
         return out
 
     def build_confirmer(self):
-        """The audio confirmer from the ID and tone modules, or None when they aren't installed."""
-        try:
-            from scout.confirm import build
-        except ImportError:
-            return None
+        """The audio confirmer from the ID, tone and D-STAR modules."""
+        from scout.confirm import build
         return build(self.cfg)
 
     def act(self, action: Action) -> None:
@@ -239,29 +264,14 @@ class Scout:
         self.gathered.actions.append(action)
 
     def start_headunit(self, tasks: list) -> None:
-        """Attaches the head unit link when its module is installed (see scout/headunit.py)."""
-        try:
-            from scout import headunit_link
-        except ImportError:
-            return
+        from scout import headunit_link
         self.headunit = headunit_link.attach(self, self.cfg.headunit.device, tasks)
 
     def start_phoneview(self) -> None:
-        """Starts the phone view server when its module is installed (see scout/phoneview)."""
         if not self.cfg.phoneview.enabled:
             return
-        try:
-            from scout.phoneview import attach
-        except ImportError:
-            return
+        from scout.phoneview import attach
         self.phoneview = attach(self)
-
-
-async def _sleep_or(stop: asyncio.Event, seconds: float) -> None:
-    try:
-        await asyncio.wait_for(stop.wait(), timeout=seconds)
-    except asyncio.TimeoutError:
-        pass
 
 
 def main(argv: list[str] | None = None) -> int:

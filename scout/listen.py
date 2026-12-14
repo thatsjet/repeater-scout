@@ -2,26 +2,26 @@
 carrier into an ID or tone match.
 
 After each sweep, a carrier on a listing not yet confirmed this session gets
-a closer listen: the SDR stays on that one channel for a few seconds, the
-channel is FM-demodulated to audio, and the confirmer checks the audio for a
-CTCSS tone, a CW ID, a voice ID or a D-STAR header. A frequency is listened
-to at most once every two minutes, so sweeps keep moving.
+a closer listen: the SDR stays on that one channel for a few seconds, and
+the confirmer (scout/confirm.py) checks the IQ for a CTCSS tone, a CW ID, a
+voice ID or a D-STAR header. A frequency is listened to at most once every
+two minutes, so sweeps keep moving. The listen also counts as listening time
+on that frequency for the pass tracker.
 """
 
 from __future__ import annotations
 
-import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
-from scout.sdr import ChannelReading, RtlTcpClient, Window, fm_audio
+from scout.confirm import Clip, Confirmation
+from scout.sdr import ChannelReading, RtlTcpClient, Window
 
-AUDIO_RATE = 16_000
 LISTEN_OFFSET_HZ = 100_000      # tune beside the channel, so it's clear of the DC spike
 
-# (audio PCM, sample rate, listings on that frequency) -> [(listing id, method, value)]
-Confirmer = Callable[[bytes, int, list], Awaitable[list[tuple[int, str, str]]]]
+# (one listen's IQ, the listings on that frequency) -> what it confirmed
+Confirmer = Callable[[Clip, list], Awaitable[list[Confirmation]]]
 
 
 @dataclass
@@ -34,8 +34,10 @@ class Listener:
     _last: dict[int, float] = field(default_factory=dict)
 
     async def after_sweep(self, heard: dict[int, ChannelReading], candidates_by_hz: dict[int, list],
-                          confirmed: set[int]) -> list[tuple[int, str, str]]:
-        found: list[tuple[int, str, str]] = []
+                          confirmed: set[int], listened: dict[int, float] | None = None) -> list[Confirmation]:
+        """Listens to each heard, unconfirmed frequency; adds the listening
+        time to listened, and returns what the listens confirmed."""
+        found: list[Confirmation] = []
         for hz in sorted(heard, key=lambda h: -heard[h].snr_db):
             candidates = candidates_by_hz.get(hz, [])
             if not candidates or all(x.id in confirmed for x in candidates):
@@ -47,8 +49,7 @@ class Listener:
             cap = await self.client.capture(Window(hz + LISTEN_OFFSET_HZ, (hz,)), self.listen_s, keep_iq=True)
             if cap.blinded or cap.iq is None:
                 continue
-            loop = asyncio.get_running_loop()
-            audio = await loop.run_in_executor(None, fm_audio, cap.iq, self.client.sample_rate,
-                                               cap.window.center_hz, hz, AUDIO_RATE)
-            found += await self.confirmer(audio, AUDIO_RATE, candidates)
+            if listened is not None:
+                listened[hz] = listened.get(hz, 0.0) + self.listen_s
+            found += await self.confirmer(Clip(cap.iq, self.client.sample_rate, cap.window.center_hz, hz), candidates)
         return found

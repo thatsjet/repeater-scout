@@ -152,9 +152,10 @@ class RtlTcpTest(unittest.TestCase):
 
         async def body(client):
             return await Discovery(client, dwell_s=0.1).sweep([146_940_000, 145_490_000, 444_500_000, 442_100_000])
-        heard, blinded = self.serve(fake, body)
+        heard, blinded, listened = self.serve(fake, body)
         self.assertFalse(blinded)
         self.assertEqual(set(heard), {146_940_000, 444_500_000})
+        self.assertEqual(listened, dict.fromkeys([146_940_000, 145_490_000, 444_500_000, 442_100_000], 0.1))
 
 
 class QueueingRtlTcp:

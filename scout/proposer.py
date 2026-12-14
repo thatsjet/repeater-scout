@@ -66,7 +66,7 @@ class Proposer:
         self.listings = [x for x in self.listings if self.profile.can_use(x)]
 
     def tick(self, now: float, fix: Fix | None, live: dict[int, Liveness],
-             confirmed_now: set[int] = frozenset(), skip: bool = False) -> Proposal:
+             confirmed_now: set[int] = frozenset(), skip: bool = False, no_tone: set[int] = frozenset()) -> Proposal:
         """One evaluation. fix is PositionService.current() (None with no valid
         fix: no proposals, ISC-12). confirmed_now holds listings whose ID or
         tone matched this session."""
@@ -103,8 +103,8 @@ class Proposer:
                      and t.listing_id != current.listing_id)
         told_apart = current is not None and current.listing_id in confirmed_now and not any(
             t.listing_id in confirmed_now for t in same)
-        if current is not None and same and not told_apart:
-            current = _without_tone(current)  # listings share it and this trip hasn't told them apart (ISC-19)
+        if current is not None and ((same and not told_apart) or current.listing_id in no_tone):
+            current = _without_tone(current)  # shared and not told apart (ISC-19), or its tone was disputed
         others = len([i for i in ids if i != self._current])
         return Proposal(current, same, others, targets, self._current is not None and self._current != before,
                         frozenset(t.listing_id for t, _ in scored))

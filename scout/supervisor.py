@@ -6,17 +6,20 @@ Every tick it polls the radio if a driver is open, and otherwise tries to open
 one every few seconds (the CI-V cable may be plugged in at any time). The
 radio counts as gone when it hasn't answered for 5 s (ISC-7). The events it
 returns are announced once each: no radio at start (ISC-51), radio connected,
-radio lost.
+radio lost. A driver that raises while opening, polling or closing counts as
+no radio or a lost link: a radio problem never stops the service (ISC-7).
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from scout.radio.driver import RadioDriver, RadioState
 from scout.state import Link, Mode
 
+log = logging.getLogger(__name__)
 LOST_AFTER_S = 5.0
 REOPEN_EVERY_S = 3.0
 
@@ -40,9 +43,17 @@ class ModeSupervisor:
         events: list[str] = []
         if self.driver is None and (self._last_open_try is None or now - self._last_open_try >= self.reopen_every_s):
             self._last_open_try = now
-            self.driver = await self.open_driver()
+            try:
+                self.driver = await self.open_driver()
+            except Exception as e:  # noqa: BLE001
+                log.warning("opening the radio failed: %s", e)
+                self.driver = None
         if self.driver is not None:
-            self.last_state = await self.driver.poll()
+            try:
+                self.last_state = await self.driver.poll()
+            except Exception as e:  # noqa: BLE001 - a pulled cable can raise anything
+                log.debug("radio poll failed: %s", e)
+                self.last_state = RadioState(link_up=False)
             if self.last_state.link_up:
                 self._last_ok = now
                 if self.mode is Mode.COLLECT:
@@ -63,5 +74,8 @@ class ModeSupervisor:
 
     async def _drop_driver(self) -> None:
         if self.driver is not None:
-            await self.driver.close()
+            try:
+                await self.driver.close()
+            except Exception as e:  # noqa: BLE001
+                log.debug("closing the radio failed: %s", e)
         self.driver = None
