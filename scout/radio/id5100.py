@@ -61,6 +61,7 @@ SIMPLEX, DUP_MINUS, DUP_PLUS = b"\x10", b"\x11", b"\x12"
 TONE_OFF, TONE_ENCODE, DTCS_ENCODE = b"\x00", b"\x01", b"\x06"
 UR_CQCQCQ = b"CQCQCQ  "   # the only UR the driver writes (ISC-65)
 BAUD_RATES = (4800, 9600, 19200)
+MAX_OFFSET_HZ = 59_995_000
 
 # What MAIN reads like, for telling your band from SUB and for checking that
 # your band came back unchanged.
@@ -98,6 +99,8 @@ def plan(request: TuneRequest) -> tuple[Setting, ...]:
     if request.mode not in MODES:
         raise ValueError(f"the ID-5100A can't tune {request.mode}")
     offset = request.offset_hz
+    if abs(offset) > MAX_OFFSET_HZ:
+        raise ValueError(f"the ID-5100A's duplex offset stops at 59.995 MHz, not {abs(offset)} Hz")
     settings = [
         Setting(Cmd.SET_FREQ, Cmd.READ_FREQ, civ.freq_bytes(request.output_hz)),
         Setting(Cmd.SET_MODE, Cmd.READ_MODE, MODES[request.mode]),

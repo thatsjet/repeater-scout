@@ -238,6 +238,7 @@ class TuneTest(unittest.TestCase):
         async def scenario(sim, driver):
             for request in (TuneRequest(52_810_000, 51_110_000, "FM"),
                             TuneRequest(442_000_000, 447_000_000, "C4FM"),
+                            TuneRequest(146_000_000, 446_000_000, "FM"),
                             TuneRequest(440_100_000, 445_100_000, "DV", dv_rpt1="KX0-CCC B")):
                 with self.assertRaises(ValueError):
                     await driver.tune_sub(request)
