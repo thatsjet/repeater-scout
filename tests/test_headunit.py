@@ -1,15 +1,18 @@
 """Tests for scout/headunit.py against the approved G1 design pack (ISC-27,
 ISC-35, ISC-36, ISC-41, ISC-47, ISC-55, ISC-70, ISC-71), the Power hold rule
-(ISC-37, ISC-38), and the protocol between the Pi and the firmware's
-checks. Every repeater here is made up."""
+(ISC-37, ISC-38), and the protocol end to end through the real firmware
+(headunit/main.py) on fake hardware. Every repeater here is made up."""
 
 from __future__ import annotations
 
 import json
 import sys
+import tempfile
+import types
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -383,6 +386,225 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(line[:40]):
                 with self.assertRaises(ProtocolError):
                     hu.parse(line)
+
+
+# --- The real firmware on fake hardware --------------------------------------
+
+class FakePin:
+    IN, OUT, PULL_UP = "in", "out", "pull_up"
+
+    def __init__(self, gpio, mode=None, pull=None, value=None):
+        self.gpio, self.level = gpio, 1 if value is None else value
+
+    def value(self, v=None):
+        if v is None:
+            return self.level
+        self.level = v
+
+
+class FakePWM:
+    def __init__(self, pin, freq=None, duty_u16=0):
+        self.pin, self.duty = pin, duty_u16
+
+    def duty_u16(self, duty):
+        self.duty = duty
+
+
+class FakeDisplay:
+    def __init__(self, display=None, pen_type=None):
+        self.drawn, self.updates, self.backlight, self.pen = [], 0, None, None
+
+    def create_pen(self, r, g, b):
+        return f"#{r:02X}{g:02X}{b:02X}"
+
+    def set_pen(self, pen):
+        self.pen = pen
+
+    def clear(self):
+        self.drawn = []
+
+    def set_font(self, name):
+        pass
+
+    def measure_text(self, text, scale=1):
+        return len(text) * 6 * scale
+
+    def text(self, text, x, y, wordwrap, scale):
+        self.drawn.append((text, self.pen))
+
+    def triangle(self, *points):
+        self.drawn.append(("triangle", self.pen))
+
+    def update(self):
+        self.updates += 1
+
+    def set_backlight(self, level):
+        self.backlight = level
+
+
+class FakeVector:
+    def __init__(self, display):
+        self.display, self.size = display, None
+
+    def set_antialiasing(self, mode):
+        pass
+
+    def set_font(self, path, size):
+        self.size = size
+
+    def set_font_size(self, size):
+        self.size = size
+
+    def measure_text(self, text, x=0, y=0, angle=None):
+        return 0, -0.7 * self.size, len(text) * 0.55 * self.size, 0.7 * self.size
+
+    def text(self, text, x, y, angle=None, max_width=0, max_height=0):
+        self.display.drawn.append((text, self.display.pen))
+
+
+FAKE_HARDWARE = {
+    "machine": types.SimpleNamespace(Pin=FakePin, PWM=FakePWM),
+    "picographics": types.SimpleNamespace(PicoGraphics=FakeDisplay, DISPLAY_PICO_DISPLAY_2=0, PEN_RGB565=0),
+    "picovector": types.SimpleNamespace(PicoVector=FakeVector, ANTIALIAS_BEST=0),
+}
+
+
+def load_firmware():
+    with mock.patch.dict(sys.modules, FAKE_HARDWARE):
+        sys.modules.pop("main", None)
+        import main
+    return main
+
+
+class Rig:
+    """The firmware's HeadUnit wired to fake hardware, with a clock."""
+
+    def __init__(self, main, fonts):
+        with tempfile.TemporaryDirectory() as tmp:
+            regular, bold = Path(tmp, "regular.af"), Path(tmp, "bold.af")
+            if fonts:
+                regular.touch()
+                bold.touch()
+            with mock.patch.multiple(main, FONT_REGULAR=str(regular), FONT_BOLD=str(bold)), \
+                    mock.patch.dict(sys.modules, FAKE_HARDWARE):
+                self.panel = main.Panel()
+        self.lights = main.Lights()
+        self.buzzer = main.Buzzer()
+        self.switches = [FakePin(gpio, FakePin.IN, FakePin.PULL_UP) for _, gpio, _, _ in logic.BUTTONS]
+        self.sent = []
+        self.unit = main.HeadUnit(self.panel, self.lights, self.buzzer, self.switches, self.sent.append)
+        self.now = 0
+
+    def send(self, *messages):
+        self.unit.receive(b"".join(hu.encode(m) for m in messages), self.now)
+
+    def run(self, ms, step=5):
+        end = self.now + ms
+        while self.now < end:
+            self.unit.tick(self.now)
+            self.now += step
+
+    def press(self, button, ms):
+        switch = self.switches[logic.BUTTON_NAMES.index(button.value)]
+        switch.level = 0
+        self.run(ms)
+        switch.level = 1
+        self.run(100)
+
+    def texts(self):
+        return [t for t, _ in self.panel.display.drawn if t != "triangle"]
+
+    def received(self):
+        """What the Pi makes of everything the firmware sent."""
+        return [hu.parse(line.encode()) for line in self.sent]
+
+
+class FirmwareTest(unittest.TestCase):
+    main = load_firmware()
+
+    def test_boot_says_hello_every_2_s_until_the_pi_speaks(self):
+        rig = Rig(self.main, fonts=True)
+        rig.run(4500)
+        self.assertEqual(rig.received(), [Hello(logic.VERSION)] * 3)
+        self.assertCountEqual(rig.texts(), ["Repeater Scout", "STARTING"])
+        rig.send(hu.brightness_message(1.0))
+        rig.run(5000)
+        self.assertEqual(len(rig.sent), 3)
+
+    def test_a_proposal_end_to_end(self):
+        rig = Rig(self.main, fonts=True)
+        rig.run(10)
+        rig.send(hu.screen_message(hu.screen_for(NIGHT)), hu.lights_message(hu.lights_for(NIGHT)),
+                 hu.brightness_message(hu.brightness_for(NIGHT)), hu.buzz_message(Buzz.AHEAD))
+        buzzer = []
+        for _ in range(80):
+            rig.run(5)
+            buzzer.append(rig.buzzer.pin.level)
+        # two short: 120 ms on, 100 off, 120 on, then quiet
+        self.assertEqual("".join(map(str, buzzer)), "1" * 24 + "0" * 20 + "1" * 24 + "0" * 12)
+        self.assertIn("147.250", rig.texts())
+        self.assertIn("ACCEPT", rig.texts())
+        self.assertEqual(rig.panel.display.backlight, hu.NIGHT_BRIGHTNESS)
+        accept, skip, quiet, power = (pwm.duty for pwm in rig.lights.pwms)
+        self.assertEqual(skip, logic.led_duty("steady", 0, hu.NIGHT_BRIGHTNESS))
+        self.assertEqual((quiet, power), (0, logic.led_duty("dim", 0, hu.NIGHT_BRIGHTNESS)))
+        pulse = set()
+        for _ in range(40):
+            rig.run(40)
+            pulse.add(rig.lights.pwms[0].duty)
+        self.assertGreater(len(pulse), 10)   # Accept breathes
+
+    def test_the_screen_waits_for_the_rhythm_to_end(self):
+        rig = Rig(self.main, fonts=True)
+        rig.run(10)
+        rig.send(hu.buzz_message(Buzz.NOT_YET), hu.screen_message(hu.screen_for(NOT_YET)))
+        rig.run(500)
+        self.assertNotIn("NOT YET", rig.texts())
+        rig.run(200)
+        self.assertIn("NOT YET", rig.texts())
+
+    def test_presses_reach_the_pi_as_actions(self):
+        rig = Rig(self.main, fonts=True)
+        rig.send(hu.screen_message(hu.screen_for(PROPOSAL)))
+        rig.run(50)
+        rig.press(Button.ACCEPT, 180)
+        rig.press(Button.POWER, 2500)
+        rig.press(Button.POWER, 4000)
+        presses = [m for m in rig.received() if isinstance(m, Press)]
+        self.assertEqual([(p.button, p.ms) for p in presses[:2]], [(Button.ACCEPT, 180), (Button.POWER, 2500)])
+        self.assertEqual(len(presses), 3)
+        self.assertGreaterEqual(presses[2].ms, hu.HOLD_MS)
+        self.assertEqual([hu.action_for(PROPOSAL, p) for p in presses], [Action.ACCEPT, None, Action.SHUT_DOWN])
+        self.assertIs(hu.action_for(COUNTDOWN, presses[1]), Action.CANCEL_COUNTDOWN)
+
+    def test_garbage_and_split_lines(self):
+        rig = Rig(self.main, fonts=True)
+        rig.run(10)
+        line = hu.encode(hu.screen_message(hu.screen_for(COUNTDOWN)))
+        rig.unit.receive(b"\x00garbage\n" + line[:100], rig.now)
+        rig.unit.receive(line[100:] + b'{"type":"lights"}\n', rig.now)
+        rig.run(10)
+        self.assertEqual(rig.texts().count("CANCEL"), 4)
+        self.assertEqual([p.duty for p in rig.lights.pwms], [0, 0, 0, 0])
+
+    def test_without_the_font_files_the_bitmap_font_draws_ascii(self):
+        rig = Rig(self.main, fonts=False)
+        rig.send(hu.screen_message(hu.screen_for(PROPOSAL)))
+        rig.run(10)
+        self.assertIn("AHEAD - 12 MI", rig.texts())
+        self.assertIn("SKIP - 2 more", rig.texts())
+
+    def test_the_bench_buzzer_script_plays_each_rhythm(self):
+        sleeps = []
+        with mock.patch.dict(sys.modules, {"main": self.main}):
+            sys.modules.pop("buzzer_test", None)
+            import buzzer_test
+        levels = []
+        buzzer = types.SimpleNamespace(set=lambda on: levels.append(on))
+        with mock.patch.object(buzzer_test, "time", types.SimpleNamespace(sleep_ms=sleeps.append)):
+            buzzer_test.play(buzzer, (400, 150, 120, 150, 400))
+        self.assertEqual(sleeps, [400, 150, 120, 150, 400])
+        self.assertEqual(levels, [True, False, True, False, True, False])
 
 
 if __name__ == "__main__":
