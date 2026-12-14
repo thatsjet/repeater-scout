@@ -289,7 +289,8 @@ def describe(route: Route, cov: Coverage, corridor_m: float = CORRIDOR_M) -> lis
             out.append(f"    km {km(g.start_m)} to {km(g.end_m)} ({km(g.end_m - g.start_m)} km), "
                        f"from {g.start[0]:.3f},{g.start[1]:.3f} to {g.end[0]:.3f},{g.end[1]:.3f}")
         out.append("  If your RepeaterBook Route Search followed this road, they're just quiet. "
-                   "If it didn't, run it again with this route's stops (docs/data-setup.md).")
+                   "If it didn't, run it again with towns along this road added as waypoints "
+                   "(docs/data-setup.md, step 4).")
     return out
 
 

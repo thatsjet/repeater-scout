@@ -1,6 +1,6 @@
 # Setting up your routes
 
-Repeater Scout works from the routes you drive. You draw each route once, in Google My Maps, and that route decides everything else: the repeaters you load from RepeaterBook follow the same roads, the import checks them against it, and the offline map covers a corridor along it. Save as many routes as you drive, such as one road out and another home: every import is checked against all of them, and one map covers them all. This guide takes you from a fresh clone to a route that's ready to drive.
+Repeater Scout works from the routes you drive. You draw each route once, in Google My Maps, and that route decides everything else: the repeaters you load from RepeaterBook come from a search along the same roads, the import checks them against it, and the offline map covers a corridor along it. Save as many routes as you drive, such as one road out and another home: every import is checked against all of them, and one map covers them all. This guide takes you from a fresh clone to a route that's ready to drive.
 
 ## What you need
 
@@ -60,7 +60,7 @@ Sign up at [repeaterbook.com/rbplus](https://www.repeaterbook.com/rbplus/). Read
 
 Route Search is a Plus feature. For each route:
 
-1. Enter the start, the stops and the destination that `scout.routes add` listed, in the same order. RepeaterBook plans its route with Google's driving directions, as My Maps does, so the two follow the same roads.
+1. Enter the start, the stops and the destination that `scout.routes add` listed, in the same order. RepeaterBook can still choose a different road from My Maps: for one Oregon to Arizona trip, My Maps took I-5 and I-10 and RepeaterBook went through Nevada. If the import's route check (step 7) shows most of the road with no repeater, search again with towns along your road added as waypoints.
 2. Set the corridor, from 10 to 50 miles each side of the road.
 3. Pick the bands and modes your radio can use. Repeater Scout loads everything in the export, so this is your choice to make.
 
@@ -111,10 +111,10 @@ Then it checks the repeaters against each saved route: how much of the road has 
 Route or-az: a repeater is within 25 km (16 mi) of the road along 1,890 of its 1,950 km (97%).
   No repeater within 25 km of these stretches:
     km 1,204 to 1,264 (60 km), from 38.651,-118.402 to 38.214,-117.958
-  If your RepeaterBook Route Search followed this road, they're just quiet. If it didn't, run it again with this route's stops (docs/data-setup.md).
+  If your RepeaterBook Route Search followed this road, they're just quiet. If it didn't, run it again with towns along this road added as waypoints (docs/data-setup.md, step 4).
 ```
 
-A stretch with no repeater is a quiet road, or a sign the Route Search took a different road. If most of the route shows no repeaters, check that the stops you entered in RepeaterBook match the ones in step 2.
+A stretch with no repeater is a quiet road, or a sign the Route Search took a different road. If most of the route shows no repeaters, the search took another road: run it again with towns along your road added as waypoints (step 4).
 
 The database is `data/listings.sqlite`, and git leaves `data/` out of the repository, so pulling an update never touches your listings. A repeater that's on two routes is stored once.
 

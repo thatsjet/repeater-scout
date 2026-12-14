@@ -269,7 +269,7 @@ class CoverageTests(unittest.TestCase):
         text = "\n".join(routes.describe(self.route, routes.coverage(self.route, hole)))
         self.assertRegex(text, r"^Route north: a repeater is within 25 km \(16 mi\) of the road along 1[67]\d of its 200 km \(8\d%\)\.")
         self.assertRegex(text, r"\n    km 8\d to 11\d \(\d\d km\), from 40\.7\d\d,-105\.000 to 41\.0\d\d,-105\.000\n")
-        self.assertIn("run it again with this route's stops", text)
+        self.assertIn("run it again with towns along this road added as waypoints", text)
 
 
 class Region(unittest.TestCase):
