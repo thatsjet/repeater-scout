@@ -1,33 +1,32 @@
 ---
-task: "Pi that finds live repeaters and tunes ID-5100A"
-slug: 20261129-100000_tripper-repeater-discovery
-project: Repeater Scout
-effort: E3
-effort_source: explicit
-phase: observe
-progress: 15/70
-mode: interactive
-started: 2026-11-29T10:00:00-08:00
-updated: 2026-12-14T09:00:00-07:00
+project: repeater-scout
+status: active
+started: 2026-11-29
+updated: 2026-12-14
+format: jetos-isa-0
 ---
 
-## Problem
+# Repeater Scout: Ideal State Articulation
 
-On the Oregon to Arizona drive, finding a working 2 m / 70 cm repeater is guesswork. The Icom ID-5100A has never been programmed successfully for the route, because RepeaterBook listings along it are often stale or wrong: repeaters that went silent years ago, changed tones, moved frequency, or never existed as listed. The radio's own DR "Near Repeater" search only checks a fixed list, so it inherits every error in that list. Nothing in the truck tells you which repeaters are actually on the air right now, and nothing remembers what was heard on the last trip.
+## Ideal State
 
-## Vision
+- **Friction:** On the Oregon to Arizona drive, finding a working 2 m / 70 cm repeater is guesswork. The Icom ID-5100A has never been programmed successfully for the route, because RepeaterBook listings along it are often stale or wrong: repeaters that went silent years ago, changed tones, moved frequency, or never existed as listed. The radio's own DR "Near Repeater" search only checks a fixed list, so it inherits every error in that list. Nothing in the truck tells you which repeaters are actually on the air right now, and nothing remembers what was heard on the last trip.
+- **Felt end-state:** You pull out of the driveway, and Repeater Scout already has the next repeater on the Sub band. A chirp cuts through the music, and a glance at the head unit shows "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard active on the last two trips." One press puts you on it. Every listing Repeater Scout hands you is one it has heard identify itself, not one copied from a website. With each run up or down I-5 and US-93, the map of live repeaters gets more accurate, and the radio's own SD card list gets cleaner even on days the Pi stays home.
+- **Verifiable done:** Any operator can load a route, hook up their radio, and go. Repeater Scout finds the repeaters along their route that are actually on the air and tunes their radio to them, for whatever repeaters that radio supports. The project isn't done until that works for an operator who isn't Jet (ISC-68). It doesn't all have to be built or tested on day one. The first rig is Jet's: a Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate. With no radio connected it does all the same listening, confirming and logging, so a trip without the Icom adds just as much to what it knows.
 
-You pull out of the driveway, and Repeater Scout already has the next repeater on the Sub band. A chirp cuts through the music, and a glance at the head unit shows "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard active on the last two trips." One press puts you on it. Every listing Repeater Scout hands you is one it has heard identify itself, not one copied from a website. With each run up or down I-5 and US-93, the map of live repeaters gets more accurate, and the radio's own SD card list gets cleaner even on days the Pi stays home.
-
-## Out of Scope
+## Must not become
 
 - **No automatic transmitting.** Repeater Scout never keys the radio: no kerchunking to test a repeater, no automatic IDs, no beacons. It only changes receive and tone settings; you always press the mic.
 - **No control of the Main band.** Main belongs to you. Repeater Scout reads it but never writes to it.
 - **No live internet dependency while driving.** Most of the route has no cell coverage; online lookups happen only at home.
+- **Not a general scanner app.** Scope is amateur repeater outputs along a known route, in the bands and modes the operator's radio supports.
+- **Not one operator's gadget.** Any operator can load a route, hook up their radio, and go. The project isn't done until that works for an operator who isn't Jet (ISC-68).
+
+## Out of Scope
+
 - **No HackRF in the driving setup.** It's reserved for parked band surveys.
 - **No wiring into the truck's electrical system.** No ignition sense and no fuse taps. The Pi runs from the Jackery.
 - **No dash display or phone UI code before a G1 design pack is approved** (product ceremony, G0 to G5 gates).
-- **Not a general scanner app.** Scope is amateur repeater outputs along a known route, in the bands and modes the operator's radio supports.
 
 ## Principles
 
@@ -54,385 +53,121 @@ These describe Jet's build, the reference rig and the first one tested. Another 
 - Everything needed on the road (repeater data, map tiles, models, logs) is stored on the Pi.
 - Operation stays within FCC Part 97. Automatic control of transmissions is not used.
 
-## Goal
-
-Any operator can load a route, hook up their radio, and go. Repeater Scout finds the repeaters along their route that are actually on the air and tunes their radio to them, for whatever repeaters that radio supports. The project isn't done until that works for an operator who isn't Jet (ISC-68). It doesn't all have to be built or tested on day one.
-
-The first rig is Jet's: a Pi in the truck that, with no internet and no hands, keeps the ID-5100A's Sub band set to the best repeater ahead that it has confirmed is on the air, confirmed by the repeater's own ID or tone rather than by RepeaterBook alone. It logs every pass, both heard and silent, so each Oregon to Arizona trip makes the next one more accurate. With no radio connected it does all the same listening, confirming and logging, so a trip without the Icom adds just as much to what it knows.
-
 ## Criteria
+
+Every criterion is a claim that can fail, and names its **Check**. IDs never change and are never reused.
+
+Retired IDs: ISC-48.
 
 **Radio control (CI-V)**
 
-- [ ] ISC-1: The ID-5100A's CI-V address and baud rate are confirmed on the bench and recorded in `docs/civ.md` (probe: read-frequency command returns a valid frame).
-- [ ] ISC-2: Repeater Scout reads the Main and Sub frequencies over CI-V and they match the radio's display.
-- [ ] ISC-3: Repeater Scout sets the Sub band's frequency, duplex direction, offset, tone mode and tone frequency in one operation, and the radio's display shows all five.
-- [ ] ISC-4: Whether the ID-5100A reports squelch state over CI-V is confirmed and recorded in `docs/civ.md`.
-- [ ] ISC-5: Whether the ID-5100A reports S-meter level over CI-V is confirmed and recorded in `docs/civ.md`.
-- [ ] ISC-6: Repeater Scout detects the radio's transmit state within 500 ms of PTT (via CI-V transceive or polling).
-- [ ] ISC-7: Losing the CI-V link (cable pulled) is detected within 5 s, announced once, and Repeater Scout stops issuing radio commands until the link returns.
+- [ ] **ISC-1** The ID-5100A's CI-V address and baud rate are confirmed on the bench and recorded in `docs/civ.md` (probe: read-frequency command returns a valid frame). **Check:** bench-probe, read-frequency command gets a valid CI-V reply, with civ-probe script over the CI-V USB cable. Pass: valid FE FE ... FD frame from the radio's address.
+- [ ] **ISC-2** Repeater Scout reads the Main and Sub frequencies over CI-V and they match the radio's display. **Check:** bench probe: read Main and Sub over CI-V and compare each with the radio's display.
+- [ ] **ISC-3** Repeater Scout sets the Sub band's frequency, duplex direction, offset, tone mode and tone frequency in one operation, and the radio's display shows all five. **Check:** bench-probe, radio display after a set-repeater operation, with CI-V driver + photo of the radio display. Pass: frequency, duplex, offset, tone mode and tone all match.
+- [ ] **ISC-4** Whether the ID-5100A reports squelch state over CI-V is confirmed and recorded in `docs/civ.md`. **Check:** `docs/civ.md` records whether the radio answered the squelch-state read on the bench, with the command sent and the reply.
+- [ ] **ISC-5** Whether the ID-5100A reports S-meter level over CI-V is confirmed and recorded in `docs/civ.md`. **Check:** `docs/civ.md` records whether the radio answered the S-meter read on the bench, with the command sent and the reply.
+- [ ] **ISC-6** Repeater Scout detects the radio's transmit state within 500 ms of PTT (via CI-V transceive or polling). **Check:** bench-timing, time from PTT press to Repeater Scout's TX event, with event log timestamps vs. a dummy-load transmission. Pass: ≤ 500 ms.
+- [ ] **ISC-7** Losing the CI-V link (cable pulled) is detected within 5 s, announced once, and Repeater Scout stops issuing radio commands until the link returns. **Check:** bench test: pull the CI-V cable mid-session. The loss shows within 5 s and is announced once, and the command log holds no radio command until the cable is back.
 
 **Retune safety**
 
-- [ ] ISC-8: Repeater Scout never retunes Sub while Sub's squelch is open (probe: replay log with open squelch shows zero writes).
-- [ ] ISC-9: Repeater Scout never retunes within 10 s after a transmission ends.
-- [ ] ISC-10: A new repeater must stay ranked best for a configurable hold time (default 20 s) before Repeater Scout moves Sub to it (hysteresis).
-- [ ] ISC-11: Repeater Scout drops its own sweep and returns Sub to the chosen repeater within 2 s when you press the accept button.
+- [ ] **ISC-8** Repeater Scout never retunes Sub while Sub's squelch is open (probe: replay log with open squelch shows zero writes). **Check:** replay-test, Sub writes while squelch open, with pytest replaying recorded drive logs. Pass: 0.
+- [ ] **ISC-9** Repeater Scout never retunes within 10 s after a transmission ends. **Check:** replay-test, Sub writes within 10 s after TX ends, with pytest replaying recorded drive logs. Pass: 0.
+- [ ] **ISC-10** A new repeater must stay ranked best for a configurable hold time (default 20 s) before Repeater Scout moves Sub to it (hysteresis). **Check:** unit test: a new best repeater moves Sub only after staying best for the hold time (20 s by default), and not when it loses the lead sooner.
+- [ ] **ISC-11** Repeater Scout drops its own sweep and returns Sub to the chosen repeater within 2 s when you press the accept button. **Check:** bench timing: press Accept during a sweep; Sub is on the chosen repeater within 2 s.
 
 **Position**
 
-- [x] ISC-12: Repeater Scout rejects any GPS fix older than 30 s, and with no valid fix it announces "no position" and stops proposing repeaters. Evidence 2026-12-13: tests/test_position.py (a fix 30.1 s old is no position, and stamp() gives none), tests/test_proposer.py test_no_position_no_proposal, and tests/test_core.py (a fix going stale buzzes once; no fix at all since start is announced once after the 60 s start-up).
-- [ ] ISC-13: Each observation log row records latitude, longitude, fix age and fix time.
+- [x] **ISC-12** *(verified 2026-12-13: tests/test_position.py (a fix 30.1 s old is no position, and stamp() gives none), tests/test_proposer.py test_no_position_no_proposal, and tests/test_core.py (a fix going stale buzzes once; no fix at all since start is announced once after the 60 s start-up).)* Repeater Scout rejects any GPS fix older than 30 s, and with no valid fix it announces "no position" and stops proposing repeaters. **Check:** unit-test, fix older than 30 s is rejected, with pytest with a mocked gpsd stream. Pass: no proposal issued; "no position" announced once.
+- [ ] **ISC-13** Each observation log row records latitude, longitude, fix age and fix time. **Check:** unit test: every observation log row holds latitude, longitude, fix age and fix time.
 
 **Discovery and confirmation**
 
-- [ ] ISC-14: While idle, Repeater Scout also scans candidate repeater outputs on Sub over CI-V (the radio's receiver is the more sensitive one) and logs heard/not-heard for each with position.
-- [ ] ISC-15: Repeater Scout decodes a CW repeater ID from recorded audio and matches it to a callsign in the local listings.
-- [ ] ISC-16: Repeater Scout transcribes a voice repeater ID with whisper.cpp on the Pi and extracts a callsign.
-- [ ] ISC-17: Repeater Scout decodes a CTCSS tone on a repeater's output from recorded audio to within ±1 Hz of the true tone.
-- [ ] ISC-18: Repeater Scout writes a tone to the radio only when the repeater's ID or decoded tone matches a listing.
-- [x] ISC-19: When two listings share a frequency and neither ID nor tone tells them apart, Repeater Scout announces both and writes no tone. Evidence 2026-12-13: tests/test_proposer.py test_two_listings_on_one_frequency_send_no_tone and test_twins_both_confirmed_still_send_no_tone (the proposal names its same-frequency twin and carries no tone unless this trip told them apart), and tests/test_headunit.py test_two_listings (both names on the screen, "Not told apart yet, so no tone is set.").
-- [ ] ISC-20: With the RTL-SDR, Repeater Scout detects carriers across the 2 m repeater output segment (145.1 to 147.4 MHz) in one capture.
+- [ ] **ISC-14** While idle, Repeater Scout also scans candidate repeater outputs on Sub over CI-V (the radio's receiver is the more sensitive one) and logs heard/not-heard for each with position. **Check:** replay test: idle in full mode, candidate outputs are scanned on Sub and each is logged heard or not heard with its position.
+- [ ] **ISC-15** Repeater Scout decodes a CW repeater ID from recorded audio and matches it to a callsign in the local listings. **Check:** fixture-test, CW ID decoded from recorded audio clips, with pytest over tests/fixtures/cw/. Pass: callsign correct on ≥ 9 of 10 clips.
+- [ ] **ISC-16** Repeater Scout transcribes a voice repeater ID with whisper.cpp on the Pi and extracts a callsign. **Check:** fixture test: whisper.cpp on the Pi transcribes recorded voice IDs and the callsign is extracted.
+- [ ] **ISC-17** Repeater Scout decodes a CTCSS tone on a repeater's output from recorded audio to within ±1 Hz of the true tone. **Check:** fixture-test, CTCSS tone decoded from recorded audio clips, with pytest over tests/fixtures/ctcss/. Pass: within ±1 Hz on ≥ 9 of 10 clips.
+- [ ] **ISC-18** Repeater Scout writes a tone to the radio only when the repeater's ID or decoded tone matches a listing. **Check:** the command log of a replayed drive: every tone write follows an ID or decoded tone that matches the listing (ISC-32 counts the exceptions).
+- [x] **ISC-19** *(verified 2026-12-13: tests/test_proposer.py test_two_listings_on_one_frequency_send_no_tone and test_twins_both_confirmed_still_send_no_tone (the proposal names its same-frequency twin and carries no tone unless this trip told them apart), and tests/test_headunit.py test_two_listings (both names on the screen, "Not told apart yet, so no tone is set.").)* When two listings share a frequency and neither ID nor tone tells them apart, Repeater Scout announces both and writes no tone. **Check:** unit-test, shared-frequency ambiguity, with pytest with two listings on one frequency. Pass: both announced, zero tone writes.
+- [ ] **ISC-20** With the RTL-SDR, Repeater Scout detects carriers across the 2 m repeater output segment (145.1 to 147.4 MHz) in one capture. **Check:** one SDR capture spanning 145.1 to 147.4 MHz shows carriers at the known local outputs.
 
 **Liveness ("absence is data")**
 
-- [ ] ISC-21: Each pass through a listing's expected coverage records heard or not heard, with dwell time.
-- [ ] ISC-22: Each listing carries a liveness score computed from its heard and silent passes across trips.
-- [ ] ISC-23: Repeater Scout flags any listing that was silent on 3 or more separate passes and never heard.
+- [ ] **ISC-21** Each pass through a listing's expected coverage records heard or not heard, with dwell time. **Check:** replay test: every pass through a listing's expected coverage logs heard or silent, with its dwell time.
+- [ ] **ISC-22** Each listing carries a liveness score computed from its heard and silent passes across trips. **Check:** unit test: a listing's liveness score comes from its heard and silent passes across sessions.
+- [ ] **ISC-23** Repeater Scout flags any listing that was silent on 3 or more separate passes and never heard. **Check:** unit test and the after-drive report: a listing silent on 3 or more passes and never heard is flagged.
 
 **Running without the radio (collect mode)**
 
-- [ ] ISC-51: With no radio connected, Repeater Scout runs a complete drive session in collect mode. SDR discovery, ID and tone confirmation, heard/silent logging, liveness scoring, proposals, alerts and the head unit all work, and the missing radio is announced once at start and never again. Probe: a full drive session with no CI-V cable completes with a full observation log.
-- [ ] ISC-52: Repeater Scout picks its mode by itself. With no CI-V device, or no reply from the radio, it runs in collect mode. When the radio starts answering it moves to full mode within 10 s, and when the link drops (ISC-7) it moves back. Neither switch needs a restart or loses an observation.
-- [ ] ISC-53: Collect mode gives up nothing on the data side. Replaying the same recorded SDR capture and GPS track in collect mode and in full mode (with a simulated radio) produces identical SDR detections, ID and tone confirmations, and SDR heard/silent records.
-- [x] ISC-54: Every heard/silent record names the receiver that made it (SDR or radio) and the session's mode. An SDR pass counts the same toward the liveness score in either mode, and radio checks only add evidence, so collect-mode trips count fully on every later trip. Evidence 2026-12-13: tests/test_observations.py: every pass row carries its receiver and mode; test_collect_and_full_mode_count_the_same gives the same trips, heard trips and score; test_radio_silence_adds_no_silent_evidence.
-- [x] ISC-55: In collect mode, proposals are announced and shown with frequency, offset and tone so they can be dialed in by hand, the display's status line shows "no radio", and no button sends anything to a radio. Evidence 2026-12-13: tests/test_core.py's replay proposes the confirmed repeater in collect mode and sends no radio command when Accept is pressed (the head unit's table offers no Accept there), and tests/test_headunit.py test_no_radio shows frequency, offset and tone with the Accept corner empty and NO RADIO in the status line.
+- [ ] **ISC-51** With no radio connected, Repeater Scout runs a complete drive session in collect mode. SDR discovery, ID and tone confirmation, heard/silent logging, liveness scoring, proposals, alerts and the head unit all work, and the missing radio is announced once at start and never again. Probe: a full drive session with no CI-V cable completes with a full observation log. **Check:** field-test, drive session with no radio connected, with drive session with the CI-V cable unplugged + log scan. Pass: session completes; log has SDR detections, confirmations and heard/silent rows; "no radio" announced exactly once.
+- [ ] **ISC-52** Repeater Scout picks its mode by itself. With no CI-V device, or no reply from the radio, it runs in collect mode. When the radio starts answering it moves to full mode within 10 s, and when the link drops (ISC-7) it moves back. Neither switch needs a restart or loses an observation. **Check:** bench-test, plug and unplug the CI-V cable and power the radio on and off mid-session, with bench session with the radio + event log. Pass: mode switches within 10 s each way; no restart; no gap in the observation log.
+- [ ] **ISC-53** Collect mode gives up nothing on the data side. Replaying the same recorded SDR capture and GPS track in collect mode and in full mode (with a simulated radio) produces identical SDR detections, ID and tone confirmations, and SDR heard/silent records. **Check:** replay-test, same SDR capture and GPS track replayed in collect mode and in full mode with a simulated radio, with pytest replay with a fake CI-V port. Pass: SDR-derived rows identical (empty diff).
+- [x] **ISC-54** *(verified 2026-12-13: tests/test_observations.py: every pass row carries its receiver and mode; test_collect_and_full_mode_count_the_same gives the same trips, heard trips and score; test_radio_silence_adds_no_silent_evidence.)* Every heard/silent record names the receiver that made it (SDR or radio) and the session's mode. An SDR pass counts the same toward the liveness score in either mode, and radio checks only add evidence, so collect-mode trips count fully on every later trip. **Check:** unit-test, liveness score from a mix of collect-mode and full-mode passes, with pytest. Pass: an SDR pass weighs the same in either mode; every record has receiver and mode set.
+- [x] **ISC-55** *(verified 2026-12-13: tests/test_core.py's replay proposes the confirmed repeater in collect mode and sends no radio command when Accept is pressed (the head unit's table offers no Accept there), and tests/test_headunit.py test_no_radio shows frequency, offset and tone with the Accept corner empty and NO RADIO in the status line.)* In collect mode, proposals are announced and shown with frequency, offset and tone so they can be dialed in by hand, the display's status line shows "no radio", and no button sends anything to a radio. **Check:** replay-test, proposals and button presses in collect mode, with pytest replay + command log. Pass: proposals announced with frequency, offset and tone; zero radio writes.
 
 **Data and offline**
 
-- [x] ISC-24: At home, Repeater Scout imports the operator's own RepeaterBook Plus Route Search exports (every listing along the routes they drive, in whatever bands and modes they chose to export for their radio) into the local database, keeping each repeater's position, callsign, frequencies, tones and modes. Each route needs two files: the CSV export and the Icom Repeater Group List, matched row by row. Evidence 2026-12-13: `python3 -m scout.listings import` with Jet's Oregon to Arizona pair imported all 348 listings (123 on 2 m, 225 on 70 cm, 8 of them D-STAR only), on the Mac and again on the scout (`~/repeater-scout/data/listings.sqlite`). A separate cross-check script compared every row of both files with the database: 348 checked, 0 mismatched or missing, and 0 without input frequency or position. Each row matched on input frequency, both tones, position kind, Icom mode, modes, state and county. Two listings have no callsign because RepeaterBook lists none for them. The CSV alone is refused ("Missing the Icom Repeater Group List. The CSV export has no positions…"), and so is the ID-5100 memory export. `tests/test_listings.py` (14 tests, synthetic data, including D-STAR, DMR and 6 m rows) passes on both machines.
-- [ ] ISC-25: Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes).
-- [ ] ISC-26: Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card.
-- [ ] ISC-49: `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own routes: a one-month RepeaterBook Plus subscription, a Route Search per route, the export format Repeater Scout reads, downloading the files before cancelling, running the import, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their routes. Progress 2026-12-13: the doc is written. Its import steps, followed from a fresh GitHub clone with Jet's export pair renamed as the doc says, printed the doc's sample output (348 listings). The CSV on its own was refused with the message in the doc's table, and `git status` stayed clean. It stays unchecked until someone new walks it.
+- [x] **ISC-24** *(verified 2026-12-13: `python3 -m scout.listings import` with Jet's Oregon to Arizona pair imported all 348 listings (123 on 2 m, 225 on 70 cm, 8 of them D-STAR only), on the Mac and again on the scout (`~/repeater-scout/data/listings.sqlite`). A separate cross-check script compared every row of both files with the database: 348 checked, 0 mismatched or missing, and 0 without input frequency or position. Each row matched on input frequency, both tones, position kind, Icom mode, modes, state and county. Two listings have no callsign because RepeaterBook lists none for them. The CSV alone is refused ("Missing the Icom Repeater Group List. The CSV export has no positions…"), and so is the ID-5100 memory export. `tests/test_listings.py` (14 tests, synthetic data, including D-STAR, DMR and 6 m rows) passes on both machines.)* At home, Repeater Scout imports the operator's own RepeaterBook Plus Route Search exports (every listing along the routes they drive, in whatever bands and modes they chose to export for their radio) into the local database, keeping each repeater's position, callsign, frequencies, tones and modes. Each route needs two files: the CSV export and the Icom Repeater Group List, matched row by row. **Check:** integration-test, import a synthetic sample export (never real RepeaterBook data in the repo), then one real export of Jet's route, with tests/test_listings.py + `python3 -m scout.listings import` with Jet's own export. Pass: every record in the export, whatever its band or mode, lands with frequency, input, tones, modes, position and callsign; an export format without position is refused with a clear message.
+- [ ] **ISC-25** Repeater Scout runs a full drive session with networking disabled (probe: `nmcli networking off`, session completes). **Check:** field-test, session with networking off, with nmcli networking off + drive session. Pass: session completes, log written.
+- [ ] **ISC-26** Repeater Scout exports the confirmed listings as a CSV the ID-5100A imports from its SD card. **Check:** the exported CSV imports on the ID-5100A from its SD card, and the radio lists the confirmed repeaters.
+- [ ] **ISC-49** `docs/data-setup.md` takes a new Repeater Scout user through getting their own data for their own routes: a one-month RepeaterBook Plus subscription, a Route Search per route, the export format Repeater Scout reads, downloading the files before cancelling, running the import, and the data-use terms they agree to. Probe: someone new to the project follows only that doc from a fresh clone and ends up with a filled listings database for their routes. Progress 2026-12-13: the doc is written. Its import steps, followed from a fresh GitHub clone with Jet's export pair renamed as the doc says, printed the doc's sample output (348 listings). The CSV on its own was refused with the message in the doc's table, and `git status` stayed clean. It stays unchecked until someone new walks it. **Check:** walkthrough, a person new to Repeater Scout follows only docs/data-setup.md from a fresh clone, with fresh clone + their own RepeaterBook Plus subscription. Pass: filled listings database for their own AO, with no help beyond the doc.
 
 **Operator interface**
 
-- [ ] ISC-27: Repeater Scout announces the next proposed repeater with its own buzzer pattern and shows its name, frequency, offset, tone and last-heard info on the head unit's screen.
-- [ ] ISC-28: One physical button accepts the proposed repeater.
+- [ ] **ISC-27** Repeater Scout announces the next proposed repeater with its own buzzer pattern and shows its name, frequency, offset, tone and last-heard info on the head unit's screen. **Check:** bench test with the head unit: a proposal sounds its own pattern, and the screen shows name, frequency, offset, tone and last-heard info.
+- [ ] **ISC-28** One physical button accepts the proposed repeater. **Check:** bench test: one press of the Accept button tunes the proposed repeater.
 
 **Power and hardware**
 
-- [ ] ISC-29: When the drive ends (GPS shows no movement for 15 min, or a radio that was connected this session drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot.
-- [ ] ISC-33: Before the first drive with a transmitter in the truck, the isolation between its antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md`. The transmitters are the ID-5100A (50 W, +47 dBm, at its rear driver-side antenna, connected over CI-V or not) and the ID-52A handheld (5 W, +37 dBm, on its own antenna at each spot in the cab it transmits from, the worst spot counting). With a transmitter aboard, the SDR is connected to the roof antenna in motion only if that transmitter's maximum output minus its isolation is below the limiter's rated maximum input, with margin. Any other transmitter is measured and named here before it rides. The limiter stays inline on every drive, with or without a transmitter.
-- [x] ISC-34: The Pi boots and runs from the NVMe drive (probe: `findmnt /` shows an nvme device). Evidence 2026-12-11: with the SD card removed, `findmnt -no SOURCE /` over SSH returned `/dev/nvme0n1p2`, and `/boot/firmware` was `/dev/nvme0n1p1`.
+- [ ] **ISC-29** When the drive ends (GPS shows no movement for 15 min, or a radio that was connected this session drops off CI-V), Repeater Scout announces a 60 s countdown, then halts cleanly with no corrupted files on the next boot. **Check:** replay-test, drive-end shutdown from a replayed parked GPS stream, with replayed gpsd log + journalctl + fsck. Pass: countdown announced; clean halt after 60 s; fsck clean on next boot.
+- [ ] **ISC-33** Before the first drive with a transmitter in the truck, the isolation between its antenna and the roof antenna is measured with Jet's NanoVNA at 146 and 446 MHz and recorded in `docs/rf-isolation.md`. The transmitters are the ID-5100A (50 W, +47 dBm, at its rear driver-side antenna, connected over CI-V or not) and the ID-52A handheld (5 W, +37 dBm, on its own antenna at each spot in the cab it transmits from, the worst spot counting). With a transmitter aboard, the SDR is connected to the roof antenna in motion only if that transmitter's maximum output minus its isolation is below the limiter's rated maximum input, with margin. Any other transmitter is measured and named here before it rides. The limiter stays inline on every drive, with or without a transmitter. **Check:** bench-measurement, S21 between each transmitter's antenna (ID-5100A, ID-52A) and the roof antenna at 146 and 446 MHz, with NanoVNA, port 1 on the transmitter's antenna, port 2 on the roof antenna. Pass: each transmitter's max output (ID-5100A +47 dBm, ID-52A +37 dBm) minus its isolation is below the limiter's max input by ≥ 6 dB.
+- [x] **ISC-34** *(verified 2026-12-11: with the SD card removed, `findmnt -no SOURCE /` over SSH returned `/dev/nvme0n1p2`, and `/boot/firmware` was `/dev/nvme0n1p1`.)* The Pi boots and runs from the NVMe drive. **Check:** probe: `findmnt /` shows an nvme device.
 
 **Dash display and buttons**
 
-- [ ] ISC-35: The dash display shows the proposed next repeater and whether a radio is connected ("no radio" in collect mode). It doesn't repeat the Sub band, which the radio's own display already shows.
-- [ ] ISC-36: The dash display shows system health: GPS fix age, CI-V link state and SDR state.
-- [ ] ISC-37: Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot.
-- [ ] ISC-38: Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's shutdown button is still to test.
-- [ ] ISC-39: Anti: no in-motion function needs more than a glance at the screen; each is announced by a buzzer pattern and acted on with one arcade button.
-- [ ] ISC-40: The button set, the display layout, the button lights and the buzzer patterns are defined in a G1 design pack that Jet approves before any display or button code is written.
-- [ ] ISC-41: Any button press during the 60 s shutdown countdown cancels it.
-- [ ] ISC-42: Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph.
-- [ ] ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi. Partial evidence 2026-12-11: after `sudo halt`, briefly touching the bare J2 leads together booted scout. The tick waits for the dash button on its full cable run (build guide step 6).
-- [x] ISC-44: The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery (probe: `rpi-eeprom-config` output). Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2. Evidence 2026-12-12: after `sudo halt`, the Explorer 550 read 0 W, with the plug's LED and the Pi's red standby LED lit (`docs/power.md`).
-- [ ] ISC-45: The head unit connects to the Pi with one USB cable that carries both power and data.
-- [ ] ISC-46: The head unit draws under 1 W (probe: inline USB power meter).
-- [ ] ISC-47: The head unit dims its backlight between sunset and sunrise, computed from GPS position and time.
-- [ ] ISC-69: Skip shows the next best candidate without changing Sub, and only once: the skipped repeater can be proposed again on the next check if it's still the best.
-- [ ] ISC-70: Quiet silences the buzzer until it's pressed again. Its light stays on while alerts are silenced, the screen keeps updating, and alerts sound again on the next drive.
-- [ ] ISC-71: Each screen corner beside a button names what that button does in the current state, and a corner with no label means that button does nothing then.
+- [ ] **ISC-35** The dash display shows the proposed next repeater and whether a radio is connected ("no radio" in collect mode). It doesn't repeat the Sub band, which the radio's own display already shows. **Check:** the head unit's screens against the G1 pack: the proposal and the radio state ("no radio" in collect mode) show, and Sub's frequency doesn't.
+- [ ] **ISC-36** The dash display shows system health: GPS fix age, CI-V link state and SDR state. **Check:** bench test: the screen shows GPS fix age, CI-V link state and SDR state, and each changes when its device is unplugged.
+- [ ] **ISC-37** Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot. **Check:** bench-test, long-press shutdown, with button press + journalctl + fsck. Pass: clean halt ≤ 60 s; fsck clean on next boot.
+- [ ] **ISC-38** Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's shutdown button is still to test. **Check:** anti-probe, short presses (0.2 s, 1 s, 2.5 s) of the shutdown button, plus brief presses of the J2 dash power button and the onboard power button, with bench press test + uptime; logind.conf shows HandlePowerKey=ignore. Pass: Pi stays up after every one.
+- [ ] **ISC-39** Anti: no in-motion function needs more than a glance at the screen; each is announced by a buzzer pattern and acted on with one arcade button. **Check:** review of the G1 pack and the head unit's action table: every in-motion function has a buzzer pattern and one button.
+- [ ] **ISC-40** The button set, the display layout, the button lights and the buzzer patterns are defined in a G1 design pack that Jet approves before any display or button code is written. **Check:** the G1 pack's approval date comes before the first commit of display or button code.
+- [ ] **ISC-41** Any button press during the 60 s shutdown countdown cancels it. **Check:** unit test, then on the bench: a press of any button during the countdown cancels it and the Pi stays up.
+- [ ] **ISC-42** Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph. **Check:** anti-probe, countdown starts during replayed highway and stop-and-go drives, with pytest replaying recorded drive logs. Pass: 0.
+- [ ] **ISC-43** The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi. Partial evidence 2026-12-11: after `sudo halt`, briefly touching the bare J2 leads together booted scout. The tick waits for the dash button on its full cable run (build guide step 6). **Check:** bench test: halt the Pi, then press the dash power button at the end of its full cable run; the Pi boots.
+- [x] **ISC-44** *(verified 2026-12-12: Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2. Evidence 2026-12-12: after `sudo halt`, the Explorer 550 read 0 W, with the plug's LED and the Pi's red standby LED lit (`docs/power.md`).)* The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery. **Check:** probe: `rpi-eeprom-config` output.
+- [ ] **ISC-45** The head unit connects to the Pi with one USB cable that carries both power and data. **Check:** inspection: one USB cable joins the head unit to the Pi, and the head unit runs and talks over it.
+- [ ] **ISC-46** The head unit draws under 1 W (probe: inline USB power meter). **Check:** bench-measurement, head unit power draw at full backlight, with inline USB power meter. Pass: < 1 W.
+- [ ] **ISC-47** The head unit dims its backlight between sunset and sunrise, computed from GPS position and time. **Check:** unit test of the sun calculation, then a bench check at a set time and place: the backlight dims after sunset and comes back after sunrise.
+- [ ] **ISC-69** Skip shows the next best candidate without changing Sub, and only once: the skipped repeater can be proposed again on the next check if it's still the best. **Check:** unit-test, Skip pressed on a proposal, then the next proposal check with the skipped repeater still the best, with unittest on the proposer with a simulated button and CI-V command log. Pass: the next best shows at once, 0 Sub commands, and the skipped one is proposed again on the next check.
+- [ ] **ISC-70** Quiet silences the buzzer until it's pressed again. Its light stays on while alerts are silenced, the screen keeps updating, and alerts sound again on the next drive. **Check:** unit-test, Quiet pressed, then three alerts, then Quiet again; separately, Quiet left on across a restart, with unittest with a simulated buzzer and head unit. Pass: 0 buzzer patterns while on and the light lit; screen updates continue; alerts sound after the second press and after the restart.
+- [ ] **ISC-71** Each screen corner beside a button names what that button does in the current state, and a corner with no label means that button does nothing then. **Check:** review + unit-test, every head unit state in the G1 pack, rendered by the firmware, with state-by-state capture of the real screen + button-press log. Pass: each labeled corner matches what its button does in that state; each unlabeled corner's button does nothing there.
 - ~~ISC-48: The printed enclosure shows no deformation after 2 h at 80 °C.~~ Retired 2026-12-08: the printed parts never sit in a hot parked cab (see Decisions).
 
 **Hotspot and phone view**
 
-- [ ] ISC-58: Within 60 s of booting, or of losing every Wi-Fi network saved on the Pi (such as Jet's home network), the Pi runs its own open hotspot named `scout` (no password), and a phone that joins it can open the phone view. Hotspot half proven 2026-12-13 on the bench, with Jet's phone seeing and joining `scout`. After losing the saved networks, `pi/wifi-fallback-test.sh` logged "ISC-58 PASS: hotspot up 32 s after losing the saved networks". On its `boot` run, the hotspot was active 43.6 s after the kernel started (`journalctl -o short-monotonic`). The previous boot's last journal entry came 9.1 s before that kernel start, so the reboot itself took no more than 52.7 s to reach the hotspot. Of the 43.6 s, 35 s is the fallback waiting on purpose: 20 s for NetworkManager to try saved networks, then two checks 15 s apart. The phone view half waits on PhoneView, so this stays unchecked.
-- [x] ISC-59: When a saved Wi-Fi network comes back in range (pulling into the driveway), the Pi drops its hotspot and joins that network within 5 minutes, so SSH and the at-home import work without touching the Pi. Evidence 2026-12-13: `pi/wifi-fallback-test.sh` on the bench, with the hotspot up and Jet's phone joined to it, turned the home network's autoconnect back on (the home network was physically in range all along, so the test stood in for arriving). The fallback's scan from hotspot mode found the network on its next pass, and the log reads "ISC-59 PASS: rejoined a saved network 73 s after it came back". `ssh scout.local` from the Mac worked right after. A real driveway arrival hasn't been timed yet.
-- [ ] ISC-60: With no internet, the phone view shows a map of the truck's current position drawn from map data stored on the Pi, its direction of travel from the GPS track, and the upcoming target repeaters ahead, each with its frequency and the date it was last heard (or "never heard").
-- [x] ISC-61: While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12). Evidence 2026-12-13: the page polls /api/state every 2 s; in headless Chrome at a 390x844 viewport against the real daemon, "No position" appeared 151, 292 and 314 ms after the fix passed 30 s (tests/test_phoneview.py). A real phone on the hotspot is still to try.
-- [ ] ISC-62: Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions).
-- [x] ISC-63: The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written. Evidence 2026-12-13: the pack's phone view (map with heading and targets, and the no-position state) is on the private G1 canvas, and Jet approved round 2 that day ("looks good for now"). No phone view code exists yet.
+- [ ] **ISC-58** Within 60 s of booting, or of losing every Wi-Fi network saved on the Pi (such as Jet's home network), the Pi runs its own open hotspot named `scout` (no password), and a phone that joins it can open the phone view. Hotspot half proven 2026-12-13 on the bench, with Jet's phone seeing and joining `scout`. After losing the saved networks, `pi/wifi-fallback-test.sh` logged "ISC-58 PASS: hotspot up 32 s after losing the saved networks". On its `boot` run, the hotspot was active 43.6 s after the kernel started (`journalctl -o short-monotonic`). The previous boot's last journal entry came 9.1 s before that kernel start, so the reboot itself took no more than 52.7 s to reach the hotspot. Of the 43.6 s, 35 s is the fallback waiting on purpose: 20 s for NetworkManager to try saved networks, then two checks 15 s apart. The phone view half waits on PhoneView, so this stays unchecked. **Check:** bench-test, boot, and separately take away every saved network (`pi/wifi-fallback-test.sh` turns their autoconnect off), with the Pi in its closed case; a phone in the driver's seat joins the hotspot and loads the phone view, with pi/wifi-fallback-test.sh log, phone + stopwatch, NetworkManager log. Pass: hotspot up and the view loads within 60 s.
+- [x] **ISC-59** *(verified 2026-12-13: `pi/wifi-fallback-test.sh` on the bench, with the hotspot up and Jet's phone joined to it, turned the home network's autoconnect back on (the home network was physically in range all along, so the test stood in for arriving). The fallback's scan from hotspot mode found the network on its next pass, and the log reads "ISC-59 PASS: rejoined a saved network 73 s after it came back". `ssh scout.local` from the Mac worked right after. A real driveway arrival hasn't been timed yet.)* When a saved Wi-Fi network comes back in range (pulling into the driveway), the Pi drops its hotspot and joins that network within 5 minutes, so SSH and the at-home import work without touching the Pi. **Check:** bench-test, with the hotspot up, bring the home network back in range (`pi/wifi-fallback-test.sh` turns its autoconnect back on after the hold), with pi/wifi-fallback-test.sh log + ssh from the Mac. Pass: Pi joined to the home network and `ssh scout.local` works within 5 min.
+- [ ] **ISC-60** With no internet, the phone view shows a map of the truck's current position drawn from map data stored on the Pi, its direction of travel from the GPS track, and the upcoming target repeaters ahead, each with its frequency and the date it was last heard (or "never heard"). **Check:** replay-test, phone view on the hotspot with the internet unreachable, fed a replayed GPS track, with replayed gpsd track + browser network log. Pass: map, position, direction of travel and target list with frequency and last-heard date all draw; zero requests leave the Pi.
+- [x] **ISC-61** *(verified 2026-12-13: the page polls /api/state every 2 s; in headless Chrome at a 390x844 viewport against the real daemon, "No position" appeared 151, 292 and 314 ms after the fix passed 30 s (tests/test_phoneview.py). A real phone on the hotspot is still to try.)* While the phone view is open, the position, direction and targets update at least every 5 s, and a fix older than 30 s shows as "no position" instead of a stale marker (ISC-12). **Check:** replay-test, phone view while the replayed track advances and then stops sending fixes, with replayed gpsd track + browser timestamps. Pass: updates at least every 5 s; "no position" within 1 s of the fix passing 30 s old.
+- [ ] **ISC-62** Anti: nothing Repeater Scout does in motion depends on the phone view. Every alert, and every action the head unit offers, works the same with no phone joined (ISC-39). Whether the phone view can also act on the radio is open (see Decisions). **Check:** anti-probe, the same drive session replayed with and without a phone joined, with replay + event and command log comparison. Pass: identical alerts, head-unit actions and observation log.
+- [x] **ISC-63** *(verified 2026-12-13: the pack's phone view (map with heading and targets, and the no-position state) is on the private G1 canvas, and Jet approved round 2 that day ("looks good for now"). No phone view code exists yet.)* The phone view's screens (map, direction of travel, target list) are in a G1 design pack that Jet approves before any phone view code is written. **Check:** review, G1 design pack approval before phone view code, with git log + the design pack's approval note. Pass: Jet's approval is dated before the first phone view commit.
 
 **Any operator's rig**
 
-- [x] ISC-64: Repeater Scout proposes and tunes only listings the operator's radio can use, judged by that radio's profile (the bands and modes it supports), and keeps every other listing stored. With no radio connected, it proposes for the radio the operator has set up. The ID-5100A's profile is 2 m and 70 cm, with FM, narrow FM and D-STAR. Evidence 2026-12-13: tests/test_radio.py test_another_profile_picks_differently_from_the_same_listings (a tri-band DMR profile and the ID-5100A pick different listings from one set of FM, narrow FM, D-STAR, DMR, 6 m and 222 MHz entries) and tests/test_proposer.py (a DMR listing is never a target for the ID-5100A); the proposer only reads the stored listings.
-- [x] ISC-65: In full mode, Repeater Scout tunes a D-STAR repeater on the ID-5100A's Sub band in DV mode, with the listing's repeater callsign and module as RPT1 and its gateway as RPT2. It only ever sets UR to CQCQCQ, because other UR values can link the repeater to a reflector. Evidence 2026-12-13, against the CI-V simulator: tests/test_civ.py test_dstar_sets_dv_routing_and_ur_cqcqcq and test_ur_is_only_ever_cqcqcq (Sub in DV on the listing's frequency with RPT1 and RPT2 from the listing, and no UR write but CQCQCQ in the command log). The radio itself is a January bench check (docs/civ.md).
-- [ ] ISC-66: Repeater Scout confirms a D-STAR repeater by decoding the repeater callsign from a D-STAR header the SDR hears and matching it to the listing.
-- [ ] ISC-67: Each radio Repeater Scout supports is one driver that declares the radio's profile and how to tune it. Adding a radio means adding a driver, and nothing else in Repeater Scout changes.
-- [ ] ISC-68: Done means any operator can "load a route, hook up their radio, and go" (Jet). An operator new to the project, with a radio Repeater Scout supports, follows only the repo's docs from a fresh clone. They import their own route's exports, connect their radio, and drive with Repeater Scout tuning it, with no code changes and no help from Jet.
-- [x] ISC-57: In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`). Evidence 2026-12-12: in the GeeekPi case on the Explorer 550's car port, through the fused plug and the PlusRoc converter, with `PSU_MAX_CURRENT=5000`, `stress-ng --cpu 4 --timeout 30m` passed (15:18 to 15:48). Sampled every 30 s, all 63 readings showed `throttled=0x0`, with a peak of 66.4 °C and a lowest 5 V input of 5.15 V. The kernel logged no undervoltage that boot, and `get_throttled` was still `0x0` after the run. The Jackery read 7 W under load with no USB devices attached.
+- [x] **ISC-64** *(verified 2026-12-13: tests/test_radio.py test_another_profile_picks_differently_from_the_same_listings (a tri-band DMR profile and the ID-5100A pick different listings from one set of FM, narrow FM, D-STAR, DMR, 6 m and 222 MHz entries) and tests/test_proposer.py (a DMR listing is never a target for the ID-5100A); the proposer only reads the stored listings.)* Repeater Scout proposes and tunes only listings the operator's radio can use, judged by that radio's profile (the bands and modes it supports), and keeps every other listing stored. With no radio connected, it proposes for the radio the operator has set up. The ID-5100A's profile is 2 m and 70 cm, with FM, narrow FM and D-STAR. **Check:** unit-test, one listings set (FM, narrow FM, D-STAR, DMR, 6 m and 222 MHz entries) proposed for two different radio profiles, with unittest with synthetic listings and two profiles. Pass: each profile's proposals hold only its own bands and modes; the stored listings are unchanged.
+- [x] **ISC-65** *(verified 2026-12-13: Evidence 2026-12-13, against the CI-V simulator: tests/test_civ.py test_dstar_sets_dv_routing_and_ur_cqcqcq and test_ur_is_only_ever_cqcqcq (Sub in DV on the listing's frequency with RPT1 and RPT2 from the listing, and no UR write but CQCQCQ in the command log). The radio itself is a January bench check (docs/civ.md).)* In full mode, Repeater Scout tunes a D-STAR repeater on the ID-5100A's Sub band in DV mode, with the listing's repeater callsign and module as RPT1 and its gateway as RPT2. It only ever sets UR to CQCQCQ, because other UR values can link the repeater to a reflector. **Check:** integration-test, a D-STAR proposal accepted in full mode, against the ID-5100A (or its CI-V simulator before January), with CI-V command log + readback over CI-V. Pass: Sub is in DV on the listing's frequency with RPT1 and RPT2 from the listing; 0 UR writes other than CQCQCQ across the whole command log.
+- [ ] **ISC-66** Repeater Scout confirms a D-STAR repeater by decoding the repeater callsign from a D-STAR header the SDR hears and matching it to the listing. **Check:** replay, recorded D-STAR transmissions from a known repeater, plus one from a repeater with a different callsign on the same frequency, with SDR recordings + the D-STAR header decoder. Pass: the known repeater is confirmed; the other is not matched to that listing.
+- [ ] **ISC-67** Each radio Repeater Scout supports is one driver that declares the radio's profile and how to tune it. Adding a radio means adding a driver, and nothing else in Repeater Scout changes. **Check:** review + test, a second, simulated radio driver added in its own module, with git diff --stat + the shared driver tests. Pass: it passes the shared driver tests, with 0 edits outside its module.
+- [ ] **ISC-68** Done means any operator can "load a route, hook up their radio, and go" (Jet). An operator new to the project, with a radio Repeater Scout supports, follows only the repo's docs from a fresh clone. They import their own route's exports, connect their radio, and drive with Repeater Scout tuning it, with no code changes and no help from Jet. **Check:** walkthrough, an operator who isn't Jet, with a supported radio, follows only the repo's docs from a fresh clone, through their own route import, radio hookup and a drive, with fresh clone + their own exports, radio and vehicle. Pass: Repeater Scout proposes and tunes on their drive; 0 code edits; no help beyond the docs.
+- [x] **ISC-57** *(verified 2026-12-12: in the GeeekPi case on the Explorer 550's car port, through the fused plug and the PlusRoc converter, with `PSU_MAX_CURRENT=5000`, `stress-ng --cpu 4 --timeout 30m` passed (15:18 to 15:48). Sampled every 30 s, all 63 readings showed `throttled=0x0`, with a peak of 66.4 °C and a lowest 5 V input of 5.15 V. The kernel logged no undervoltage that boot, and `get_throttled` was still `0x0` after the run. The Jackery read 7 W under load with no USB devices attached.)* In its case and on the Jackery supply, the Pi 5 runs 30 minutes of full CPU load without throttling or undervoltage (probe: `vcgencmd get_throttled` returns `throttled=0x0`). **Check:** bench-test, Pi 5 throttling in its case under full CPU load, with stress-ng --cpu 4 on the Jackery supply, then vcgencmd get_throttled. Pass: throttled=0x0 after 30 min.
 
 **Anti-criteria**
 
-- [ ] ISC-30: Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none).
-- [ ] ISC-31: Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes).
-- [ ] ISC-32: Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency.
-- [x] ISC-56: Anti: Repeater Scout never records a heard or silent pass while the SDR is blinded by a nearby transmitter. It knows it's blinded from the radio's transmit state in full mode (ISC-6) and from SDR sample clipping in either mode, and logs those seconds as blinded only. Probe: a replay with an injected near-overload carrier yields zero heard or silent records for that window. Evidence 2026-12-13: dwell counts only the seconds the SDR listened unblinded (tests/test_observations.py test_blinded_seconds_record_nothing and test_an_sdr_that_isnt_listening_records_no_silence); a clipping capture is blinded with no readings (tests/test_sdr.py test_clipping_means_blinded_and_no_readings); in full mode the radio's transmit state blinds too (tests/test_core.py test_transmitting_blinds_the_sdr_in_full_mode: 0 detections, 0 heard passes, one 'transmitting' blinded row).
-- [x] ISC-50: Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/`, `exports/` and `.env`). Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. Evidence 2026-12-06 (uncommitted): Jet's Plus exports sit in `exports/`, which is now `.gitignore` line 4; `git status --untracked-files=all` lists none of them; the same test now also asserts `exports/`. It's an "always" check, so re-run the probe before every push that touches the pull tool, the importer or a sample export.
-
-## Test Strategy
-
-```yaml
-- isc: ISC-1
-  type: bench-probe
-  check: read-frequency command gets a valid CI-V reply
-  threshold: valid FE FE ... FD frame from the radio's address
-  tool: civ-probe script over the CI-V USB cable
-
-- isc: ISC-3
-  type: bench-probe
-  check: radio display after a set-repeater operation
-  threshold: frequency, duplex, offset, tone mode and tone all match
-  tool: CI-V driver + photo of the radio display
-
-- isc: ISC-6
-  type: bench-timing
-  check: time from PTT press to Repeater Scout's TX event
-  threshold: ≤ 500 ms
-  tool: event log timestamps vs. a dummy-load transmission
-
-- isc: ISC-8
-  type: replay-test
-  check: Sub writes while squelch open
-  threshold: 0
-  tool: pytest replaying recorded drive logs
-
-- isc: ISC-9
-  type: replay-test
-  check: Sub writes within 10 s after TX ends
-  threshold: 0
-  tool: pytest replaying recorded drive logs
-
-- isc: ISC-12
-  type: unit-test
-  check: fix older than 30 s is rejected
-  threshold: no proposal issued; "no position" announced once
-  tool: pytest with a mocked gpsd stream
-
-- isc: ISC-15
-  type: fixture-test
-  check: CW ID decoded from recorded audio clips
-  threshold: callsign correct on ≥ 9 of 10 clips
-  tool: pytest over tests/fixtures/cw/
-
-- isc: ISC-17
-  type: fixture-test
-  check: CTCSS tone decoded from recorded audio clips
-  threshold: within ±1 Hz on ≥ 9 of 10 clips
-  tool: pytest over tests/fixtures/ctcss/
-
-- isc: ISC-19
-  type: unit-test
-  check: shared-frequency ambiguity
-  threshold: both announced, zero tone writes
-  tool: pytest with two listings on one frequency
-
-- isc: ISC-24
-  type: integration-test
-  check: import a synthetic sample export (never real RepeaterBook data in the repo), then one real export of Jet's route
-  threshold: every record in the export, whatever its band or mode, lands with frequency, input, tones, modes, position and callsign; an export format without position is refused with a clear message
-  tool: tests/test_listings.py + `python3 -m scout.listings import` with Jet's own export
-
-- isc: ISC-49
-  type: walkthrough
-  check: a person new to Repeater Scout follows only docs/data-setup.md from a fresh clone
-  threshold: filled listings database for their own AO, with no help beyond the doc
-  tool: fresh clone + their own RepeaterBook Plus subscription
-
-- isc: ISC-25
-  type: field-test
-  check: session with networking off
-  threshold: session completes, log written
-  tool: nmcli networking off + drive session
-
-- isc: ISC-29
-  type: replay-test
-  check: drive-end shutdown from a replayed parked GPS stream
-  threshold: countdown announced; clean halt after 60 s; fsck clean on next boot
-  tool: replayed gpsd log + journalctl + fsck
-
-- isc: ISC-42
-  type: anti-probe
-  check: countdown starts during replayed highway and stop-and-go drives
-  threshold: 0
-  tool: pytest replaying recorded drive logs
-
-- isc: ISC-46
-  type: bench-measurement
-  check: head unit power draw at full backlight
-  threshold: < 1 W
-  tool: inline USB power meter
-
-- isc: ISC-57
-  type: bench-test
-  check: Pi 5 throttling in its case under full CPU load
-  threshold: throttled=0x0 after 30 min
-  tool: stress-ng --cpu 4 on the Jackery supply, then vcgencmd get_throttled
-
-- isc: ISC-37
-  type: bench-test
-  check: long-press shutdown
-  threshold: clean halt ≤ 60 s; fsck clean on next boot
-  tool: button press + journalctl + fsck
-
-- isc: ISC-38
-  type: anti-probe
-  check: short presses (0.2 s, 1 s, 2.5 s) of the shutdown button, plus brief presses of the J2 dash power button and the onboard power button
-  threshold: Pi stays up after every one
-  tool: bench press test + uptime; logind.conf shows HandlePowerKey=ignore
-
-- isc: ISC-33
-  type: bench-measurement
-  check: S21 between each transmitter's antenna (ID-5100A, ID-52A) and the roof antenna at 146 and 446 MHz
-  threshold: each transmitter's max output (ID-5100A +47 dBm, ID-52A +37 dBm) minus its isolation is below the limiter's max input by ≥ 6 dB
-  tool: NanoVNA, port 1 on the transmitter's antenna, port 2 on the roof antenna
-
-- isc: ISC-30
-  type: anti-probe
-  check: transmit-keying commands
-  threshold: none in code or command log
-  tool: grep CI-V driver + scan command log
-
-- isc: ISC-31
-  type: anti-probe
-  check: Main-band writes
-  threshold: 0
-  tool: scan command log
-
-- isc: ISC-32
-  type: anti-probe
-  check: tone writes without ID or tone evidence
-  threshold: 0
-  tool: pytest + scan decision log
-
-- isc: ISC-50
-  type: anti-probe
-  check: RepeaterBook listings or real tokens in the repo or its history
-  threshold: 0
-  tool: git log -p --all / git grep for token patterns and listings files + the .gitignore test in tests/test_rb_pull.py
-
-- isc: ISC-51
-  type: field-test
-  check: drive session with no radio connected
-  threshold: session completes; log has SDR detections, confirmations and heard/silent rows; "no radio" announced exactly once
-  tool: drive session with the CI-V cable unplugged + log scan
-
-- isc: ISC-52
-  type: bench-test
-  check: plug and unplug the CI-V cable and power the radio on and off mid-session
-  threshold: mode switches within 10 s each way; no restart; no gap in the observation log
-  tool: bench session with the radio + event log
-
-- isc: ISC-53
-  type: replay-test
-  check: same SDR capture and GPS track replayed in collect mode and in full mode with a simulated radio
-  threshold: SDR-derived rows identical (empty diff)
-  tool: pytest replay with a fake CI-V port
-
-- isc: ISC-54
-  type: unit-test
-  check: liveness score from a mix of collect-mode and full-mode passes
-  threshold: an SDR pass weighs the same in either mode; every record has receiver and mode set
-  tool: pytest
-
-- isc: ISC-55
-  type: replay-test
-  check: proposals and button presses in collect mode
-  threshold: proposals announced with frequency, offset and tone; zero radio writes
-  tool: pytest replay + command log
-
-- isc: ISC-56
-  type: anti-probe
-  check: heard or silent records during an injected near-overload carrier
-  threshold: 0
-  tool: pytest replay with a synthetic strong carrier
-
-- isc: ISC-58
-  type: bench-test
-  check: boot, and separately take away every saved network (`pi/wifi-fallback-test.sh` turns their autoconnect off), with the Pi in its closed case; a phone in the driver's seat joins the hotspot and loads the phone view
-  threshold: hotspot up and the view loads within 60 s
-  tool: pi/wifi-fallback-test.sh log, phone + stopwatch, NetworkManager log
-
-- isc: ISC-59
-  type: bench-test
-  check: with the hotspot up, bring the home network back in range (`pi/wifi-fallback-test.sh` turns its autoconnect back on after the hold)
-  threshold: Pi joined to the home network and `ssh scout.local` works within 5 min
-  tool: pi/wifi-fallback-test.sh log + ssh from the Mac
-
-- isc: ISC-60
-  type: replay-test
-  check: phone view on the hotspot with the internet unreachable, fed a replayed GPS track
-  threshold: map, position, direction of travel and target list with frequency and last-heard date all draw; zero requests leave the Pi
-  tool: replayed gpsd track + browser network log
-
-- isc: ISC-61
-  type: replay-test
-  check: phone view while the replayed track advances and then stops sending fixes
-  threshold: updates at least every 5 s; "no position" within 1 s of the fix passing 30 s old
-  tool: replayed gpsd track + browser timestamps
-
-- isc: ISC-62
-  type: anti-probe
-  check: the same drive session replayed with and without a phone joined
-  threshold: identical alerts, head-unit actions and observation log
-  tool: replay + event and command log comparison
-
-- isc: ISC-63
-  type: review
-  check: G1 design pack approval before phone view code
-  threshold: Jet's approval is dated before the first phone view commit
-  tool: git log + the design pack's approval note
-
-- isc: ISC-64
-  type: unit-test
-  check: one listings set (FM, narrow FM, D-STAR, DMR, 6 m and 222 MHz entries) proposed for two different radio profiles
-  threshold: each profile's proposals hold only its own bands and modes; the stored listings are unchanged
-  tool: unittest with synthetic listings and two profiles
-
-- isc: ISC-65
-  type: integration-test
-  check: a D-STAR proposal accepted in full mode, against the ID-5100A (or its CI-V simulator before January)
-  threshold: Sub is in DV on the listing's frequency with RPT1 and RPT2 from the listing; 0 UR writes other than CQCQCQ across the whole command log
-  tool: CI-V command log + readback over CI-V
-
-- isc: ISC-66
-  type: replay
-  check: recorded D-STAR transmissions from a known repeater, plus one from a repeater with a different callsign on the same frequency
-  threshold: the known repeater is confirmed; the other is not matched to that listing
-  tool: SDR recordings + the D-STAR header decoder
-
-- isc: ISC-67
-  type: review + test
-  check: a second, simulated radio driver added in its own module
-  threshold: it passes the shared driver tests, with 0 edits outside its module
-  tool: git diff --stat + the shared driver tests
-
-- isc: ISC-68
-  type: walkthrough
-  check: an operator who isn't Jet, with a supported radio, follows only the repo's docs from a fresh clone, through their own route import, radio hookup and a drive
-  threshold: Repeater Scout proposes and tunes on their drive; 0 code edits; no help beyond the docs
-  tool: fresh clone + their own exports, radio and vehicle
-
-- isc: ISC-69
-  type: unit-test
-  check: Skip pressed on a proposal, then the next proposal check with the skipped repeater still the best
-  threshold: the next best shows at once, 0 Sub commands, and the skipped one is proposed again on the next check
-  tool: unittest on the proposer with a simulated button and CI-V command log
-
-- isc: ISC-70
-  type: unit-test
-  check: Quiet pressed, then three alerts, then Quiet again; separately, Quiet left on across a restart
-  threshold: 0 buzzer patterns while on and the light lit; screen updates continue; alerts sound after the second press and after the restart
-  tool: unittest with a simulated buzzer and head unit
-
-- isc: ISC-71
-  type: review + unit-test
-  check: every head unit state in the G1 pack, rendered by the firmware
-  threshold: each labeled corner matches what its button does in that state; each unlabeled corner's button does nothing there
-  tool: state-by-state capture of the real screen + button-press log
-```
+- [ ] **ISC-30** Anti: Repeater Scout never sends a CI-V command that keys the transmitter (probe: grep the CI-V driver for the TX command codes; command log over a full drive shows none). **Check:** anti-probe, transmit-keying commands, with grep CI-V driver + scan command log. Pass: none in code or command log.
+- [ ] **ISC-31** Anti: Repeater Scout never writes to the Main band (probe: command log over a full drive shows zero Main-band writes). **Check:** anti-probe, Main-band writes, with scan command log. Pass: 0.
+- [ ] **ISC-32** Anti: Repeater Scout never writes a tone from a listing that was matched only by frequency. **Check:** anti-probe, tone writes without ID or tone evidence, with pytest + scan decision log. Pass: 0.
+- [x] **ISC-56** *(verified 2026-12-13: dwell counts only the seconds the SDR listened unblinded (tests/test_observations.py test_blinded_seconds_record_nothing and test_an_sdr_that_isnt_listening_records_no_silence); a clipping capture is blinded with no readings (tests/test_sdr.py test_clipping_means_blinded_and_no_readings); in full mode the radio's transmit state blinds too (tests/test_core.py test_transmitting_blinds_the_sdr_in_full_mode: 0 detections, 0 heard passes, one 'transmitting' blinded row).)* Anti: Repeater Scout never records a heard or silent pass while the SDR is blinded by a nearby transmitter. It knows it's blinded from the radio's transmit state in full mode (ISC-6) and from SDR sample clipping in either mode, and logs those seconds as blinded only. Probe: a replay with an injected near-overload carrier yields zero heard or silent records for that window. **Check:** anti-probe, heard or silent records during an injected near-overload carrier, with pytest replay with a synthetic strong carrier. Pass: 0.
+- [x] **ISC-50** *(verified 2026-12-06: Evidence 2026-12-03 at abf6a97: 0 token-pattern hits in `git log -p --all`, 0 `data/`, `.sqlite` or `.env` paths in the history, `.gitignore` lines 3–4, and `test_gitignore_keeps_data_and_secrets_out` passes. Evidence 2026-12-06 (uncommitted): Jet's Plus exports sit in `exports/`, which is now `.gitignore` line 4; `git status --untracked-files=all` lists none of them; the same test now also asserts `exports/`. It's an "always" check, so re-run the probe before every push that touches the pull tool, the importer or a sample export.)* Anti: the repository never contains RepeaterBook listing data or a real API token (probe: `git log -p --all` finds no token and no listings file; `.gitignore` covers `data/`, `exports/` and `.env`). **Check:** anti-probe, RepeaterBook listings or real tokens in the repo or its history, with git log -p --all / git grep for token patterns and listings files + the .gitignore test in tests/test_rb_pull.py. Pass: 0.
 
 ## Features
 
@@ -631,3 +366,7 @@ The first rig is Jet's: a Pi in the truck that, with no internet and no hands, k
   11. **Not run:** the auto-mode safety check refused tools/fetch_map.sh on scout (it downloads and runs the pmtiles tool and about 220 MB). Run it on scout to give the phone view its map.
 - 2026-12-14: Recordings of real repeaters stay local. Jet: "keep the recordings local, don't commit them". They carry other hams' voices and callsigns. Clips live in `data/recordings/` on the machine that made them, and `.gitignore` also ignores audio and IQ files (`.wav`, `.flac`, `.mp3`, `.ogg`, `.cu8`, `.cs8`, `.iq`) anywhere else in the repo; `test_recordings_are_ignored_wherever_they_are_saved` checks it. The repo's decoder tests stay synthetic, so ISC-15, ISC-17 and ISC-66 are proven by a local run against Jet's clips, recorded as evidence here, and a fresh clone skips them.
 - Open: CI-V address (likely 8Ch) and baud; squelch and S-meter read support; which CI-V commands set DV mode, RPT1, RPT2 and UR on the ID-5100A, and whether its Sub band can run DV; which radios get drivers after the ID-5100A; whether CI-V works over the UT-133 Bluetooth module; implementation language for the SDR/DSP parts (the listings store is Python; Python is the likely fit for the rest, not yet decided); whether to retire `tools/rb_pull.py` and its tests now that the API is closed to Repeater Scout; whether the phone view only shows information or can also tune the radio (Jet: he might want to "press a target on the map on our route and choose 'tune in'"). His phone already rides in a dash holder in portrait, which he sees as a safe way to engage. What it adds over the accept button is picking a target other than the proposed one. Picking a pin and then choosing "tune in" is two aimed touches, so the design pack weighs it against the one-glance, one-button principle, and the hands-free laws on the route (Oregon, California, Nevada, Arizona) differ on touching even a mounted phone while driving. If it can tune, that request goes through the same retune safety as the accept button (ISC-8 to ISC-10), works only in full mode, and the design pack decides who may use it in motion. The hotspot is open, so anyone nearby can reach the phone view: a tune-in control would also have to refuse a phone that isn't the operator's.
+
+## Changelog
+
+- **2026-12-14** · Migrated from LifeOS's ISA format to JetOS's (`jetos-isa-0`), so JetOS's ISA hooks accept it. Problem, Vision and Goal are the Ideal State, verbatim. Out of Scope's four refusals moved to Must not become, with the Goal's bar that any operator can use it. Each Test Strategy entry is now its criterion's **Check**, and the section is gone. Checked criteria keep their evidence in a dated verification note. 25 criteria had no check written down; theirs were written from their claims during the migration, for Jet to review: ISC-2, ISC-4, ISC-5, ISC-7, ISC-10, ISC-11, ISC-13, ISC-14, ISC-16, ISC-18, ISC-20, ISC-21, ISC-22, ISC-23, ISC-26, ISC-27, ISC-28, ISC-35, ISC-36, ISC-39, ISC-40, ISC-41, ISC-43, ISC-45, ISC-47. Two more take their inline probes as their checks: ISC-34 and ISC-44. Everything before this is in git history.
