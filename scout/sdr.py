@@ -18,6 +18,7 @@ numpy does the arithmetic; Debian's python3-numpy package provides it.
 from __future__ import annotations
 
 import asyncio
+import collections
 import logging
 import struct
 from dataclasses import dataclass, field
@@ -176,45 +177,104 @@ class Capture:
 
 @dataclass
 class RtlTcpClient:
-    """Talks to an rtl_tcp server: tune, set gain, read IQ."""
+    """Talks to an rtl_tcp server: tune, set gain, read IQ.
+
+    A pump task reads the stream all the time, so rtl_tcp's own queue never
+    builds up: if it did, samples taken before a retune would arrive after it
+    and show up as carriers on the wrong frequencies. After a retune, only
+    samples that arrived settle_s later or more are used. The spectrum work
+    runs in a worker thread, so the pump never stalls behind it, and every
+    wait has a timeout, so a hung rtl_tcp can't freeze a sweep."""
     host: str = "127.0.0.1"
     port: int = 1234
     sample_rate: int = SAMPLE_RATE
-    gain_tenths_db: int = 200    # 20 dB: bench tests showed 40 dB and up overload indoors
-    settle_s: float = 0.1         # samples queued before a retune arrive first; discard them
+    gain_tenths_db: int = 200     # 20 dB: bench tests showed 40 dB and up overload indoors
+    settle_s: float = 0.2         # samples arriving sooner after a retune may be from before it
+    keep_s: float = 2.0           # the pump keeps at most this much unread
     _reader: asyncio.StreamReader | None = None
     _writer: asyncio.StreamWriter | None = None
+    _pump_task: asyncio.Task | None = None
+    _chunks: collections.deque = field(default_factory=collections.deque)
+    _buffered: int = 0
+    _arrived: asyncio.Event | None = None
+    _error: BaseException | None = None
 
     async def connect(self) -> None:
-        self._reader, self._writer = await asyncio.open_connection(self.host, self.port)
-        header = await self._reader.readexactly(12)       # "RTL0", tuner type, gain count
+        self._reader, self._writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), 5)
+        header = await asyncio.wait_for(self._reader.readexactly(12), 5)   # "RTL0", tuner type, gain count
         if header[:4] != b"RTL0":
             raise ConnectionError("not an rtl_tcp server")
         for cmd, value in ((CMD_SAMPLE_RATE, self.sample_rate), (CMD_AGC, 0), (CMD_GAIN_MODE, 1),
                            (CMD_GAIN, self.gain_tenths_db)):
             self._writer.write(rtl_tcp_command(cmd, value))
         await self._writer.drain()
+        self._chunks.clear()
+        self._buffered, self._error = 0, None
+        self._arrived = asyncio.Event()
+        self._pump_task = asyncio.create_task(self._pump())
+
+    async def _pump(self) -> None:
+        loop = asyncio.get_running_loop()
+        limit = int(self.sample_rate * self.keep_s) * 2
+        try:
+            while True:
+                data = await self._reader.read(1 << 16)
+                if not data:
+                    raise ConnectionError("rtl_tcp closed the connection")
+                self._chunks.append((loop.time(), data))
+                self._buffered += len(data)
+                while self._buffered > limit:
+                    _, old = self._chunks.popleft()
+                    self._buffered -= len(old)
+                self._arrived.set()
+        except asyncio.CancelledError:
+            raise
+        except BaseException as e:      # noqa: BLE001 - handed to the next capture to raise
+            self._error = e
+            self._arrived.set()
 
     async def capture(self, window: Window, seconds: float, keep_iq: bool = False) -> Capture:
         if self._writer is None:
             await self.connect()
+        loop = asyncio.get_running_loop()
         self._writer.write(rtl_tcp_command(CMD_FREQ, window.center_hz))
         await self._writer.drain()
-        await self._read(int(self.sample_rate * self.settle_s) * 2)      # samples from before the retune
-        raw = await self._read(int(self.sample_rate * seconds) * 2)
+        fresh_from = loop.time() + self.settle_s
+        need = int(self.sample_rate * seconds) * 2
+        async with asyncio.timeout(self.settle_s + seconds + 5.0):
+            raw = await self._collect(fresh_from, need)
+        return await loop.run_in_executor(None, self._analyse, window, raw, keep_iq)
+
+    async def _collect(self, fresh_from: float, need: int) -> bytes:
+        got = bytearray()
+        while len(got) < need:
+            while self._chunks and len(got) < need:
+                t, data = self._chunks.popleft()
+                self._buffered -= len(data)
+                if t >= fresh_from:
+                    got += data
+            if len(got) >= need:
+                break
+            if self._error is not None:
+                raise ConnectionError(f"rtl_tcp stream failed: {self._error!r}")
+            self._arrived.clear()
+            await self._arrived.wait()
+        return bytes(got[:need - need % 2])
+
+    def _analyse(self, window: Window, raw: bytes, keep_iq: bool) -> Capture:
         clipped = clipped_fraction(raw)
         blinded = clipped >= CLIP_FRACTION
         iq = iq_from_u8(raw)
         readings = [] if blinded else channel_levels(iq, self.sample_rate, window.center_hz, window.freqs_hz)
         return Capture(window, readings, clipped, blinded, iq if keep_iq and not blinded else None)
 
-    async def _read(self, n: int) -> bytes:
-        return await self._reader.readexactly(n - n % 2)
-
     async def close(self) -> None:
+        if self._pump_task is not None:
+            self._pump_task.cancel()
+            await asyncio.gather(self._pump_task, return_exceptions=True)
         if self._writer is not None:
             self._writer.close()
-        self._reader = self._writer = None
+        self._reader = self._writer = self._pump_task = None
 
 
 @dataclass

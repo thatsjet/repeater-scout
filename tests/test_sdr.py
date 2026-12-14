@@ -157,5 +157,73 @@ class RtlTcpTest(unittest.TestCase):
         self.assertEqual(set(heard), {146_940_000, 444_500_000})
 
 
+class QueueingRtlTcp:
+    """Behaves like the real rtl_tcp: the dongle keeps producing samples in
+    real time into a queue (rtl_tcp keeps up to 500 buffers) whether or not
+    the client reads, and a retune never flushes it."""
+
+    def __init__(self, carrier):
+        import collections
+        self.carrier, self.center, self.q = carrier, 100_000_000, collections.deque(maxlen=500)
+
+    async def handle(self, reader, writer):
+        writer.write(b"RTL0" + struct.pack(">II", 5, 29))
+
+        async def commands():
+            while True:
+                op, value = struct.unpack(">BI", await reader.readexactly(5))
+                if op == CMD_FREQ:
+                    self.center = value
+
+        async def dongle():
+            while True:
+                carriers = [self.carrier] if abs(self.carrier - self.center) < 1_100_000 else []
+                self.q.append(u8_iq(self.center, carriers, 0.05))
+                await asyncio.sleep(0.05)
+
+        tasks = [asyncio.create_task(commands()), asyncio.create_task(dongle())]
+        try:
+            while True:
+                if self.q:
+                    writer.write(self.q.popleft())
+                    await writer.drain()
+                else:
+                    await asyncio.sleep(0.005)
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            for task in tasks:
+                task.cancel()
+
+
+@unittest.skipIf(np is None, "needs numpy")
+class NoGhostTest(unittest.TestCase):  # review finding 5
+    def test_samples_from_before_a_retune_never_reach_the_next_window(self):
+        import time as _time
+        carrier = 146_940_000
+        a = Window(146_250_000, (carrier,))
+        ghost = 441_000_000 + (carrier - a.center_hz)    # where the 2 m carrier would land if read as window b
+        b = Window(441_000_000, (ghost, 442_000_000))
+
+        async def go(gap_s, block_s):
+            fake = QueueingRtlTcp(carrier)
+            server = await asyncio.start_server(fake.handle, "127.0.0.1", 0)
+            client = RtlTcpClient(port=server.sockets[0].getsockname()[1])
+            try:
+                first = await client.capture(a, 0.5)
+                await asyncio.sleep(gap_s)
+                _time.sleep(block_s)                        # the event loop blocked, as by heavy work
+                second = await client.capture(b, 0.5)
+                return first, second
+            finally:
+                await client.close()
+                server.close()
+
+        for gap_s, block_s in ((0.25, 0.0), (1.5, 0.0), (0.1, 0.08)):
+            first, second = asyncio.run(go(gap_s, block_s))
+            self.assertGreater({r.freq_hz: r.snr_db for r in first.readings}[carrier], 20)
+            self.assertLess({r.freq_hz: r.snr_db for r in second.readings}[ghost], 6, (gap_s, block_s))
+
+
 if __name__ == "__main__":
     unittest.main()
