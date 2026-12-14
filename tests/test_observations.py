@@ -31,15 +31,20 @@ FAR = L(3, 146_940_000, 47.0, -122.0)       # never in range
 
 
 def drive(tracker, mode="collect", heard=(), blinded=lambda i: False, confirm=(), no_fix=lambda i: False,
-          start=44.5, end=45.5, steps=111):
-    """Drives north along -122.0 from start to end latitude, one tick a second."""
+          start=44.5, end=45.5, steps=111, close=True):
+    """Drives north along -122.0 from start to end latitude, one tick a
+    second, with the receiver listening to every frequency except while
+    blinded."""
+    freqs = {x.output_hz for x in tracker.listings}
     for i in range(steps):
         lat = start + (end - start) * i / (steps - 1)
         stamp = None if no_fix(i) else {"lat": lat, "lon": -122.0, "fix_age_s": 1.0,
                                         "fix_time": f"2026-12-13T20:{i // 60:02d}:{i % 60:02d}Z"}
-        tracker.update(float(i), stamp, mode, blinded(i), set(heard) if 40 <= i <= 60 else set(),
+        listened = {} if blinded(i) else dict.fromkeys(freqs, 1.0)
+        tracker.update(float(i), stamp, mode, listened, set(heard) if 40 <= i <= 60 else set(),
                        set(confirm) if i == 50 else set())
-    tracker.close_all(mode)
+    if close:
+        tracker.close_all(mode)
 
 
 class PassTest(unittest.TestCase):
@@ -92,6 +97,31 @@ class PassTest(unittest.TestCase):
         north = self.rows()[1]
         self.assertEqual(north["result"], "silent")
         self.assertLess(north["dwell_s"], 50)
+
+    def test_an_sdr_that_isnt_listening_records_no_silence(self):  # dwell is listening time, not clock time
+        tracker = self.tracker()
+        for i in range(111):
+            stamp = {"lat": 44.5 + i / 110, "lon": -122.0, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"}
+            tracker.update(float(i), stamp, "collect", {})       # unplugged, dead or busy elsewhere
+        tracker.close_all("collect")
+        self.assertEqual(self.rows(), {})
+
+    def test_a_carrier_on_a_shared_frequency_is_pinned_on_neither(self):
+        twin_a, twin_b = L(7, 146_940_000, 45.0, -122.02), L(8, 146_940_000, 45.05, -121.98)
+        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_dwell_s=20),
+              heard={146_940_000})
+        self.assertEqual(self.rows(), {})
+        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_dwell_s=20),
+              heard={146_940_000}, confirm={7})
+        self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {7: "heard"})
+
+    def test_open_passes_survive_a_power_cut(self):  # recovered at the next start
+        drive(self.tracker(), heard={147_250_000}, steps=70, close=False)   # cut mid-drive, still in coverage
+        self.log.close()
+        log = ObservationLog(self.path)
+        log.start_session()
+        log.close()
+        self.assertEqual(self.rows()[1]["result"], "heard")
 
     def test_confirmation_marks_the_pass(self):
         drive(self.tracker(), confirm={1})

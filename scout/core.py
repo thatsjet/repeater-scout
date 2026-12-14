@@ -29,6 +29,7 @@ STARTING_GRACE_S = 60.0
 LIVENESS_REFRESH_S = 60.0
 DETECTION_GAP_S = 10.0       # a carrier back after this long is a new detection
 COUNTDOWN_REPEAT_S = 15.0
+PENDING_MAX_S = 120.0        # an accepted repeater still waiting after this long is dropped
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Inputs:
     fix: Fix | None                              # PositionService.current(): None when stale (ISC-12)
     fix_age_s: float | None = None               # the last fix's age, however old
     heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
+    listened: dict[int, float] = field(default_factory=dict)  # output Hz -> seconds the SDR listened, unblinded
     blinded: bool = False                        # the SDR was overloaded (ISC-56)
     confirmations: list[tuple[int, str, str]] = field(default_factory=list)  # (listing id, method, value)
     actions: list[Action] = field(default_factory=list)    # from headunit.action_for()
@@ -91,6 +93,8 @@ class ScoutCore:
         self._countdown_buzz_at: float | None = None
         self._halting = False
         self._halt_sent = False
+        self._pending_since = 0.0
+        self._no_fix_announced = False
         self._last_proposal: Target | None = None
         self._blind_since: str | None = None
         self._blind_reason = "clipping"
@@ -122,10 +126,14 @@ class ScoutCore:
                 if now - self._last_heard.get(hz, float("-inf")) > DETECTION_GAP_S:
                     self.log.record_detection("sdr", mode, hz, snr, stamp)
                 self._last_heard[hz] = now
-        self.tracker.update(now, stamp, mode, blinded, set() if blinded else set(inp.heard), confirmed_ids)
+        listened = {} if transmitting else inp.listened    # the SDR's own blinding is already left out of it
+        self.tracker.update(now, stamp, mode, listened, set() if blinded else set(inp.heard), confirmed_ids)
 
         if now - self._live_at >= LIVENESS_REFRESH_S:
             self.live, self._live_at = liveness(self.log.path), now
+
+        if inp.radio_state is not None:
+            self.subband.observe(inp.radio_state, now)    # before any Accept, so it's judged on this poll
 
         skip = False
         for action in inp.actions:
@@ -145,8 +153,6 @@ class ScoutCore:
             elif action is Action.ACCEPT:
                 buzz += await self._accept(now, inp)
 
-        if inp.radio_state is not None:
-            self.subband.observe(inp.radio_state, now)
         if await self.subband.tick(now) is Outcome.TUNED:
             buzz.append(Buzz.TUNED)
             self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
@@ -154,12 +160,20 @@ class ScoutCore:
         proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip)
         if proposal.changed and proposal.proposal is not None:
             buzz.append(Buzz.AHEAD)
+        if self.subband.pending is not None and (
+                inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S
+                or self._pending is None or self._pending.listing_id not in proposal.candidate_ids):
+            self.subband.cancel()                    # it fell behind, waited too long, or the radio is gone
+            self._pending = None
 
         if inp.fix is not None:
             self._ever_fix = self._had_fix = True
         elif self._had_fix:
             self._had_fix = False
             buzz.append(Buzz.LOOK)                   # the fix just went stale
+        elif not self._ever_fix and not self._no_fix_announced and now - self._started >= STARTING_GRACE_S:
+            self._no_fix_announced = True
+            buzz.append(Buzz.LOOK)                   # no fix at all since start (ISC-12)
 
         event = self.drive_end.update(now, inp.fix)
         if event == "countdown":
@@ -175,10 +189,12 @@ class ScoutCore:
         if halt_now:
             self._halt_sent = True
             self.tracker.close_all(mode)
+            self._log_blinding(False, self._blind_reason)   # a blinded stretch still open gets its row
             self.log.end_session()
 
         state = self._state(now, inp, proposal)
-        return Output(state, () if self.quiet else tuple(buzz), halt_now)
+        # Quiet silences every alert but the shutdown countdown, which ends in the Pi powering off.
+        return Output(state, tuple(b for b in buzz if not self.quiet or b is Buzz.SHUTDOWN), halt_now)
 
     def _log_blinding(self, blinded: bool, reason: str) -> None:
         """Records each blinded stretch once it ends, with why (ISC-56)."""
@@ -191,13 +207,13 @@ class ScoutCore:
             self._blind_since = None
 
     async def _accept(self, now: float, inp: Inputs) -> list[Buzz]:
-        target = self._last_proposal       # what the screen showed when the button was pressed
+        target = self._last_proposal       # Accept is offered only on the proposal screen, so this is what it showed
         if target is None or inp.mode is not Mode.FULL:
             return []                                # collect mode: no button sends anything (ISC-55)
         listing = self.listings[target.listing_id]
         request = tune_request(listing, self.profile, tone_confirmed=target.tone_confirmed,
                                label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
-        self._pending = target
+        self._pending, self._pending_since = target, now
         outcome = await self.subband.accept(request, now)
         if outcome is Outcome.TUNED:
             self._tuned, self._tuned_until, self._pending = target, now + TUNED_SHOW_S, None

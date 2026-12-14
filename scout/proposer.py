@@ -11,7 +11,8 @@ Among those it prefers a high liveness score and a short distance.
 A new best must stay best for the hold time (20 s by default) before it
 replaces the proposal (ISC-10), so the screen and the buzzer don't flap.
 When the current proposal stops being a candidate (it's behind you), the next
-best takes over at once. Skip replaces the proposal with the next best at
+best takes over at once. The current proposal counts as ahead in a wider cone
+than a newcomer does, so a curve in the road doesn't flip it away and back. Skip replaces the proposal with the next best at
 once, just this once (ISC-69): the skipped repeater can come back, but only
 by staying best for a full hold time again.
 """
@@ -33,6 +34,7 @@ from scout.state import Target
 class ProposerConfig:
     lookahead_m: float = 80_000.0      # how far ahead to look
     cone_deg: float = 60.0             # "ahead" is within this many degrees of the direction of travel
+    keep_extra_deg: float = 45.0       # the current proposal stays "ahead" this much further round
     moving_mps: float = 2.0            # below this, direction of travel is unknown: every direction counts
     hold_s: float = 20.0               # ISC-10
     distance_weight: float = 0.5       # how much a far repeater loses against a near one
@@ -47,6 +49,7 @@ class Proposal:
     more_candidates: int                 # other confirmed candidates Skip could step through
     targets_ahead: tuple[Target, ...]    # nearest first, confirmed or not
     changed: bool                        # a new proposal this tick: buzz two short
+    candidate_ids: frozenset[int] = frozenset()   # every listing ahead or in range now
 
 
 @dataclass
@@ -70,7 +73,7 @@ class Proposer:
         if fix is None:
             self._current = self._challenger = self._challenger_since = None
             return Proposal(None, (), 0, (), False)
-        scored = self._candidates(fix, live, confirmed_now)
+        scored = self._candidates(fix, live, confirmed_now, keep_id=self._current)
         targets = tuple(sorted((t for t, _ in scored), key=lambda t: t.distance_m)[: self.config.targets_listed])
         eligible = [(t, s) for t, s in scored
                     if self.config.propose_unconfirmed or t.listing_id in confirmed_now
@@ -98,12 +101,16 @@ class Proposer:
         current = by_id.get(self._current)
         same = tuple(t for t, _ in scored if current and t.output_hz == current.output_hz
                      and t.listing_id != current.listing_id)
-        if current is not None and same and current.listing_id not in confirmed_now:
-            current = _without_tone(current)  # several listings share it and this trip hasn't told them apart
+        told_apart = current is not None and current.listing_id in confirmed_now and not any(
+            t.listing_id in confirmed_now for t in same)
+        if current is not None and same and not told_apart:
+            current = _without_tone(current)  # listings share it and this trip hasn't told them apart (ISC-19)
         others = len([i for i in ids if i != self._current])
-        return Proposal(current, same, others, targets, self._current is not None and self._current != before)
+        return Proposal(current, same, others, targets, self._current is not None and self._current != before,
+                        frozenset(t.listing_id for t, _ in scored))
 
-    def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int]) -> list[tuple[Target, float]]:
+    def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int],
+                    keep_id: int | None = None) -> list[tuple[Target, float]]:
         cfg = self.config
         moving = fix.track_deg is not None and (fix.speed_mps or 0.0) >= cfg.moving_mps
         out = []
@@ -112,8 +119,9 @@ class Proposer:
             if d > cfg.lookahead_m:
                 continue
             in_range = d <= self.coverage_m(x)
+            cone = cfg.cone_deg + (cfg.keep_extra_deg if x.id == keep_id else 0.0)
             ahead = not moving or geo.angle_between(geo.bearing_deg(fix.lat, fix.lon, x.latitude, x.longitude),
-                                                    fix.track_deg) <= cfg.cone_deg
+                                                    fix.track_deg) <= cone
             if not (in_range or ahead):
                 continue
             lv = live.get(x.id, NO_EVIDENCE)

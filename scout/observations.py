@@ -3,11 +3,20 @@ that fills it.
 
 A pass is one trip through a listing's expected coverage: it opens when the
 truck comes within the listing's coverage radius and closes when it leaves.
-While it's open, the tracker adds up dwell time and, separately, the seconds
-the listing's output frequency carried a signal. A closed pass is recorded as
-heard or silent, unless it was too short to judge. Seconds when the receiver
-was blinded by a nearby transmission (ISC-56), or when there was no valid
-fix, count toward neither.
+While it's open, the tracker adds up dwell: the seconds the receiver actually
+listened to that listing's output frequency, unblinded. Clock time doesn't
+count, so an SDR that's unplugged, dead, overloaded (ISC-56) or busy on
+another frequency adds no dwell and can't make a repeater look silent.
+Separately it adds up the listened seconds that carried a signal. A closed
+pass is recorded as heard or silent, unless it was too short to judge.
+
+When two listings in range share an output frequency and a carrier is heard
+on it, that time counts for neither until an ID or tone tells them apart, and
+neither pass is recorded as silent: the carrier was one of them, but it can't
+be pinned on either.
+
+Open passes are written to the log every minute, so a power cut loses at
+most a minute of them; the next session's start records what was left.
 
 Every row carries the position, fix age and fix time it was recorded at
 (ISC-13), the receiver that made it (SDR or radio) and the session's mode at
@@ -19,6 +28,7 @@ listings never touches it.
 
 from __future__ import annotations
 
+import collections
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -28,7 +38,8 @@ from typing import Callable, Iterable
 from scout import geo
 
 DEFAULT_LOG = Path(__file__).resolve().parent.parent / "data" / "observations.sqlite"
-MAX_STEP_S = 5.0  # a gap longer than this between updates (a stall) counts as only this much
+MIN_SILENT_LISTEN_S = 120.0   # a silent pass needs this much listening to count
+CHECKPOINT_S = 60.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -49,6 +60,19 @@ CREATE TABLE IF NOT EXISTS passes (
   started_at  TEXT NOT NULL,
   ended_at    TEXT NOT NULL,
   lat REAL NOT NULL, lon REAL NOT NULL, fix_age_s REAL NOT NULL, fix_time TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS open_passes (
+  session_id  INTEGER NOT NULL,
+  listing_id  INTEGER NOT NULL,
+  receiver    TEXT NOT NULL,
+  mode        TEXT NOT NULL,
+  dwell_s     REAL NOT NULL,
+  heard_s     REAL NOT NULL,
+  confirmed   INTEGER NOT NULL,
+  started_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  lat REAL NOT NULL, lon REAL NOT NULL, fix_age_s REAL NOT NULL, fix_time TEXT NOT NULL,
+  PRIMARY KEY (session_id, listing_id, receiver)
 );
 CREATE TABLE IF NOT EXISTS detections (
   id          INTEGER PRIMARY KEY,
@@ -88,8 +112,9 @@ def utc_now() -> str:
 
 
 class ObservationLog:
-    """Writes the log. Each write is its own transaction, so a power cut loses
-    at most the row being written."""
+    """Writes the log. Each write is its own transaction, synced to disk
+    before it returns (synchronous=FULL), so a power cut loses only the row
+    being written and passes still open since the last checkpoint."""
 
     def __init__(self, path: Path = DEFAULT_LOG, now: Callable[[], str] = utc_now):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -97,11 +122,13 @@ class ObservationLog:
         self._now = now
         self.con = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.con.execute("PRAGMA journal_mode=WAL")
-        self.con.execute("PRAGMA synchronous=NORMAL")
+        self.con.execute("PRAGMA synchronous=FULL")
         self.con.executescript(SCHEMA)
         self.session_id: int | None = None
 
-    def start_session(self) -> int:
+    def start_session(self, min_silent_dwell_s: float = MIN_SILENT_LISTEN_S) -> int:
+        """Records what a power cut left open, then starts a new session."""
+        self._recover_open_passes(min_silent_dwell_s)
         cur = self.con.execute("INSERT INTO sessions (started_at) VALUES (?)", (self._now(),))
         self.session_id = cur.lastrowid
         return self.session_id
@@ -116,13 +143,39 @@ class ObservationLog:
         return self.session_id
 
     def record_pass(self, listing_id: int, receiver: str, mode: str, heard: bool, dwell_s: float,
-                    heard_s: float, confirmed: bool, started_at: str, stamp: dict) -> None:
+                    heard_s: float, confirmed: bool, started_at: str, stamp: dict,
+                    session_id: int | None = None, ended_at: str | None = None) -> None:
         self.con.execute(
             "INSERT INTO passes (session_id, listing_id, receiver, mode, result, dwell_s, heard_s, confirmed,"
             " started_at, ended_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), listing_id, receiver, mode, "heard" if heard else "silent", round(dwell_s, 1),
-             round(heard_s, 1), int(confirmed), started_at, self._now(),
+            (session_id or self._session(), listing_id, receiver, mode, "heard" if heard else "silent",
+             round(dwell_s, 1), round(heard_s, 1), int(confirmed), started_at, ended_at or self._now(),
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+
+    def save_open_pass(self, listing_id: int, receiver: str, mode: str, dwell_s: float, heard_s: float,
+                       confirmed: bool, started_at: str, stamp: dict) -> None:
+        self.con.execute(
+            "INSERT OR REPLACE INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s, confirmed,"
+            " started_at, updated_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (self._session(), listing_id, receiver, mode, round(dwell_s, 1), round(heard_s, 1), int(confirmed),
+             started_at, self._now(), stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+
+    def drop_open_pass(self, listing_id: int, receiver: str) -> None:
+        self.con.execute("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ? AND receiver = ?",
+                         (self._session(), listing_id, receiver))
+
+    def _recover_open_passes(self, min_silent_dwell_s: float) -> None:
+        rows = self.con.execute(
+            "SELECT session_id, listing_id, receiver, mode, dwell_s, heard_s, confirmed, started_at, updated_at,"
+            " lat, lon, fix_age_s, fix_time FROM open_passes").fetchall()
+        for (session_id, listing_id, receiver, mode, dwell_s, heard_s, confirmed, started_at, updated_at,
+             lat, lon, fix_age_s, fix_time) in rows:
+            heard = heard_s > 0 or bool(confirmed)
+            if heard or dwell_s >= min_silent_dwell_s:
+                self.record_pass(listing_id, receiver, mode, heard, dwell_s, heard_s, bool(confirmed), started_at,
+                                 {"lat": lat, "lon": lon, "fix_age_s": fix_age_s, "fix_time": fix_time},
+                                 session_id=session_id, ended_at=updated_at)
+        self.con.execute("DELETE FROM open_passes")
 
     def record_detection(self, receiver: str, mode: str, output_hz: int, level_db: float | None,
                          stamp: dict) -> None:
@@ -148,14 +201,6 @@ class ObservationLog:
         self.con.close()
 
 
-class CoverageListing:
-    """What the tracker needs from a listing."""
-    id: int
-    output_hz: int
-    latitude: float
-    longitude: float
-
-
 @dataclass
 class _OpenPass:
     listing_id: int
@@ -163,30 +208,31 @@ class _OpenPass:
     dwell_s: float = 0.0
     heard_s: float = 0.0
     confirmed: bool = False
+    shared_carrier: bool = False   # a carrier heard on a frequency it shares with another listing in range
 
 
 @dataclass
 class PassTracker:
-    """Turns a stream of position updates into heard and silent passes."""
+    """Turns position updates and listening time into heard and silent passes."""
     log: ObservationLog
     listings: Iterable
     coverage_m: Callable[[object], float]
     receiver: str = "sdr"
-    min_dwell_s: float = 300.0     # a silent pass shorter than this is too short to judge
+    min_dwell_s: float = MIN_SILENT_LISTEN_S     # listening seconds a silent pass needs to count
     _open: dict[int, _OpenPass] = field(default_factory=dict)
-    _last: float | None = None
     _last_stamp: dict | None = None
+    _checkpoint_at: float | None = None
 
     def __post_init__(self) -> None:
         self.listings = list(self.listings)
 
-    def update(self, now: float, stamp: dict | None, mode: str, blinded: bool,
+    def update(self, now: float, stamp: dict | None, mode: str, listened: dict[int, float],
                heard_hz: set[int] = frozenset(), confirmed_ids: set[int] = frozenset()) -> None:
         """One tick. stamp is PositionService.stamp(): None with no valid fix.
-        heard_hz holds the output frequencies that carried a signal since the
-        last tick; confirmed_ids the listings whose ID or tone matched."""
-        dt = 0.0 if self._last is None else min(max(0.0, now - self._last), MAX_STEP_S)
-        self._last = now
+        listened maps each output frequency to the seconds the receiver
+        listened to it, unblinded, since the last tick; heard_hz holds the
+        ones that carried a signal; confirmed_ids the listings whose ID or
+        tone matched."""
         if stamp is None:
             return  # no position: passes stay open, but nothing counts (ISC-12)
         self._last_stamp = stamp
@@ -194,15 +240,32 @@ class PassTracker:
                   if geo.distance_m(stamp["lat"], stamp["lon"], x.latitude, x.longitude) <= self.coverage_m(x)}
         for listing_id in [i for i in self._open if i not in inside]:
             self._close(listing_id, mode, stamp)
+        sharing = collections.Counter(x.output_hz for x in inside.values())
         for listing_id, listing in inside.items():
             p = self._open.setdefault(listing_id, _OpenPass(listing_id, utc_now()))
-            if blinded:
-                continue  # blinded seconds count as neither heard nor silent (ISC-56)
-            p.dwell_s += dt
-            if listing.output_hz in heard_hz:
-                p.heard_s += dt or 1.0
             if listing_id in confirmed_ids:
                 p.confirmed = True
+            seconds = listened.get(listing.output_hz, 0.0)
+            if seconds <= 0:
+                continue
+            heard = listing.output_hz in heard_hz
+            if heard and sharing[listing.output_hz] > 1 and listing_id not in confirmed_ids:
+                p.shared_carrier = True
+                continue  # a carrier on a shared frequency: neither heard nor silent for either
+            p.dwell_s += seconds
+            if heard:
+                p.heard_s += seconds
+        if self._checkpoint_at is None or now - self._checkpoint_at >= CHECKPOINT_S:
+            self.checkpoint(mode)
+            self._checkpoint_at = now
+
+    def checkpoint(self, mode: str) -> None:
+        """Writes the open passes to the log, for the next start to recover after a power cut."""
+        if self._last_stamp is None:
+            return
+        for p in self._open.values():
+            self.log.save_open_pass(p.listing_id, self.receiver, mode, p.dwell_s, p.heard_s, p.confirmed,
+                                    p.started_at, self._last_stamp)
 
     def close_all(self, mode: str) -> None:
         """Ends every open pass, at session end."""
@@ -214,9 +277,10 @@ class PassTracker:
 
     def _close(self, listing_id: int, mode: str, stamp: dict) -> None:
         p = self._open.pop(listing_id)
+        self.log.drop_open_pass(listing_id, self.receiver)
         heard = p.heard_s > 0 or p.confirmed
-        if not heard and p.dwell_s < self.min_dwell_s:
-            return  # too short to call it silent
+        if not heard and (p.dwell_s < self.min_dwell_s or p.shared_carrier):
+            return  # too little listening to call it silent, or a carrier that may have been this one
         self.log.record_pass(listing_id, self.receiver, mode, heard, p.dwell_s, p.heard_s, p.confirmed,
                              p.started_at, stamp)
 

@@ -131,6 +131,18 @@ class ProposerTest(unittest.TestCase):
         told_apart = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
         self.assertTrue(told_apart.proposal.tone_confirmed)
 
+    def test_twins_both_confirmed_still_send_no_tone(self):  # review finding 7, ISC-19
+        out = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1, 6})
+        self.assertFalse(out.proposal.tone_confirmed)
+
+    def test_a_curve_doesnt_flip_the_proposal(self):  # review finding 12
+        side = L(9, 444_100_000, 45.0, -121.5)                # ~39 km east, outside 70 cm coverage (30 km)
+        p = self.proposer([side])
+        self.assertEqual(p.tick(0, fix(track=90.0), {9: heard(9)}).proposal.listing_id, 9)
+        out = p.tick(1, fix(track=0.0), {9: heard(9)})       # the road turns north: 90 degrees off
+        self.assertEqual((out.proposal.listing_id, out.changed), (9, False))
+        self.assertIsNone(p.tick(2, fix(track=200.0), {9: heard(9)}).proposal)   # now it's behind
+
     def test_targets_are_nearest_first_and_capped(self):
         many = [L(10 + i, 147_000_000 + i * 15_000, 45.0 + 0.02 * (i + 1), -122.0) for i in range(12)]
         out = self.proposer(many).tick(0, fix(), {})

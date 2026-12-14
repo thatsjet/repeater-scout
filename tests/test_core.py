@@ -49,6 +49,7 @@ class L:
 A = L(1, 147_250_000, 147_850_000, 45.0, -122.05, location="Alpha Peak", callsign="KX0AAA")
 B = L(2, 444_500_000, 449_500_000, 45.3, -121.95, tone_up="D023", location="Bravo Hill", callsign="KX0BBB")
 QUIET_RADIO = RadioState(True, 446_000_000, 146_520_000, sub_squelch_open=False, transmitting=False)
+LISTENED = {A.output_hz: 1.0, B.output_hz: 1.0}     # the SDR covered both frequencies every second
 
 
 def track(seconds=3000, start=44.6, speed=30.0):
@@ -82,7 +83,7 @@ class Replay:
                 actions, accepted = ([act] if act else []), True
             confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
-                fix=fix, fix_age_s=0.0, heard=heard_at(fix), confirmations=confirmations, actions=actions,
+                fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, actions=actions,
                 radio_events=(["radio_connected"] if self.full else ["no_radio"]) if t == 0 else [],
                 radio_state=QUIET_RADIO if self.full else None,
                 mode=Mode.FULL if self.full else Mode.COLLECT, link=Link.OK if self.full else Link.NONE))
@@ -194,8 +195,8 @@ class StepTest(unittest.TestCase):
 
         async def go():
             for t in range(5):
-                await core.step(float(t), Inputs(fix=near_a, heard={A.output_hz: 30.0}, radio_state=tx,
-                                                 mode=Mode.FULL, link=Link.OK))
+                await core.step(float(t), Inputs(fix=near_a, heard={A.output_hz: 30.0}, listened=LISTENED,
+                                                 radio_state=tx, mode=Mode.FULL, link=Link.OK))
             await core.step(5.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK))
         asyncio.run(go())
         con = sqlite3.connect(self.log.path)
@@ -211,6 +212,58 @@ class StepTest(unittest.TestCase):
             self.assertEqual(con.execute("SELECT count(*) FROM passes WHERE result = 'heard'").fetchone()[0], 0)
         finally:
             con.close()
+
+    def full_core(self):
+        radio = SimulatedRadio()
+        return ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(radio), now=0.0), radio
+
+    def test_accept_is_judged_on_this_seconds_poll(self):  # review finding 1, ISC-8
+        core, radio = self.full_core()
+        south_of_a = Fix(44.8, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 0.0, 3)
+        busy = RadioState(True, 1, 1, sub_squelch_open=True, transmitting=False)
+
+        async def go():
+            first = await core.step(0.0, Inputs(fix=south_of_a, confirmations=[(1, "cw", "KX0AAA")],
+                                                radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK))
+            act = headunit.action_for(first.state, headunit.Press(headunit.Button.ACCEPT, 120))
+            return first, await core.step(1.0, Inputs(fix=south_of_a, actions=[act], radio_state=busy,
+                                                      mode=Mode.FULL, link=Link.OK))
+        first, second = asyncio.run(go())
+        self.assertIs(first.state.phase, Phase.PROPOSING)
+        self.assertEqual((second.state.phase, radio.commands), (Phase.NOT_YET, []))
+
+    def test_a_waiting_retune_is_dropped_once_it_falls_behind(self):  # review finding 6
+        core, radio = self.full_core()
+        busy = RadioState(True, 1, 1, sub_squelch_open=True, transmitting=False)
+
+        def at(lat):
+            return Fix(lat, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 0.0, 3)
+
+        async def go():
+            first = await core.step(0.0, Inputs(fix=at(44.8), confirmations=[(1, "cw", "KX0AAA")],
+                                                radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK))
+            act = headunit.action_for(first.state, headunit.Press(headunit.Button.ACCEPT, 120))
+            await core.step(1.0, Inputs(fix=at(44.8), actions=[act], radio_state=busy, mode=Mode.FULL, link=Link.OK))
+            gone = await core.step(2.0, Inputs(fix=at(46.5), radio_state=busy, mode=Mode.FULL, link=Link.OK))
+            later = await core.step(30.0, Inputs(fix=at(46.5), radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK))
+            return gone, later
+        gone, later = asyncio.run(go())
+        self.assertIsNot(gone.state.phase, Phase.NOT_YET)
+        self.assertEqual(radio.commands, [])
+        self.assertIsNot(later.state.phase, Phase.TUNED)
+
+    def test_no_fix_since_start_is_announced_once(self):  # ISC-12
+        buzzes = [b for t in range(0, 200) for b in self.step(t).buzz]
+        self.assertEqual(buzzes, [Buzz.LOOK])
+
+    def test_quiet_lets_the_shutdown_countdown_through(self):
+        self.step(-1, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", -1.0, 13.4, 0.0, 3))
+        shown = self.step(0, self.parked(0))
+        self.step(0.5, self.parked(0), self.press(shown, headunit.Button.QUIET))
+        out = None
+        for t in range(1, 15 * 60 + 1):
+            out = self.step(t, self.parked(t))
+        self.assertEqual((out.state.quiet, out.buzz), (True, (Buzz.SHUTDOWN,)))
 
     def test_quiet_silences_the_buzzer_until_pressed_again(self):  # ISC-70
         shown = self.step(0, self.parked(0))
