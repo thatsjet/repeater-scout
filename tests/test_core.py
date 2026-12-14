@@ -1,0 +1,189 @@
+"""Replay tests for scout/core.py (ISC-12, ISC-37, ISC-38, ISC-41, ISC-51,
+ISC-53, ISC-55, ISC-70). A synthetic drive runs north past two repeaters;
+every record here is made up."""
+
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+import sys
+import tempfile
+import unittest
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scout import geo  # noqa: E402
+from scout.config import Config  # noqa: E402
+from scout.core import Button, Inputs, Press, ScoutCore  # noqa: E402
+from scout.observations import ObservationLog  # noqa: E402
+from scout.position import Fix  # noqa: E402
+from scout.radio.driver import RadioState  # noqa: E402
+from scout.radio.profile import ID_5100A  # noqa: E402
+from scout.radio.sim import SimulatedRadio  # noqa: E402
+from scout.state import Link, Mode, Phase  # noqa: E402
+from scout.subband import SubBandController  # noqa: E402
+
+
+@dataclass(frozen=True)
+class L:
+    id: int
+    output_hz: int
+    input_hz: int
+    latitude: float
+    longitude: float
+    tone_up: str | None = "100.0"
+    location: str = "Testville"
+    callsign: str | None = "KX0AAA"
+    state: str = "Oregon"
+    icom_mode: str = "FM"
+    modes: str = "FM"
+    position_exact: bool = True
+    dstar_repeater: str | None = None
+    dstar_gateway: str | None = None
+
+
+A = L(1, 147_250_000, 147_850_000, 45.0, -122.05, location="Alpha Peak", callsign="KX0AAA")
+B = L(2, 444_500_000, 449_500_000, 45.3, -121.95, tone_up="D023", location="Bravo Hill", callsign="KX0BBB")
+QUIET_RADIO = RadioState(True, 446_000_000, 146_520_000, sub_squelch_open=False, transmitting=False)
+
+
+def track(seconds=3000, start=44.6, speed=30.0):
+    """One fix a second, north along -122.0 at speed m/s."""
+    for t in range(seconds):
+        lat, lon = geo.destination(start, -122.0, 0.0, speed * t)
+        yield t, Fix(lat, lon, f"2026-12-13T20:{t // 60 % 60:02d}:{t % 60:02d}Z", float(t), speed, 0.0, 3)
+
+
+def heard_at(fix):
+    """What the SDR hears: each repeater within 25 km."""
+    return {x.output_hz: 25.0 for x in (A, B)
+            if geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= 25_000}
+
+
+class Replay:
+    def __init__(self, tmp: Path, full: bool):
+        self.log = ObservationLog(tmp / f"obs-{'full' if full else 'collect'}.sqlite")
+        self.log.start_session()
+        self.radio = SimulatedRadio() if full else None
+        self.full = full
+        self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(self.radio), now=0.0)
+        self.outputs = []
+
+    async def run(self, seconds=3000, press_accept_once=True):
+        accepted = False
+        for t, fix in track(seconds):
+            presses = []
+            if press_accept_once and not accepted and self.outputs and self.outputs[-1].state.phase is Phase.PROPOSING:
+                presses, accepted = [Press(Button.ACCEPT)], True
+            confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
+            out = await self.core.step(float(t), Inputs(
+                fix=fix, fix_age_s=0.0, heard=heard_at(fix), confirmations=confirmations, presses=presses,
+                radio_events=(["radio_connected"] if self.full else ["no_radio"]) if t == 0 else [],
+                radio_state=QUIET_RADIO if self.full else None,
+                mode=Mode.FULL if self.full else Mode.COLLECT, link=Link.OK if self.full else Link.NONE))
+            self.outputs.append(out)
+        self.core.tracker.close_all("full" if self.full else "collect")
+        self.log.end_session()
+        self.log.close()
+
+    def table(self, sql):
+        con = sqlite3.connect(self.log.path)
+        try:
+            return con.execute(sql).fetchall()
+        finally:
+            con.close()
+
+
+class ReplayTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.collect, cls.full = Replay(Path(cls.tmp.name), False), Replay(Path(cls.tmp.name), True)
+        asyncio.run(cls.collect.run())
+        asyncio.run(cls.full.run())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_collect_and_full_mode_log_the_same_data(self):  # ISC-53
+        for sql in ("SELECT listing_id, receiver, result, dwell_s, heard_s, confirmed, lat, lon FROM passes ORDER BY id",
+                    "SELECT receiver, output_hz, level_db, lat, lon FROM detections ORDER BY id",
+                    "SELECT listing_id, method, value, receiver, lat, lon FROM confirmations ORDER BY id"):
+            self.assertEqual(self.collect.table(sql), self.full.table(sql), sql)
+        self.assertEqual(self.collect.table("SELECT DISTINCT mode FROM passes"), [("collect",)])
+        self.assertEqual(self.full.table("SELECT DISTINCT mode FROM passes"), [("full",)])
+
+    def test_a_collect_session_completes_with_a_full_log(self):  # ISC-51
+        passes = self.collect.table("SELECT listing_id, result FROM passes ORDER BY listing_id")
+        self.assertEqual(passes, [(1, "heard"), (2, "heard")])
+        self.assertEqual(self.collect.table("SELECT count(*) FROM confirmations"), [(1,)])
+        attention = sum(o.buzz.count("attention") for o in self.collect.outputs)
+        self.assertEqual(attention, 1)  # the missing radio, announced once
+
+    def test_the_confirmed_repeater_is_proposed_in_both_modes(self):
+        for replay in (self.collect, self.full):
+            proposed = {o.state.proposal.listing_id for o in replay.outputs if o.state.phase is Phase.PROPOSING}
+            self.assertEqual(proposed, {1})
+            self.assertEqual(sum(o.buzz.count("repeater_ahead") for o in replay.outputs), 1)
+
+    def test_accept_tunes_sub_only_in_full_mode(self):  # ISC-55
+        self.assertEqual([c for c, _ in self.full.radio.commands], ["tune_sub"])
+        request = self.full.radio.commands[0][1]
+        self.assertEqual((request.output_hz, request.ctcss_hz), (147_250_000, 100.0))
+        self.assertTrue(any(o.state.phase is Phase.TUNED for o in self.full.outputs))
+        self.assertFalse(any(o.state.phase is Phase.TUNED for o in self.collect.outputs))
+
+
+class StepTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.log = ObservationLog(Path(tmp.name) / "obs.sqlite")
+        self.addCleanup(self.log.close)
+        self.log.start_session()
+        self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
+
+    def step(self, t, fix=None, presses=()):
+        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, presses=list(presses))))
+
+    def parked(self, t):
+        return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None, 3)
+
+    def test_starting_then_no_position(self):  # ISC-12
+        self.assertIs(self.step(0).state.phase, Phase.STARTING)
+        self.assertIs(self.step(61).state.phase, Phase.NO_POSITION)
+
+    def test_losing_the_fix_is_announced_once(self):
+        self.step(0, self.parked(0))
+        self.assertEqual(self.step(1).buzz, ("attention",))
+        self.assertEqual(self.step(2).buzz, ())
+
+    def test_countdown_any_press_cancels(self):  # ISC-29, ISC-41
+        out = None
+        for t in range(15 * 60 + 1):
+            out = self.step(t, self.parked(t))
+        self.assertIs(out.state.phase, Phase.COUNTDOWN)
+        self.assertIn("shutting_down", out.buzz)
+        out = self.step(15 * 60 + 2, self.parked(0), [Press(Button.SKIP)])
+        self.assertIsNot(out.state.phase, Phase.COUNTDOWN)
+
+    def test_power_needs_a_3_s_hold(self):  # ISC-37, ISC-38
+        self.assertFalse(self.step(0, self.parked(0), [Press(Button.POWER, 2.9)]).halt)
+        out = self.step(1, self.parked(1), [Press(Button.POWER, 3.0)])
+        self.assertTrue(out.halt)
+        self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
+        self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
+
+    def test_quiet_silences_the_buzzer_until_pressed_again(self):  # ISC-70
+        self.step(0, self.parked(0))
+        out = self.step(1, None, [Press(Button.QUIET)])
+        self.assertEqual((out.buzz, out.state.quiet), ((), True))
+        out = self.step(2, self.parked(2), [Press(Button.QUIET)])
+        self.assertFalse(out.state.quiet)
+
+
+if __name__ == "__main__":
+    unittest.main()

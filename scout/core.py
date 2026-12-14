@@ -1,0 +1,237 @@
+"""The core: one step a second. It takes what the edges gathered since the
+last step (the fix, what the SDR heard, ID and tone confirmations, button
+presses, radio events) and returns the ScoutState every screen draws from,
+plus the buzzer patterns to play. All hardware lives outside it, so a
+recorded drive can be replayed through it in collect or full mode (ISC-51,
+ISC-53).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+from scout.config import Config
+from scout.driveend import DriveEnd
+from scout.liveness import liveness
+from scout.observations import ObservationLog, PassTracker
+from scout.position import Fix
+from scout.proposer import Proposer, ProposerConfig
+from scout.radio.driver import RadioState, tune_request
+from scout.radio.profile import RadioProfile
+from scout.state import Health, Link, Mode, Phase, Position, ScoutState, Sdr, Target
+from scout.subband import Outcome, SubBandController
+
+TUNED_SHOW_S = 5.0
+STARTING_GRACE_S = 60.0
+LIVENESS_REFRESH_S = 60.0
+DETECTION_GAP_S = 10.0       # a carrier back after this long is a new detection
+COUNTDOWN_REPEAT_S = 15.0
+POWER_HOLD_S = 3.0
+
+
+class Button(Enum):
+    ACCEPT = "accept"
+    SKIP = "skip"
+    QUIET = "quiet"
+    POWER = "power"
+
+
+@dataclass(frozen=True)
+class Press:
+    button: Button
+    held_s: float = 0.1
+
+
+@dataclass
+class Inputs:
+    fix: Fix | None                              # PositionService.current(): None when stale (ISC-12)
+    fix_age_s: float | None = None               # the last fix's age, however old
+    heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
+    blinded: bool = False                        # the SDR was overloaded (ISC-56)
+    confirmations: list[tuple[int, str, str]] = field(default_factory=list)  # (listing id, method, value)
+    presses: list[Press] = field(default_factory=list)
+    radio_events: list[str] = field(default_factory=list)  # from ModeSupervisor.tick()
+    radio_state: RadioState | None = None
+    mode: Mode = Mode.COLLECT
+    link: Link = Link.NONE
+    sdr: Sdr = Sdr.OK
+    night: bool = False
+
+
+@dataclass(frozen=True)
+class Output:
+    state: ScoutState
+    buzz: tuple[str, ...]                        # pattern names, played in order
+    halt: bool                                   # shut the Pi down now
+
+
+def coverage_from(cfg: Config):
+    c = cfg.coverage
+
+    def coverage_m(listing) -> float:
+        base = c.two_m_km if listing.output_hz < 300_000_000 else c.seventy_cm_km
+        extra = c.approximate_extra_km if not getattr(listing, "position_exact", True) else 0.0
+        return (base + extra) * 1000.0
+    return coverage_m
+
+
+class ScoutCore:
+    def __init__(self, cfg: Config, listings: list, log: ObservationLog, profile: RadioProfile,
+                 subband: SubBandController, now: float):
+        coverage_m = coverage_from(cfg)
+        self.cfg, self.log, self.profile, self.subband = cfg, log, profile, subband
+        self.listings = {x.id: x for x in listings}
+        self.tracker = PassTracker(log, listings, coverage_m, receiver="sdr",
+                                   min_dwell_s=cfg.coverage.min_silent_dwell_s)
+        p = cfg.proposer
+        self.proposer = Proposer(profile, listings, ProposerConfig(
+            lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,
+            propose_unconfirmed=p.propose_unconfirmed), coverage_m=coverage_m)
+        self.drive_end = DriveEnd(parked_s=cfg.drive_end.parked_min * 60, countdown_s=cfg.drive_end.countdown_s)
+        self.live = liveness(log.path)
+        self.confirmed_now: set[int] = set()
+        self.quiet = False
+        self._started = now
+        self._live_at = now
+        self._ever_fix = False
+        self._had_fix = False
+        self._last_heard: dict[int, float] = {}
+        self._tuned: Target | None = None
+        self._tuned_until = 0.0
+        self._pending: Target | None = None
+        self._countdown_buzz_at: float | None = None
+        self._halting = False
+        self._halt_sent = False
+        self._last_proposal: Target | None = None
+
+    async def step(self, now: float, inp: Inputs) -> Output:
+        buzz: list[str] = []
+        mode = inp.mode.value
+        stamp = None if inp.fix is None else {"lat": inp.fix.lat, "lon": inp.fix.lon,
+                                              "fix_age_s": round(inp.fix.age(now), 1), "fix_time": inp.fix.fix_time}
+
+        for event in inp.radio_events:
+            if event in ("no_radio", "radio_lost"):
+                buzz.append("attention")
+            if event == "radio_lost":
+                self.drive_end.radio_dropped()
+
+        confirmed_ids = set()
+        for listing_id, method, value in inp.confirmations:
+            if listing_id in self.listings and stamp is not None:
+                self.log.record_confirmation(listing_id, method, value, "sdr", mode, stamp)
+                confirmed_ids.add(listing_id)
+        self.confirmed_now |= confirmed_ids
+
+        if stamp is not None and not inp.blinded:
+            for hz, snr in inp.heard.items():
+                if now - self._last_heard.get(hz, float("-inf")) > DETECTION_GAP_S:
+                    self.log.record_detection("sdr", mode, hz, snr, stamp)
+                self._last_heard[hz] = now
+        self.tracker.update(now, stamp, mode, inp.blinded, set() if inp.blinded else set(inp.heard), confirmed_ids)
+
+        if now - self._live_at >= LIVENESS_REFRESH_S:
+            self.live, self._live_at = liveness(self.log.path), now
+
+        skip = False
+        for press in inp.presses:
+            if self.drive_end.counting:
+                self.drive_end.cancel(now)          # any press cancels the countdown, and does nothing else (ISC-41)
+                self._countdown_buzz_at = None
+                continue
+            if press.button is Button.POWER:
+                if press.held_s >= POWER_HOLD_S:
+                    self._halting = True             # ISC-37; anything shorter does nothing (ISC-38)
+            elif press.button is Button.QUIET:
+                self.quiet = not self.quiet
+            elif press.button is Button.SKIP:
+                if self.subband.pending is not None:
+                    self.subband.cancel()
+                    self._pending = None
+                else:
+                    skip = True
+            elif press.button is Button.ACCEPT:
+                buzz += await self._accept(now, inp)
+
+        if inp.radio_state is not None:
+            self.subband.observe(inp.radio_state, now)
+        if await self.subband.tick(now) is Outcome.TUNED:
+            buzz.append("tuned")
+            self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
+
+        proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip)
+        if proposal.changed and proposal.proposal is not None:
+            buzz.append("repeater_ahead")
+
+        if inp.fix is not None:
+            self._ever_fix = self._had_fix = True
+        elif self._had_fix:
+            self._had_fix = False
+            buzz.append("attention")                 # the fix just went stale
+
+        event = self.drive_end.update(now, inp.fix)
+        if event == "countdown":
+            buzz.append("shutting_down")
+            self._countdown_buzz_at = now
+        elif event == "halt":
+            self._halting = True
+        elif self.drive_end.counting and now - self._countdown_buzz_at >= COUNTDOWN_REPEAT_S:
+            buzz.append("shutting_down")
+            self._countdown_buzz_at = now
+
+        halt_now = self._halting and not self._halt_sent
+        if halt_now:
+            self._halt_sent = True
+            self.tracker.close_all(mode)
+            self.log.end_session()
+
+        state = self._state(now, inp, proposal)
+        return Output(state, () if self.quiet else tuple(buzz), halt_now)
+
+    async def _accept(self, now: float, inp: Inputs) -> list[str]:
+        target = self._last_proposal       # what the screen showed when the button was pressed
+        if target is None or inp.mode is not Mode.FULL:
+            return []                                # collect mode: no button sends anything (ISC-55)
+        listing = self.listings[target.listing_id]
+        request = tune_request(listing, self.profile, tone_confirmed=target.tone_confirmed,
+                               label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
+        self._pending = target
+        outcome = await self.subband.accept(request, now)
+        if outcome is Outcome.TUNED:
+            self._tuned, self._tuned_until, self._pending = target, now + TUNED_SHOW_S, None
+            return ["tuned"]
+        if outcome is Outcome.NOT_YET:
+            return ["not_yet"]
+        self._pending = None
+        return ["attention"] if outcome is Outcome.FAILED else []
+
+    def _state(self, now: float, inp: Inputs, proposal) -> ScoutState:
+        self._last_proposal = proposal.proposal
+        if self._halting:
+            phase = Phase.SHUTTING_DOWN
+        elif self.drive_end.counting:
+            phase = Phase.COUNTDOWN
+        elif inp.fix is None:
+            phase = Phase.STARTING if not self._ever_fix and now - self._started < STARTING_GRACE_S else Phase.NO_POSITION
+        elif self.subband.pending is not None:
+            phase = Phase.NOT_YET
+        elif self._tuned is not None and now < self._tuned_until:
+            phase = Phase.TUNED
+        elif proposal.proposal is not None:
+            phase = Phase.PROPOSING
+        else:
+            phase = Phase.WATCHING
+        shown = {Phase.NOT_YET: self._pending, Phase.TUNED: self._tuned}.get(phase, proposal.proposal)
+        fix = inp.fix
+        return ScoutState(
+            phase=phase, mode=inp.mode,
+            health=Health(gps_fix_age_s=inp.fix_age_s, radio=inp.link, sdr=inp.sdr,
+                          radio_name=self.profile.name.split()[-1] if inp.link is Link.OK else None),
+            proposal=shown, same_frequency=proposal.same_frequency if phase is Phase.PROPOSING else (),
+            more_candidates=proposal.more_candidates, targets_ahead=proposal.targets_ahead,
+            position=None if fix is None else Position(fix.lat, fix.lon, fix.speed_mps, fix.track_deg),
+            countdown_s=self.drive_end.remaining(now), quiet=self.quiet, night=inp.night,
+            not_yet_reason=self.subband.blocked(now) if phase is Phase.NOT_YET else None,
+            listings_count=len(self.listings),
+            notes={"countdown_reason": self.drive_end.reason} if phase is Phase.COUNTDOWN else {})
