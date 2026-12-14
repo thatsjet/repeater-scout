@@ -1,0 +1,21 @@
+[Unit]
+Description=Repeater Scout
+Documentation=file://@REPO@/README.md
+After=network.target gpsd.socket rtl-tcp.service
+Wants=gpsd.socket rtl-tcp.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@REPO@
+ExecStart=/usr/bin/python3 -m scout.daemon
+Restart=on-failure
+RestartSec=5
+# Lets the phone view listen on port 80 without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+# Give it time to close the drive's log before the system stops it.
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

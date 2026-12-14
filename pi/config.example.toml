@@ -1,0 +1,41 @@
+# Repeater Scout's settings. Everything here has a default; uncomment a line
+# to change it. The service reads this file at start:
+#   sudo systemctl restart repeater-scout
+
+[radio]
+# profile = "id-5100a"
+# The radio's CI-V cable. Empty means collect mode only. Find yours with:
+#   ls -l /dev/serial/by-id/
+# civ_device = "/dev/serial/by-id/usb-..."
+# civ_address = 0x8C
+# civ_baud = 19200
+
+[sdr]
+# enabled = true
+# gain_db = 20.0        # bench tests: 40 dB and up overloads the SDR indoors
+# threshold_db = 10.0   # how far above the noise floor counts as a signal
+
+[proposer]
+# lookahead_km = 80.0
+# cone_deg = 60.0       # "ahead" is within this many degrees of your direction of travel
+# hold_s = 20.0         # a new best must stay best this long before it's proposed
+# propose_unconfirmed = false
+
+[coverage]
+# How close you must be to expect to hear a repeater. First guesses: tune them
+# from real drives.
+# two_m_km = 40.0
+# seventy_cm_km = 30.0
+# approximate_extra_km = 10.0
+# min_silent_dwell_s = 300.0
+
+[headunit]
+# device = ""           # empty: the head unit is found under /dev/serial/by-id/
+
+[phoneview]
+# enabled = true
+# port = 80
+
+[drive_end]
+# parked_min = 15.0
+# countdown_s = 60.0
