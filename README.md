@@ -79,7 +79,7 @@ Repeater Scout reads both files. The group list carries each repeater's position
 python3 -m scout.listings import exports/<the CSV> exports/<the group list>
 ```
 
-It keeps every listing in the pair, whatever its band or mode, in `data/listings.sqlite`, which git ignores, and refuses a pair whose rows don't match. Importing a newer export of the same route updates its listings in place. The step-by-step guide, `docs/data-setup.md`, is still to be written.
+It keeps every listing in the pair, whatever its band or mode, in `data/listings.sqlite`, which git ignores, and refuses a pair whose rows don't match. Importing a newer export of the same route updates its listings in place. [`docs/data-setup.md`](docs/data-setup.md) walks a new user through all of it, step by step.
 
 ## Open questions
 

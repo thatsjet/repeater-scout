@@ -25,7 +25,7 @@ The CI-V cable is the only part on the shopping list the January drive doesn't n
 
 **While parts are on the way:**
 
-- Do step 0. Everything it needs is already on hand, and its result decides whether the cheap limiter is enough.
+- Do step 0. Everything it needs is already on hand, and its result decides whether the limiter is enough.
 - Hold the G1 design review for the head unit (screen layout and button set). The head unit's firmware and enclosure both wait on it (ISC-40), and it needs no parts.
 
 ## Tools and small parts
@@ -68,7 +68,7 @@ flowchart TB
 
     radio["Icom ID-5100A<br/>SP2 jack"]
 
-    icomAnt -.-|"as far apart as the roof allows (~8 ft)<br/>isolation of at least 33 dB, step 0"| magMount
+    icomAnt -.-|"as far apart as the roof allows (~8 ft)<br/>isolation of at least 20 dB, step 0"| magMount
     radio ---|"coax"| icomAnt
     magMount -->|"coax (SMA), flat door<br/>pass-through if needed"| limiter
     limiter --> sdr
@@ -102,12 +102,14 @@ The Pi's 40-pin GPIO header carries nothing. The SSD kit's stacking header passe
 
 This step comes first because everything it needs is on hand, and its result can change what you buy. It's ISC-33. Each transmitter needs a passing measurement before any drive with it in the truck: the ID-5100 (connected or not) and the ID-52A handheld. If the ID-52A comes on the January drive, this gates January too.
 
-**Why:** the roof antenna picks up whatever a transmitter's antenna fails to isolate from it. The cheap limiter protects the SDR, but it only survives +20 dBm itself. The pass mark keeps 6 dB of margin under that, so the power at the SDR end must be +14 dBm or less, **at both 146 and 446 MHz**:
+**Why:** the roof antenna picks up whatever a transmitter's antenna fails to isolate from it. The limiter protects the SDR, but it has a maximum input of its own: the Mini-Circuits VLM-33-S+ is rated for 2 W (+33 dBm). The pass mark keeps 6 dB of margin under that, so the power at the SDR end must be +27 dBm or less, **at both 146 and 446 MHz**:
 
 | Transmitter | Max output | Isolation needed |
 |-------------|------------|------------------|
-| ID-5100 | 50 W (+47 dBm) | at least 33 dB |
-| ID-52A | 5 W (+37 dBm) | at least 23 dB |
+| ID-5100 | 50 W (+47 dBm) | at least 20 dB |
+| ID-52A | 5 W (+37 dBm) | at least 10 dB |
+
+These numbers assume the +33 dBm rating, which came from search results: check it on the datasheet when the limiter arrives. A cheap +20 dBm limiter would need 13 dB more isolation, 33 dB and 23 dB.
 
 Don't plan on shutting the scout down to transmit. The limiter needs no power, and the RF reaches it and the SDR whether the Pi is on or off. Leave it running: ISC-56 marks the seconds your transmission clips the SDR as blinded.
 
@@ -120,7 +122,7 @@ Don't plan on shutting the scout down to transmit. The limiter needs no power, a
 7. Read S21 (LOGMAG) at 146 MHz and at 446 MHz. Isolation is the S21 reading with its minus sign dropped: S21 of −31 dB means 31 dB of isolation.
 8. Record the readings in `docs/rf-isolation.md` with this table:
 
-   | Date | Transmitter and spot | Roof antenna position | S21 at 146 MHz | S21 at 446 MHz | Power at the SDR end (max output − isolation) | Pass (≤ +14 dBm)? |
+   | Date | Transmitter and spot | Roof antenna position | S21 at 146 MHz | S21 at 446 MHz | Power at the SDR end (max output − isolation) | Pass (≤ +27 dBm)? |
    |------|----------------------|-----------------------|----------------|----------------|-----------------------------------------------|-------------------|
 
 **If it fails:** first try the far front corner of the roof and measure again. If the ID-5100 still fails, the ISA's options are a higher-power limiter or a coax relay that disconnects the SDR whenever it transmits. A relay can't help with the ID-52A, because nothing tells the Pi when it keys, so its options are a higher-power limiter or leaving it home. Whichever you choose, the SDR doesn't ride on the roof antenna with a transmitter aboard until that transmitter's measurement passes.
@@ -281,60 +283,48 @@ fused plug (swap in a 5 A fuse) ---- + lead ---- splice ---- converter IN +
 
 ## Step 3: SDR and GPS
 
-**Parts:** NESDR SMArt v5, RF limiter, 6 in USB extension, GPS dongle, and the mag mount, set on a metal sheet near a window for now.
+**Parts:** NESDR SMArt v5, the Mini-Circuits VLM-33-S+ limiter, 6 in USB extension, GPS dongle, and the mag mount, set on a metal sheet near a window for now.
 
-**The RF chain:** antenna coax → limiter → the SDR's SMA input. Keep the limiter right at the SDR. If it's marked IN and OUT, IN faces the antenna. Finger-tight is enough for SMA.
+**The RF chain:** antenna coax → limiter → the SDR's SMA input. The VLM-33-S+'s female end faces the antenna and its male end screws straight onto the SDR, so it needs no jumper. Finger-tight is enough for SMA.
 
-**Software:**
+**Software.** [`pi/sdr-gps-setup.sh`](../pi/sdr-gps-setup.sh) does the setup, and it's safe to run again:
+
+- It installs rtl-sdr, gpsd, gpsd-tools (which has `cgps`), chrony and sox. It skips gpsd-clients, which would pull in about 130 desktop packages.
+- It blocks the TV-tuner driver that would otherwise claim the SDR.
+- It points gpsd at the GPS dongle's stable name under `/dev/serial/by-id/`, not `/dev/ttyACM0`. The head unit and the CI-V cable are serial devices too, and their numbers can swap between boots.
+- It has chrony take the time from gpsd, since there's no internet on the road. The setting goes in `/etc/chrony/conf.d/gps.conf`.
+
+With the SDR and GPS plugged in, run this from the repo on the Mac:
 
 ```bash
-sudo apt install rtl-sdr gpsd gpsd-clients chrony sox
-rtl_test -t
+scp pi/sdr-gps-setup.sh <you>@scout.local:
+ssh -t <you>@scout.local sudo ./sdr-gps-setup.sh
+ssh <you>@scout.local rtl_test -t
 ```
 
-`rtl_test -t` should find the dongle and name its R820T/R860 tuner. If it says the kernel driver is active instead, block the TV-tuner driver and reboot:
+The script uses the one device under `/dev/serial/by-id/` whose name contains "GPS". If it finds none, or more than one, it stops; run it again with the path, `sudo ./sdr-gps-setup.sh /dev/serial/by-id/<your GPS>`.
 
-```bash
-echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
-```
+`rtl_test -t` should find the dongle and name its R820T tuner. Its "PLL not locked" and "No E4000 tuner found" lines are normal for this tuner. The TV-tuner driver can stay loaded until the next reboot, which is fine: the SDR software detaches it when it opens the dongle.
 
 **Checks:**
 
-1. **Frequency accuracy.** Run `rtl_test -p` for about 10 minutes. With the 0.5 ppm TCXO the reading should settle near 0. Record it.
+1. **Frequency accuracy.** Run `rtl_test -p` for about 10 minutes. With the 0.5 ppm TCXO the reading should settle near 0; the reference build settled at 0 to −1 ppm. Record it.
 2. **Hear something that's always on.** NOAA Weather Radio broadcasts continuously on one of 162.400 to 162.550 MHz. Save 30 seconds to a file and play it on the Mac with `afplay`:
 
    ```bash
-   rtl_fm -f 162.55M -M fm -s 24k -g 30 | sox -t raw -r 24000 -e signed -b 16 -c 1 - wx.wav trim 0 30
+   rtl_fm -f 162.55M -M fm -s 24k -g 20 | sox -t raw -r 24000 -e signed -b 16 -c 1 - wx.wav trim 0 30
    ```
 
+   Indoors, gain 40 and up overloads the SDR with FM broadcast stations, so start at 20 and go no higher than 30. If the recording is still garbled, take the limiter out and try again. The reference build's first limiter was faulty: one way round it cut signals by 29 to 44 dB, by a different amount each time it was reconnected.
 3. **See the 2 m band.** This sweep logs carriers across the 2 m band:
 
    ```bash
-   rtl_power -f 144M:148M:10k -g 30 -i 10 -e 2m survey.csv
+   rtl_power -f 144M:148M:10k -g 20 -i 10 -e 2m survey.csv
    ```
 
-   Local repeaters show up as peaks.
+   Local repeaters show up as peaks. Evenly spaced peaks about 0.5 MHz apart are the SDR's own spurs, not repeaters.
 
-**GPS:**
-
-1. Find the dongle's stable name with `ls -l /dev/serial/by-id/`. Use that path, not `/dev/ttyACM0`: the head unit and the CI-V cable are serial devices too, and their numbers can swap between boots.
-2. Set `/etc/default/gpsd`:
-
-   ```bash
-   DEVICES="/dev/serial/by-id/usb-<your GPS>"
-   GPSD_OPTIONS="-n"
-   USBAUTO="false"
-   ```
-
-3. Run `sudo systemctl restart gpsd` and then `cgps -s`. A cold start can take a few minutes near a window.
-
-**Set the clock from GPS.** There's no internet on the road, so chrony takes its time from gpsd. Add this line to `/etc/chrony/chrony.conf` and restart chrony:
-
-```
-refclock SHM 0 refid GPS precision 1e-1 delay 0.2
-```
-
-Then `chronyc sources` lists `GPS` once there's a fix.
+**GPS fix:** run `cgps -s` on the scout. A cold start can take a few minutes near a window, and indoors away from one it may never get a fix. Once it has one, `chronyc sources` lists `GPS`.
 
 **Done when:**
 
