@@ -14,7 +14,7 @@ from enum import Enum
 from scout.config import Config
 from scout.driveend import DriveEnd
 from scout.liveness import liveness
-from scout.observations import ObservationLog, PassTracker
+from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
 from scout.proposer import Proposer, ProposerConfig
 from scout.radio.driver import RadioState, tune_request
@@ -104,6 +104,8 @@ class ScoutCore:
         self._halting = False
         self._halt_sent = False
         self._last_proposal: Target | None = None
+        self._blind_since: str | None = None
+        self._blind_reason = "clipping"
 
     async def step(self, now: float, inp: Inputs) -> Output:
         buzz: list[str] = []
@@ -124,12 +126,15 @@ class ScoutCore:
                 confirmed_ids.add(listing_id)
         self.confirmed_now |= confirmed_ids
 
-        if stamp is not None and not inp.blinded:
+        transmitting = inp.mode is Mode.FULL and inp.radio_state is not None and bool(inp.radio_state.transmitting)
+        blinded = inp.blinded or transmitting     # ISC-56: the radio's TX state in full mode, clipping in either
+        self._log_blinding(blinded, "transmitting" if transmitting else "clipping")
+        if stamp is not None and not blinded:
             for hz, snr in inp.heard.items():
                 if now - self._last_heard.get(hz, float("-inf")) > DETECTION_GAP_S:
                     self.log.record_detection("sdr", mode, hz, snr, stamp)
                 self._last_heard[hz] = now
-        self.tracker.update(now, stamp, mode, inp.blinded, set() if inp.blinded else set(inp.heard), confirmed_ids)
+        self.tracker.update(now, stamp, mode, blinded, set() if blinded else set(inp.heard), confirmed_ids)
 
         if now - self._live_at >= LIVENESS_REFRESH_S:
             self.live, self._live_at = liveness(self.log.path), now
@@ -188,6 +193,16 @@ class ScoutCore:
 
         state = self._state(now, inp, proposal)
         return Output(state, () if self.quiet else tuple(buzz), halt_now)
+
+    def _log_blinding(self, blinded: bool, reason: str) -> None:
+        """Records each blinded stretch once it ends, with why (ISC-56)."""
+        if blinded and self._blind_since is None:
+            self._blind_since, self._blind_reason = utc_now(), reason
+        elif blinded and reason == "transmitting":
+            self._blind_reason = reason
+        elif not blinded and self._blind_since is not None:
+            self.log.record_blinded(self._blind_since, utc_now(), self._blind_reason)
+            self._blind_since = None
 
     async def _accept(self, now: float, inp: Inputs) -> list[str]:
         target = self._last_proposal       # what the screen showed when the button was pressed

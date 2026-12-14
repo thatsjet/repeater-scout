@@ -177,6 +177,31 @@ class StepTest(unittest.TestCase):
         self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
         self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
 
+    def test_transmitting_blinds_the_sdr_in_full_mode(self):  # ISC-56
+        core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        tx = RadioState(True, 1, 1, sub_squelch_open=False, transmitting=True)
+
+        async def go():
+            for t in range(5):
+                await core.step(float(t), Inputs(fix=near_a, heard={A.output_hz: 30.0}, radio_state=tx,
+                                                 mode=Mode.FULL, link=Link.OK))
+            await core.step(5.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK))
+        asyncio.run(go())
+        con = sqlite3.connect(self.log.path)
+        try:
+            detections = con.execute("SELECT count(*) FROM detections").fetchone()[0]
+            blinded = con.execute("SELECT reason FROM blinded").fetchall()
+        finally:
+            con.close()
+        self.assertEqual((detections, blinded), (0, [("transmitting",)]))
+        core.tracker.close_all("full")
+        con = sqlite3.connect(self.log.path)
+        try:
+            self.assertEqual(con.execute("SELECT count(*) FROM passes WHERE result = 'heard'").fetchone()[0], 0)
+        finally:
+            con.close()
+
     def test_quiet_silences_the_buzzer_until_pressed_again(self):  # ISC-70
         self.step(0, self.parked(0))
         out = self.step(1, None, [Press(Button.QUIET)])
