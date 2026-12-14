@@ -61,7 +61,7 @@ class HeadUnitConfig:
 class PhoneViewConfig:
     enabled: bool = True
     bind: str = "0.0.0.0"
-    port: int = 8080
+    port: int = 80                  # the service gets permission to bind it; tests use other ports
 
 
 @dataclass(frozen=True)
