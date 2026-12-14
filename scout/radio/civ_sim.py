@@ -1,0 +1,204 @@
+"""A simulated ID-5100A that speaks CI-V over a pseudo-terminal, so tests drive
+the real ID5100Driver through a real serial port before the radio is on the
+bench (ISC-53, ISC-65).
+
+It follows the Full Manual: an A band and a B band, one of them MAIN in
+Dualwatch, every command acting on MAIN, NG for any command it doesn't know,
+the echo of every frame on the one-wire bus, and the USA version's Auto
+Repeater function, which sets duplex when the frequency changes (on for
+duplex by default). Where the manual is silent it guesses, and docs/civ.md
+lists the guesses: it refuses writes while transmitting, and reports an RF
+power meter reading above 0 only while transmitting.
+
+It logs every frame it receives with the band that was MAIN when the frame
+arrived, so a test can prove what reached which band (ISC-30, ISC-31, ISC-65).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import tty
+from dataclasses import dataclass, field
+
+from scout.radio import civ
+from scout.radio.driver import RadioError
+from scout.radio.serial_port import SerialPort
+
+MODES = {b"\x05\x01": "FM", b"\x05\x02": "FM-N", b"\x17\x01": "DV", b"\x02\x01": "AM", b"\x02\x02": "AM-N"}
+MODE_BYTES = {name: code for code, name in MODES.items()}
+DUPLEX = {0x10: "simplex", 0x11: "DUP-", 0x12: "DUP+"}
+DUPLEX_CODES = {name: code for code, name in DUPLEX.items()}
+RX_HZ = ((118_000_000, 174_000_000), (375_000_000, 550_000_000))
+AUTO_REPEATER = ((145_200_000, 145_495_000, "DUP-"), (146_610_000, 146_995_000, "DUP-"),
+                 (147_000_000, 147_395_000, "DUP+"), (442_000_000, 444_995_000, "DUP+"),
+                 (447_000_000, 449_995_000, "DUP-"))
+
+READ, WRITE, SELECT, REFUSED = "read", "write", "select", "refused"
+
+
+@dataclass
+class Band:
+    hz: int
+    mode: str = "FM"
+    duplex: str = "simplex"
+    offset_hz: int = 600_000
+    tone: int = 0                 # the 16 5D tone setting: 0 off, 1 TONE, 3 DTCS, 6 DTCS(T)...
+    ctcss_hz: float = 88.5
+    dtcs: str = "023"
+    dtcs_polarity: int = 0        # the first byte of 1B 02: transmit and receive polarity
+    dv_squelch: int = 0           # 16 5B: 0 off, 1 DSQL, 2 CSQL
+    ur: str = "CQCQCQ  "
+    rpt1: str = " " * 8
+    rpt2: str = " " * 8
+    vfo: bool = True
+    squelch_open: bool = False
+
+
+@dataclass(frozen=True)
+class Received:
+    payload: bytes   # command, subcommand and data
+    main: str        # the band that was MAIN when the frame arrived: "A" or "B"
+    kind: str        # READ, WRITE (changes a setting), SELECT (moves MAIN) or REFUSED
+
+
+@dataclass
+class CivSimulator:
+    address: int = 0x8C
+    echo: bool = True             # a CT-17 or USB cable echoes; Bluetooth doesn't by default
+    main: str = "A"
+    dualwatch: bool = True
+    transmitting: bool = False
+    answering: bool = True        # False: the radio is off or its end of the cable is out
+    firmware_e3: bool = True      # False: before Release E3, which added 07 alone and 16 5D
+    silent_from: bytes | None = None    # stop answering when a command starting with these bytes arrives
+    missing: frozenset[bytes] = frozenset()   # answer NG to any command starting with these bytes
+    bands: dict[str, Band] = field(default_factory=lambda: {"A": Band(146_520_000), "B": Band(446_000_000)})
+    log: list[Received] = field(default_factory=list)
+    path: str = ""
+
+    async def __aenter__(self) -> CivSimulator:
+        master, self._slave = os.openpty()
+        tty.setraw(self._slave)
+        os.set_blocking(master, False)
+        self.path = os.ttyname(self._slave)
+        self._port = SerialPort(master)
+        self._task = asyncio.create_task(self._serve())
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        self.unplug()
+        await asyncio.gather(self._task, return_exceptions=True)
+        os.close(self._slave)
+
+    def unplug(self) -> None:
+        """Pulls the cable at the Pi's end: the serial device stops working."""
+        self._task.cancel()
+        self._port.close()
+
+    async def _serve(self) -> None:
+        while True:
+            try:
+                chunk = await self._port.read_until(civ.END, None)
+                if self.echo:
+                    await self._port.write(chunk)
+            except OSError:
+                return
+            frame = civ.decode(chunk)
+            if frame is None or frame.to != self.address:
+                continue
+            if self.silent_from is not None and frame.payload.startswith(self.silent_from):
+                self.answering = False
+            if not self.answering:
+                continue
+            main = self.main
+            try:
+                kind, reply = self._handle(frame.payload)
+            except (RadioError, ValueError):
+                kind, reply = REFUSED, civ.NG
+            self.log.append(Received(frame.payload, main, kind))
+            await self._port.write(civ.Frame(frame.sender, self.address, reply).encode())
+
+    def _handle(self, p: bytes) -> tuple[str, bytes]:
+        if any(p.startswith(m) for m in self.missing):
+            return REFUSED, civ.NG
+        if not self.firmware_e3 and (p == b"\x07" or p.startswith(b"\x16\x5d")):
+            return REFUSED, civ.NG
+        band = self.bands[self.main]
+        reply = self._read(band, p)
+        if reply is not None:
+            return READ, p + reply
+        if self.transmitting and p != b"\x1c\x00\x00":
+            return REFUSED, civ.NG
+        match p[:1], p[1:]:
+            case b"\x05", data if len(data) == 5 and any(lo <= civ.freq_from(data) <= hi for lo, hi in RX_HZ):
+                band.hz = civ.freq_from(data)
+                self._auto_repeater(band)
+            case b"\x06", data if data in MODES:
+                band.mode = MODES[data]
+            case b"\x07", b"":
+                band.vfo = True
+            case b"\x07", b"\xd0" | b"\xd1" as data:
+                self.main = "A" if data == b"\xd0" else "B"
+                return SELECT, civ.OK
+            case b"\x0d", data if len(data) == 3:
+                band.offset_hz = civ.offset_from(data)
+            case b"\x0f", data if len(data) == 1 and data[0] in DUPLEX:
+                band.duplex = DUPLEX[data[0]]
+            case b"\x16", data if len(data) == 2 and data[0] == 0x59 and data[1] < 2:
+                self.dualwatch = bool(data[1])
+            case b"\x16", data if len(data) == 2 and data[0] == 0x5B and data[1] < 3:
+                band.dv_squelch = data[1]
+            case b"\x16", data if len(data) == 2 and data[0] == 0x5D and data[1] < 10:
+                band.tone = data[1]
+            case b"\x1b", data if len(data) == 4 and data[0] == 0x00:
+                band.ctcss_hz = civ.from_bcd(data[1:]) / 10
+            case b"\x1b", data if len(data) == 4 and data[0] == 0x02:
+                text = data[1:].hex()
+                band.dtcs_polarity, band.dtcs = int(text[:2], 16), text[3:]
+            case b"\x1c", b"\x00\x00" | b"\x00\x01" as data:
+                self.transmitting = data == b"\x00\x01"
+            case b"\x1f", data if len(data) == 25 and data[0] == 0x01:
+                calls = data[1:].decode("ascii")
+                band.ur, band.rpt1, band.rpt2 = calls[:8], calls[8:16], calls[16:]
+            case _:
+                return REFUSED, civ.NG
+        return WRITE, civ.OK
+
+    def _read(self, band: Band, p: bytes) -> bytes | None:
+        """The value a read command returns, or None if p isn't a read."""
+        match p:
+            case b"\x03":
+                return civ.freq_bytes(band.hz)
+            case b"\x04":
+                return MODE_BYTES[band.mode]
+            case b"\x0c":
+                return civ.offset_bytes(band.offset_hz)
+            case b"\x0f":
+                return bytes((DUPLEX_CODES[band.duplex],))
+            case b"\x15\x01":
+                return b"\x01" if band.squelch_open else b"\x00"
+            case b"\x15\x11":
+                return civ.bcd(255 if self.transmitting else 0, 4)
+            case b"\x16\x59":
+                return bytes((self.dualwatch,))
+            case b"\x16\x5b":
+                return bytes((band.dv_squelch,))
+            case b"\x16\x5d":
+                return bytes((band.tone,))
+            case b"\x1b\x00":
+                return civ.tone_bytes(band.ctcss_hz)
+            case b"\x1b\x02":
+                return bytes.fromhex(f"{band.dtcs_polarity:02x}0{band.dtcs}")
+            case b"\x1c\x00":
+                return bytes((self.transmitting,))
+            case b"\x1f\x01":
+                return (band.ur + band.rpt1 + band.rpt2).encode("ascii")
+        return None
+
+    @staticmethod
+    def _auto_repeater(band: Band) -> None:
+        duplex = next((d for lo, hi, d in AUTO_REPEATER if lo <= band.hz <= hi), "simplex")
+        band.duplex = duplex
+        if duplex != "simplex":
+            band.offset_hz = 600_000 if band.hz < 300_000_000 else 5_000_000
