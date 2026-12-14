@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scout import listings  # noqa: E402
+from scout import geo, listings, routes  # noqa: E402
 from scout.listings import ImportRefused, import_route  # noqa: E402
 
 CSV_HEADER = ["Output Freq", "Input Freq", "Offset", "Uplink Tone", "Downlink Tone", "Call",
@@ -176,6 +176,25 @@ class ListingsImportTest(unittest.TestCase):
         self.assertIn("Imported 9 listings (9 new, 0 already there).", out.getvalue())
         self.assertIn("now holds 9: 1 on 6 m, 3 on 2 m, 5 on 70 cm.", out.getvalue())
         self.assertIn("Data courtesy of RepeaterBook.com.", out.getvalue())
+        self.assertIn("No saved route to check this import against.", out.getvalue())
+
+    def test_command_line_checks_the_import_against_each_saved_route(self):
+        # ISC-72: a route the import covers, and one a Route Search on other roads would miss
+        near = tuple(geo.destination(45.0, -122.2, 0, km * 1000) for km in range(31))
+        far = tuple(geo.destination(42.0, -100.0, 90, km * 1000) for km in range(101))
+        routes.save(routes.Route("covered", (near,), ()), self.db.parent / "routes")
+        routes.save(routes.Route("elsewhere", (far,), ()), self.db.parent / "routes")
+        csv_path, group_path = self.write_route()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db)])
+        self.assertEqual(code, 0)
+        self.assertIn("Route covered: a repeater is within 25 km (16 mi) of the road along 30 of its 30 km (100%).",
+                      out.getvalue())
+        self.assertIn("Route elsewhere: a repeater is within 25 km (16 mi) of the road along 0 of its 100 km (0%).",
+                      out.getvalue())
+        self.assertIn("    km 0 to 100 (100 km), from 42.000,-100.000 to ", out.getvalue())
+        self.assertNotIn("No saved route", out.getvalue())
 
     def test_command_line_refusal_exits_1_with_the_reason(self):
         csv_path, _ = self.write_route()
