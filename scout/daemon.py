@@ -160,9 +160,12 @@ class Scout:
             from scout.sdr import Discovery, RtlTcpClient
         except ImportError:
             return
+        from scout.listen import Listener
         s = self.cfg.sdr
         client = RtlTcpClient(s.rtl_tcp_host, s.rtl_tcp_port, gain_tenths_db=int(s.gain_db * 10))
         discovery = Discovery(client, threshold_db=s.threshold_db, dwell_s=s.dwell_s)
+        confirmer = self.build_confirmer()
+        listener = Listener(client, confirmer) if confirmer is not None else None
         while not self.stop.is_set():
             try:
                 heard, blinded = await discovery.sweep(self._sdr_targets())
@@ -176,7 +179,32 @@ class Scout:
             self.gathered.blinded = self.gathered.blinded or blinded
             for hz, reading in heard.items():
                 self.gathered.heard[hz] = max(reading.snr_db, self.gathered.heard.get(hz, -999.0))
+            if listener is not None and heard and not blinded:
+                try:
+                    found = await listener.after_sweep(heard, self._candidates_by_hz(heard), self.core.confirmed_now)
+                except (OSError, asyncio.IncompleteReadError, RuntimeError) as e:
+                    log.warning("listening for an ID failed (%s)", e)
+                    continue
+                self.gathered.confirmations.extend(found)
         await client.close()
+
+    def _candidates_by_hz(self, heard) -> dict[int, list]:
+        """The listings near enough to be what was heard, by output frequency."""
+        fix = self.position.last()
+        reach = self.cfg.proposer.lookahead_km * 1000
+        out: dict[int, list] = {}
+        for x in self.listings:
+            if x.output_hz in heard and (fix is None or geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= reach):
+                out.setdefault(x.output_hz, []).append(x)
+        return out
+
+    def build_confirmer(self):
+        """The audio confirmer from the ID and tone modules, or None when they aren't installed."""
+        try:
+            from scout.confirm import build
+        except ImportError:
+            return None
+        return build(self.cfg)
 
     def press(self, button: Button, held_s: float) -> None:
         """Called by the head unit link for each button press."""
