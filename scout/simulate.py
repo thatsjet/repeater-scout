@@ -75,18 +75,36 @@ class FakeGpsd:
             pass
 
 
+_NOISE = None   # one second of complex noise, made once and reused
+
+
+def _noise(n: int, start: int):
+    global _NOISE
+    if _NOISE is None:
+        rng = np.random.default_rng(1)
+        _NOISE = (rng.normal(0, 1, SAMPLE_RATE) + 1j * rng.normal(0, 1, SAMPLE_RATE)).astype(np.complex64)
+    start %= len(_NOISE)
+    idx = (start + np.arange(n)) % len(_NOISE)
+    return _NOISE[idx]
+
+
 def u8_iq(center_hz: int, carriers: list[tuple[int, float | None]], seconds: float, t0: float = 0.0,
           noise: float = 0.02, amplitude: float = 0.3, deviation_hz: float = 600.0) -> bytes:
-    """8-bit IQ as rtl_tcp sends it: each carrier FM-modulated by its CTCSS tone."""
+    """8-bit IQ as rtl_tcp sends it: each carrier FM-modulated by its CTCSS
+    tone. Carriers share the amplitude budget, so a handful together don't
+    overflow the 8-bit samples the way a strong nearby transmitter would."""
     n = int(SAMPLE_RATE * seconds)
-    t = t0 + np.arange(n) / SAMPLE_RATE
-    rng = np.random.default_rng()
-    x = (rng.normal(0, noise, n) + 1j * rng.normal(0, noise, n)).astype(np.complex64)
+    k = np.arange(n, dtype=np.float32) / np.float32(SAMPLE_RATE)       # 0 .. seconds, small: float32 is enough
+    x = _noise(n, int(t0 * SAMPLE_RATE)) * np.float32(noise)
+    each = np.float32(min(amplitude, 0.8 / max(1, len(carriers))))
+    two_pi = 2 * np.pi
     for f, tone in carriers:
-        phase = 2 * np.pi * (f - center_hz) * t
+        df = f - center_hz
+        phase = np.float32((two_pi * df * t0) % two_pi) + np.float32(two_pi * df) * k   # wrapped start phase
         if tone:
-            phase = phase + deviation_hz / tone * np.sin(2 * np.pi * tone * t)
-        x += amplitude * np.exp(1j * phase)
+            start = np.float32((two_pi * tone * t0) % two_pi)
+            phase += np.float32(deviation_hz / tone) * np.sin(start + np.float32(two_pi * tone) * k)
+        x = x + each * (np.cos(phase) + 1j * np.sin(phase)).astype(np.complex64)
     out = np.empty(2 * n, dtype=np.uint8)
     out[0::2] = np.clip(np.round(127.5 + 127.5 * x.real), 0, 255)
     out[1::2] = np.clip(np.round(127.5 + 127.5 * x.imag), 0, 255)
@@ -146,3 +164,53 @@ def near_carriers(truck: Truck, listings: list, radius_m: float = 25_000.0) -> C
         return [(x.output_hz, tone_of(x)) for x in listings
                 if geo.distance_m(truck.lat, truck.lon, x.latitude, x.longitude) <= radius_m]
     return carriers
+
+
+def route_path(listings: list, every: int = 8) -> list[tuple[float, float]]:
+    """A rough path through the listings, north to south, smoothed by
+    averaging runs of them."""
+    pts = sorted(((x.latitude, x.longitude) for x in listings), key=lambda p: -p[0])
+    path = []
+    for i in range(0, len(pts), every):
+        run = pts[i:i + every]
+        path.append((sum(p[0] for p in run) / len(run), sum(p[1] for p in run) / len(run)))
+    return path
+
+
+async def serve(listings: list, speedup: float, gps_port: int, rtl_port: int, radius_km: float = 25.0) -> None:
+    """Runs the stand-in gpsd and rtl_tcp on localhost until the truck reaches
+    the end of the route."""
+    truck = Truck(route_path(listings), speed_mps=27.0, sim_speed_mps=27.0 * speedup)
+    gps = await asyncio.start_server(FakeGpsd(truck).handle, "127.0.0.1", gps_port)
+    rtl = await asyncio.start_server(FakeRtlTcp(near_carriers(truck, listings, radius_km * 1000)).handle,
+                                     "127.0.0.1", rtl_port)
+    print(f"simulating: {len(truck.path)} waypoints at {speedup:g}x", flush=True)
+    try:
+        while not truck.done:
+            await asyncio.sleep(1.0)
+        await asyncio.sleep(5.0)
+        print("simulated truck reached the end of the route", flush=True)
+    finally:
+        gps.close()
+        rtl.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    from pathlib import Path
+
+    from scout import listings as listings_module
+    parser = argparse.ArgumentParser(prog="python3 -m scout.simulate",
+                                     description="Stand-in gpsd and rtl_tcp for a simulated drive.")
+    parser.add_argument("--listings", type=Path, default=listings_module.DEFAULT_DB)
+    parser.add_argument("--speedup", type=float, default=20.0)
+    parser.add_argument("--gps-port", type=int, required=True)
+    parser.add_argument("--rtl-port", type=int, required=True)
+    args = parser.parse_args(argv)
+    asyncio.run(serve(listings_module.load(args.listings), args.speedup, args.gps_port, args.rtl_port))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

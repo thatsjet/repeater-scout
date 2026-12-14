@@ -227,7 +227,7 @@ class Scout:
                         self.gathered.confirmations.extend(found)
                 except (OSError, EOFError, TimeoutError, ConnectionError, asyncio.IncompleteReadError) as e:
                     if not down:
-                        log.warning("SDR unavailable (%s); retrying every 5 s", e)   # once per outage
+                        log.warning("SDR unavailable (%r); retrying every 5 s", e)   # once per outage
                         down = True
                     await client.close()
                     await asyncio.sleep(5.0)

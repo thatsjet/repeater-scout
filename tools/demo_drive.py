@@ -3,12 +3,13 @@
 
 A stand-in gpsd drives a path through your imported listings (north to
 south), sped up, and a stand-in rtl_tcp puts each repeater within 25 km on
-the air with its listed CTCSS tone. The real service runs against both, in
-collect mode, with its own observation log (data/demo-observations.sqlite),
-so your real log is untouched. Open the phone view to watch it hear, confirm
+the air with its listed CTCSS tone. They run as their own process, as the
+real gpsd and rtl_tcp do, and the real service runs against them in collect
+mode with its own observation log (data/demo-observations.sqlite), so your
+real log is untouched. Open the phone view to watch it hear, confirm by tone
 and propose.
 
-From the repo:  python3 tools/demo_drive.py [--speedup 20] [--port 8080]
+From the repo:  python3 tools/demo_drive.py [--speedup 20] [--port 8080] [--seconds N]
 Needs numpy and an imported route (docs/data-setup.md).
 """
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import socket
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -26,56 +28,50 @@ sys.path.insert(0, str(ROOT))
 from scout import config as config_module  # noqa: E402
 from scout import listings as listings_module  # noqa: E402
 from scout.daemon import Scout  # noqa: E402
-from scout.simulate import FakeGpsd, FakeRtlTcp, Truck, near_carriers  # noqa: E402
+from scout.simulate import route_path  # noqa: E402,F401  (tests import it from here)
 
 
-def route_path(listings: list, every: int = 8) -> list[tuple[float, float]]:
-    """A rough path through the listings, north to south, smoothed by
-    averaging runs of them."""
-    pts = sorted(((x.latitude, x.longitude) for x in listings), key=lambda p: -p[0])
-    path = []
-    for i in range(0, len(pts), every):
-        run = pts[i:i + every]
-        path.append((sum(p[0] for p in run) / len(run), sum(p[1] for p in run) / len(run)))
-    return path
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 async def main_async(args) -> int:
     cfg = config_module.load(args.config)
-    listings = listings_module.load(Path(cfg.paths.listings_db))
-    if len(listings) < 2:
+    if len(listings_module.load(Path(cfg.paths.listings_db))) < 2:
         print("Import a route first: docs/data-setup.md", file=sys.stderr)
         return 1
-    truck = Truck(route_path(listings), speed_mps=27.0, sim_speed_mps=27.0 * args.speedup)
-    gps = await asyncio.start_server(FakeGpsd(truck).handle, "127.0.0.1", 0)
-    rtl = await asyncio.start_server(FakeRtlTcp(near_carriers(truck, listings)).handle, "127.0.0.1", 0)
+    gps_port, rtl_port = free_port(), free_port()
+    sim = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "scout.simulate", "--listings", cfg.paths.listings_db, "--speedup", str(args.speedup),
+        "--gps-port", str(gps_port), "--rtl-port", str(rtl_port), cwd=str(ROOT))
+    await asyncio.sleep(2.0)            # let the stand-ins start listening
     demo_log = ROOT / "data" / "demo-observations.sqlite"
     cfg = replace(cfg,
                   radio=replace(cfg.radio, civ_device=""),
-                  gps=replace(cfg.gps, host="127.0.0.1", port=gps.sockets[0].getsockname()[1]),
-                  sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1",
-                              rtl_tcp_port=rtl.sockets[0].getsockname()[1], dwell_s=0.5),
+                  gps=replace(cfg.gps, host="127.0.0.1", port=gps_port),
+                  sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1", rtl_tcp_port=rtl_port, dwell_s=0.5),
                   phoneview=replace(cfg.phoneview, enabled=True, port=args.port),
                   headunit=replace(cfg.headunit, device="/nonexistent"),
                   paths=replace(cfg.paths, observations_db=str(demo_log)))
-    print(f"Simulated drive: {len(truck.path)} waypoints, {args.speedup}x speed. "
-          f"Phone view: http://scout.local:{args.port}/  (Ctrl-C to stop)")
+    print(f"Simulated drive at {args.speedup:g}x. Phone view: http://scout.local:{args.port}/  (Ctrl-C to stop)",
+          flush=True)
     scout = Scout(cfg)
     run = asyncio.create_task(scout.run())
+    finished = asyncio.create_task(sim.wait())
     try:
         started = asyncio.get_running_loop().time()
-        while not run.done() and not truck.done:
+        while not run.done() and not finished.done():
             if args.seconds and asyncio.get_running_loop().time() - started >= args.seconds:
                 break
             await asyncio.sleep(1.0)
-        if not run.done():
-            print("The simulated truck reached the end of the route." if truck.done else "Time's up.")
-            await asyncio.sleep(5.0)
-            scout.stop.set()
+        scout.stop.set()
         await run
     finally:
-        gps.close()
-        rtl.close()
+        if sim.returncode is None:
+            sim.terminate()
+        await sim.wait()
     print(f"Demo log: {demo_log}  (python3 -m scout.report --log {demo_log})")
     return 0
 
