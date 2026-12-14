@@ -9,7 +9,7 @@ User=@USER@
 # Localhost only: nothing on the hotspot can reach the SDR.
 ExecStart=/usr/bin/rtl_tcp -a 127.0.0.1 -p 1234 -s 2400000
 Restart=always
-RestartSec=5
+RestartSec=15
 
 [Install]
 WantedBy=multi-user.target

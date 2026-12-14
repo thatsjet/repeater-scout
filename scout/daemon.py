@@ -166,15 +166,21 @@ class Scout:
         discovery = Discovery(client, threshold_db=s.threshold_db, dwell_s=s.dwell_s)
         confirmer = self.build_confirmer()
         listener = Listener(client, confirmer) if confirmer is not None else None
+        down = False
         while not self.stop.is_set():
             try:
                 heard, blinded = await discovery.sweep(self._sdr_targets())
             except (OSError, asyncio.IncompleteReadError, RuntimeError) as e:
                 self.gathered.sdr = Sdr.NONE
-                log.warning("SDR unavailable (%s); retrying", e)
+                if not down:
+                    log.warning("SDR unavailable (%s); retrying every 5 s", e)   # once per outage
+                    down = True
                 await client.close()
                 await _sleep_or(self.stop, 5.0)
                 continue
+            if down:
+                log.info("SDR back")
+                down = False
             self.gathered.sdr = Sdr.BLINDED if blinded else Sdr.OK
             self.gathered.blinded = self.gathered.blinded or blinded
             for hz, reading in heard.items():
