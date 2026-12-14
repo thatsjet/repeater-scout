@@ -145,9 +145,22 @@ def fix(speed_mph):
     return Fix(45.0, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0, 3)
 
 
+def driven():
+    """A DriveEnd that has seen the truck drive at 30 mph a moment ago."""
+    d = DriveEnd()
+    d.update(-1.0, fix(30))
+    return d
+
+
 class DriveEndTest(unittest.TestCase):
-    def test_parked_15_min_counts_down_60_s_then_halts(self):  # ISC-29
+    def test_a_bench_session_that_never_moves_never_counts_down(self):
         d = DriveEnd()
+        self.assertFalse([t for t in range(3 * 3600) if d.update(t, fix(0))])
+        d.radio_dropped()
+        self.assertIsNone(d.update(3 * 3600, fix(0)))
+
+    def test_parked_15_min_counts_down_60_s_then_halts(self):  # ISC-29
+        d = driven()
         events = {t: d.update(t, fix(0)) for t in range(0, 15 * 60 + 19)}
         self.assertEqual(events[15 * 60], "countdown")
         self.assertEqual(d.remaining(15 * 60 + 18), 42)
@@ -156,7 +169,7 @@ class DriveEndTest(unittest.TestCase):
         self.assertEqual([e for e in events.values() if e], ["countdown", "halt"])
 
     def test_any_button_cancels_and_parked_time_starts_over(self):  # ISC-41
-        d = DriveEnd()
+        d = driven()
         for t in range(15 * 60 + 1):
             d.update(t, fix(0))
         d.cancel(15 * 60 + 10)
@@ -171,13 +184,13 @@ class DriveEndTest(unittest.TestCase):
         self.assertIsNone(d.update(3601, fix(30)))
 
     def test_moving_cancels_a_countdown(self):
-        d = DriveEnd()
+        d = driven()
         for t in range(15 * 60 + 1):
             d.update(t, fix(0))
         self.assertEqual(d.update(15 * 60 + 5, fix(10)), "cancelled")
 
     def test_no_fix_after_a_stop_counts_as_parked(self):
-        d = DriveEnd()
+        d = driven()
         d.update(0, fix(0))
         self.assertEqual(d.update(15 * 60, None), "countdown")
 
@@ -187,7 +200,7 @@ class DriveEndTest(unittest.TestCase):
         self.assertFalse([t for t in range(1, 3600) if d.update(t, None)])
 
     def test_radio_dropping_while_parked_counts_down_at_once(self):  # ISC-29
-        d = DriveEnd()
+        d = driven()
         d.update(0, fix(0))
         d.radio_dropped()
         self.assertEqual(d.update(1, fix(0)), "countdown")

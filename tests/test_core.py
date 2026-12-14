@@ -162,6 +162,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(self.step(2).buzz, ())
 
     def test_countdown_any_press_cancels(self):  # ISC-29, ISC-41
+        self.step(-1, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", -1.0, 13.4, 0.0, 3))   # a drive first
         out = None
         for t in range(15 * 60 + 1):
             out = self.step(t, self.parked(t))

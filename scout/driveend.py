@@ -8,6 +8,10 @@ It never starts while GPS shows the truck moving faster than 5 mph (ISC-42).
 In a garage the GPS fix usually goes away. Time with no fix counts as parked
 only if the last fix showed the truck slower than 5 mph, so losing the sky
 while driving never starts a countdown.
+
+A drive must have happened first: neither trigger applies until the truck has
+moved faster than 5 mph this session, so a Pi on the bench with its GPS
+attached never shuts itself down.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ class DriveEnd:
     _last_speed: float | None = None
     _countdown_ends: float | None = None
     _radio_dropped: bool = False
+    _moved: bool = False              # has the truck moved faster than 5 mph this session?
     reason: str | None = None
 
     def radio_dropped(self) -> None:
@@ -55,14 +60,15 @@ class DriveEnd:
             self._last_speed = fix.speed_mps
         moving = self._last_speed is not None and self._last_speed >= self.moving_mps
         if moving:
+            self._moved = True
             self._still_since = None
             self._radio_dropped = False       # a radio dropping mid-drive is a fault, not the drive ending
             if self.counting:
                 self._countdown_ends, self.reason = None, None
                 return "cancelled"
             return None
-        if self._last_speed is None:
-            return None                       # never had a fix with speed: can't say the drive ended
+        if self._last_speed is None or not self._moved:
+            return None                       # no drive yet this session: nothing has ended
         if self._still_since is None:
             self._still_since = now
         if self.counting:
