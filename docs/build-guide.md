@@ -326,7 +326,7 @@ The script uses the one device under `/dev/serial/by-id/` whose name contains "G
 
 **GPS fix:** run `cgps -s` on the scout. A cold start can take a few minutes near a window, and indoors away from one it may never get a fix. Once it has one, `chronyc sources` lists `GPS`.
 
-**Run Repeater Scout as a service.** Import a route first ([data-setup.md](data-setup.md)). Then, on the Pi:
+**Run Repeater Scout as a service.** Set up a route first ([data-setup.md](data-setup.md)). Then, on the Pi:
 
 ```bash
 cd ~/repeater-scout/pi

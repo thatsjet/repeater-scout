@@ -64,22 +64,15 @@ Everything below ships together as one build. There's no staged version 1 and ve
 - **Dash head unit and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big lit buttons, night dimming, and a buzzer for alerts), and a phone view. Away from any Wi-Fi network it knows, the Pi runs its own open hotspot, `scout`, and a phone that joins it sees an offline map of where the truck is, which way it's heading, and the repeaters ahead to check, with when each was last heard. The head unit and phone view go through a design review before any UI code is written.
 - **Power and shutdown.** Runs from the Jackery. When the drive ends, Repeater Scout counts down 60 seconds and shuts itself down unless you press a button, and a dash power button boots it again.
 
-## Repeater data
+## Routes and repeater data
 
-Repeater Scout starts from RepeaterBook's listings, and each user gets their own. RepeaterBook declined API access for Repeater Scout, so the listings come from a RepeaterBook Plus export instead:
+Repeater Scout works from the routes you drive. You draw each route once, and it sets the repeaters you load and the map you download:
 
-1. Subscribe to [RepeaterBook Plus](https://www.repeaterbook.com/rbplus/) for one month ($2.99 in December 2026). It renews automatically until you cancel.
-2. Run a Route Search for each route you drive. Route Search is a Plus-only feature.
-3. Export each route's results twice: once as **CSV**, and once as **Icom → Repeater Group List (near repeater)** with Repeater Name "Near City", comma separator and tone squelch Off. Save both in the repo's `exports/` folder, which git ignores. RepeaterBook doesn't say what the account keeps after you cancel, so don't rely on it.
-4. Cancel if you don't plan to use Plus again. Another month later refreshes your routes.
+1. Draw the route with directions in [Google My Maps](https://www.google.com/mymaps), export it, and add it on the Pi with `python3 -m scout.routes add`. It lists the route's stops. A GPX file from another mapping tool works too.
+2. Run a Route Search with the same stops in [RepeaterBook Plus](https://www.repeaterbook.com/rbplus/) ($2.99 for a month in December 2026; it renews until you cancel). RepeaterBook declined API access for Repeater Scout, so each user exports their own listings. Export the results twice, as **CSV** and as **Icom → Repeater Group List (near repeater)**, and import both with `python3 -m scout.listings import`. The import checks the repeaters against the saved route and names any long stretch of road without one.
+3. Fetch the offline map with `tools/fetch_map.sh`. It covers 25 km either side of every saved route.
 
-Repeater Scout reads both files. The group list carries each repeater's position. The CSV carries separate uplink and downlink tones, DCS codes and linked systems (AllStar, EchoLink, IRLP). Both list the same repeaters in the same order. Import each route's pair, in either order:
-
-```bash
-python3 -m scout.listings import exports/<the CSV> exports/<the group list>
-```
-
-It keeps every listing in the pair, whatever its band or mode, in `data/listings.sqlite`, which git ignores, and refuses a pair whose rows don't match. Importing a newer export of the same route updates its listings in place. [`docs/data-setup.md`](docs/data-setup.md) walks a new user through all of it, step by step.
+Routes, exports, listings and the map stay on your Pi: git ignores all of them. [`docs/data-setup.md`](docs/data-setup.md) walks a new user through every step.
 
 ## Open questions
 

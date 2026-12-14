@@ -132,6 +132,14 @@ class ConfigTests(unittest.TestCase):
                               capture_output=True, text=True)
         self.assertEqual(sorted(done.stdout.split()), sorted(paths))
 
+    @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "needs a git checkout")
+    def test_routes_are_ignored_wherever_they_are_saved(self):
+        paths = ["data/routes/or-az.geojson", "exports/OR-AZ.kmz", "OR-AZ.kml", "docs/trip.gpx",
+                 "tests/fixtures/route.KML", "Garmin/TRACK.GPX"]
+        done = subprocess.run(["git", "-c", "core.ignorecase=false", "check-ignore", "--no-index", *paths],
+                              cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(sorted(done.stdout.split()), sorted(paths))
+
 
 class StubRepeaterBook:
     """Local HTTP server that answers with a scripted list of responses."""

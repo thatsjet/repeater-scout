@@ -43,51 +43,9 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 
 Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `lat`, `lon`, `distance_m` (`null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
 
-## Get the offline map
+## The offline map
 
-The map is a Protomaps extract of OpenStreetMap. Protomaps publishes a build of the whole world every day, and `tools/fetch_map.sh` cuts your area out of the newest one with the `pmtiles` tool. It never touches OpenStreetMap's tile servers, whose policy forbids bulk downloads.
-
-Before you start, import your listings ([Getting your repeater data](data-setup.md)). The script sizes the map to them.
-
-1. At home, with internet, run the script from the repo on the Pi:
-
-	```bash
-	cd ~/repeater-scout
-	tools/fetch_map.sh
-	```
-
-	The first run downloads the `pmtiles` tool from its GitHub release into `data/bin/` and checks it against a pinned SHA-256.
-
-2. Read the expected size, then answer `y` to download it:
-
-	```text
-	Map: Protomaps build 20261213, box -124.0050,32.7626,-110.5707,46.7387, zoom 0 to 12.
-	Expected size: 217 MB (a 227 MB download).
-	Download it to /home/you/repeater-scout/data/map.pmtiles? [y/N]
-	```
-
-	The script writes the map to `data/map.pmtiles`, where the phone view looks for it. Git leaves `data/` out of the repository. If you set `map_pmtiles` under `[paths]` in your config file, pass the same path to the script with `--out`.
-
-To fetch the map on another computer, run the same command there, then copy the file to the Pi:
-
-```bash
-scp data/map.pmtiles <you>@scout.local:repeater-scout/data/
-```
-
-The box holds every repeater in `data/listings.sqlite`, plus 0.25 degrees on each side (about 25 km). To change the box or the detail, use these options:
-
-| Option | Effect |
-| --- | --- |
-| `--bbox MIN_LON,MIN_LAT,MAX_LON,MAX_LAT` | Use this box instead of the listings. |
-| `--margin DEGREES` | Widen the listings' box by this much on each side. |
-| `--maxzoom N` | Most detailed zoom, default 12. Each level up made the map two to three times larger in the dry runs below. |
-| `--build YYYYMMDD` | Use this day's build. Protomaps keeps daily builds for one week. |
-| `--out PATH` | Write the map somewhere other than `data/map.pmtiles`. |
-| `--yes` | Download without asking. |
-
-For a route from Oregon to Arizona (the box above), the script's dry runs gave 41 MB at zoom 10, 85 MB at zoom 11, and 217 MB at zoom 12. Zoom 12 shows the streets in a town.
-
-To refresh the map, run the script again. It downloads beside the old map and swaps the new one in only when it's complete, so a failed run leaves the old map in place.
+The map is a Protomaps extract of OpenStreetMap, cut to a corridor along your saved routes by `tools/fetch_map.sh`. [Setting up your routes](data-setup.md#8-fetch-the-offline-map), step 8, walks through fetching it. Until it's fetched, the header says "no map".
 
 The map data is © OpenStreetMap contributors, under the [Open Database License](https://www.openstreetmap.org/copyright). The basemap is built by [Protomaps](https://protomaps.com). The page shows the OpenStreetMap credit on the map, and the script prints both credits after each download.
 

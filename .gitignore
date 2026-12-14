@@ -19,3 +19,9 @@ __pycache__/
 *.cu8
 *.cs8
 *.iq
+
+# Route files show where an operator drives, and often where they live: they
+# stay on the Pi (data/routes/) and the operator's computer, never in the repo.
+*.[kK][mM][lL]
+*.[kK][mM][zZ]
+*.[gG][pP][xX]

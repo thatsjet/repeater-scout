@@ -1,4 +1,4 @@
-"""Tests for tools/fetch_map.sh (ISC-73): the offline map follows the saved
+"""Tests for tools/fetch_map.sh (ISC-74): the offline map follows the saved
 routes. A stand-in pmtiles tool records what the script asks of it, so no
 test downloads anything.
 

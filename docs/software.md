@@ -14,6 +14,7 @@ Once a second, the daemon gathers what its edges collected and hands it to the c
 | ID and tone | `scout/confirm.py`, `scout/idconfirm/`, `scout/dstar.py` | CTCSS tones, CW and voice IDs (whisper.cpp), and D-STAR headers, matched to listings ([dstar.md](dstar.md)). |
 | Head unit | `scout/headunit.py`, `scout/headunit_link.py`, `headunit/` | Button presses in; screens, lights and buzzer patterns out. The firmware and its bench buzzer test are in `headunit/` ([headunit.md](headunit.md)). |
 | Phone view | `scout/phoneview/` | A read-only web page over the hotspot, with an offline map from `tools/fetch_map.sh` ([phoneview.md](phoneview.md)). |
+| Routes | `scout/routes.py` | The roads you drive, drawn in Google My Maps. Each import is checked against them, and the map covers a corridor along them ([data-setup.md](data-setup.md)). |
 
 The core holds the logic:
 
@@ -25,9 +26,11 @@ The core holds the logic:
 
 `scout/state.py` defines the snapshot the screens draw from; its phases map one to one onto the screens in the approved G1 design pack.
 
-Two files hold the data, both in `data/`, which git ignores:
+Your data lives in `data/`, which git ignores:
 
+- `data/routes/`: your saved routes ([data-setup.md](data-setup.md)).
 - `data/listings.sqlite`: your RepeaterBook listings ([data-setup.md](data-setup.md)).
+- `data/map.pmtiles`: the offline map along your routes.
 - `data/observations.sqlite`: everything Repeater Scout has heard and when. Re-importing listings never touches it.
 
 ## Settings

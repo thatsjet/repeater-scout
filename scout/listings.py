@@ -14,7 +14,7 @@ From the repo (the two files can come in either order):
   python3 -m scout.listings import EXPORT.csv GROUP-LIST.csv [--db PATH]
 
 After importing, it checks the listings against every saved route
-(scout/routes.py, ISC-72): how much of each road has a repeater near it, and
+(scout/routes.py, ISC-73): how much of each road has a repeater near it, and
 which stretches have none.
 
 Data courtesy of RepeaterBook.com.
