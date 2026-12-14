@@ -141,6 +141,21 @@ class ReadFile(Files):
         self.assertEqual(route.lines, (LINE,))
         self.assertEqual(route.stops, ("Testville", "Midway", "Sample City"))
 
+    def test_chained_directions_layers_name_the_stop_where_they_meet_once(self):
+        first, second = my_maps_kml(LINE[:61], STOPS[:2]), my_maps_kml(LINE[60:], [STOPS[1], STOPS[2]])
+        layer = second[second.index("<Folder>"):second.index("</Folder>") + len("</Folder>")]
+        both = first.replace("</Document>", layer + "\n  </Document>")
+        route = routes.read_file(self.write("two.kml", both))
+        self.assertEqual(route.lines, (LINE[:61], LINE[60:]))
+        self.assertEqual(route.stops, ("Testville", "Midway", "Sample City"))
+
+    def test_a_network_link_export_says_to_uncheck_keep_data_up_to_date(self):
+        link = ('<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+                "<NetworkLink><name>Test Route</name><Link><href>https://www.google.com/maps/d/kml?mid=x</href>"
+                "</Link></NetworkLink></Document></kml>")
+        with self.assertRaisesRegex(RouteRefused, "holds only a link to Google.*\"Keep data up to date"):
+            routes.read_file(self.write("Test Route.kml", link))
+
     def test_a_kmz_export_reads_the_same(self):
         path = self.dir / "Test Route.kmz"
         with zipfile.ZipFile(path, "w") as kmz:
@@ -150,6 +165,23 @@ class ReadFile(Files):
     def test_a_gpx_track_gives_each_segment_and_no_stops(self):
         route = routes.read_file(self.write("trip.gpx", gpx([LINE[:50], LINE[50:]])), name="Up North")
         self.assertEqual((route.name, route.lines, route.stops), ("up-north", (LINE[:50], LINE[50:]), ()))
+
+    def test_a_planner_gpx_with_a_track_and_its_turning_points_gives_only_the_track(self):
+        # OsmAnd saves a planned route as both: <trk> follows the road, <rte> holds the turns
+        turns = "".join(f'<rtept lat="{lat}" lon="{lon}"/>' for lat, lon in (LINE[0], LINE[60], LINE[-1]))
+        text = gpx([LINE]).replace("</gpx>", f"<rte><name>Test</name>{turns}</rte></gpx>")
+        self.assertEqual(routes.read_file(self.write("osmand.gpx", text)).lines, (LINE,))
+
+    def test_a_garmin_route_keeps_the_road_shape_between_its_points(self):
+        def rtept(i, shape):
+            rpts = "".join(f'<gpxx:rpt lat="{LINE[k][0]}" lon="{LINE[k][1]}"/>' for k in shape)
+            return (f'<rtept lat="{LINE[i][0]}" lon="{LINE[i][1]}"><name>P{i}</name><extensions>'
+                    f"<gpxx:RoutePointExtension><gpxx:Subclass>0000</gpxx:Subclass>{rpts}"
+                    "</gpxx:RoutePointExtension></extensions></rtept>")
+        text = ('<?xml version="1.0"?><gpx version="1.1" creator="Garmin" xmlns="http://www.topografix.com/GPX/1/1" '
+                'xmlns:gpxx="http://www.garmin.com/xmlschemas/GpxExtensions/v3"><rte><name>Test</name>'
+                + rtept(0, range(1, 60)) + rtept(60, range(61, 120)) + rtept(120, ()) + "</rte></gpx>")
+        self.assertEqual(routes.read_file(self.write("BaseCamp.GPX", text)).lines, (LINE,))
 
     def test_files_that_arent_a_route_are_refused_with_the_reason(self):
         only_pins = my_maps_kml((), STOPS).replace("<LineString>", "<Nothing>").replace("</LineString>", "</Nothing>")
@@ -185,6 +217,12 @@ class SaveAndLoad(Files):
         routes.save(first, self.dir)
         self.assertEqual(routes.load_all(self.dir)[1], first)
 
+    def test_a_file_that_isnt_a_saved_route_is_refused_by_name(self):
+        routes.save(Route("good", (LINE,), ()), self.dir)
+        (self.dir / "bad.geojson").write_text('{"type": "Feature", "properties": {}}')
+        with self.assertRaisesRegex(RouteRefused, "bad.geojson isn't a saved route.*add the route again"):
+            routes.load_all(self.dir)
+
     def test_no_saved_routes(self):
         self.assertEqual(routes.load_all(self.dir / "nowhere"), [])
 
@@ -210,12 +248,21 @@ class CoverageTests(unittest.TestCase):
         gap = cov.gaps[0]
         self.assertAlmostEqual(gap.start_m, 85_000, delta=1_500)
         self.assertAlmostEqual(gap.end_m, 115_000, delta=1_500)
+        self.assertAlmostEqual(gap.end_m - gap.start_m, 30_000, delta=1_100)
         self.assertAlmostEqual(gap.start[0], along(LINE, 85)[0], delta=0.02)
         self.assertAlmostEqual(cov.covered_m, cov.length_m - 30_000, delta=2_000)
 
         short = routes.coverage(self.route, [along(LINE, km) for km in (*range(0, 61, 5), *range(125, 201, 5))])
         self.assertEqual(short.gaps, ())
         self.assertAlmostEqual(short.covered_m, short.length_m - 15_000, delta=2_000)
+
+    def test_quiet_ends_of_two_separate_roads_are_not_one_stretch(self):
+        west, east = road(100), road(100, start=(35.0, -90.0))
+        near_most = [geo.destination(*west[0], 0, km * 1000) for km in range(0, 66, 5)]
+        near_most += [geo.destination(*east[0], 0, km * 1000) for km in range(40, 101, 5)]
+        cov = routes.coverage(Route("two", (west, east), ()), near_most)
+        self.assertEqual(cov.gaps, ())
+        self.assertAlmostEqual(cov.covered_m, cov.length_m - 26_000, delta=1_500)   # 10 km and 15 km quiet ends
 
     def test_the_words_name_each_quiet_stretch_and_what_to_do(self):
         hole = [along(LINE, km) for km in (*range(0, 61, 5), *range(140, 201, 5))]
@@ -234,7 +281,9 @@ class Region(unittest.TestCase):
         corner = bend[80]
         for bearing in range(0, 360, 30):
             self.assertTrue(inside(geo.destination(*corner, bearing, 22_000), region), bearing)
-        self.assertTrue(inside(geo.destination(*bend[40], 270, 22_000), region))
+        for point in bend[::4]:
+            for bearing in range(0, 360, 15):
+                self.assertTrue(inside(geo.destination(*point, bearing, 24_900), region), (point, bearing))
         self.assertFalse(inside(geo.destination(*bend[40], 270, 35_000), region))
         self.assertFalse(inside(geo.destination(*bend[40], 90, 60_000), region))
 

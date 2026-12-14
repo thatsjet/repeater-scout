@@ -31,12 +31,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 fail() { echo "$*" >&2; exit 1; }
 
-bbox="" corridor=25 maxzoom=12 build="" out="$ROOT/data/map.pmtiles" yes=0
+bbox="" corridor=25 corridor_set=0 maxzoom=12 build="" out="$ROOT/data/map.pmtiles" yes=0
 while [ $# -gt 0 ]; do
   case "$1" in --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
   case "$1" in
     --bbox) bbox="${2:?--bbox needs a value}"; shift 2 ;;
-    --corridor-km) corridor="${2:?--corridor-km needs a value}"; shift 2 ;;
+    --corridor-km) corridor="${2:?--corridor-km needs a value}" corridor_set=1; shift 2 ;;
     --maxzoom) maxzoom="${2:?--maxzoom needs a value}"; shift 2 ;;
     --build) build="${2:?--build needs a value}"; shift 2 ;;
     --out) out="${2:?--out needs a value}"; shift 2 ;;
@@ -47,6 +47,7 @@ while [ $# -gt 0 ]; do
 done
 num='-?[0-9]+(\.[0-9]+)?'
 [ -z "$bbox" ] || [[ "$bbox" =~ ^$num,$num,$num,$num$ ]] || fail "--bbox takes MIN_LON,MIN_LAT,MAX_LON,MAX_LAT, such as -124.0,32.8,-110.6,46.7"
+[ -z "$bbox" ] || [ "$corridor_set" = 0 ] || fail "--bbox and --corridor-km don't go together: a box has no corridor."
 [[ "$corridor" =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ "$corridor" =~ [1-9] ]] || fail "--corridor-km takes a distance in km, such as 25"
 [[ "$maxzoom" =~ ^[0-9]+$ ]] && [ "$maxzoom" -le 15 ] || fail "--maxzoom takes a zoom from 0 to 15"
 [ -z "$build" ] || [[ "$build" =~ ^[0-9]{8}$ ]] || fail "--build takes a date, YYYYMMDD"

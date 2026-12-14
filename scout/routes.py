@@ -83,7 +83,8 @@ def _kml(data: bytes, where: str) -> tuple[list[tuple[LatLon, ...]], list[str]]:
     line: in a My Maps directions layer, those are the stops."""
     lines: list[tuple[LatLon, ...]] = []
     stops: list[str] = []
-    for layer in _xml(data, where).iter():
+    root = _xml(data, where)
+    for layer in root.iter():
         if _local(layer.tag) not in ("kml", "Document", "Folder"):
             continue
         layer_lines, layer_stops = [], []
@@ -98,7 +99,11 @@ def _kml(data: bytes, where: str) -> tuple[list[tuple[LatLon, ...]], list[str]]:
         lines += layer_lines
         if layer_lines:
             stops += layer_stops
-    return lines, stops
+    if not lines and any(_local(e.tag) == "NetworkLink" for e in root.iter()):
+        raise RouteRefused(f"{where} holds only a link to Google, not the route. Export it again with "
+                           "\"Keep data up to date with network link KML\" unchecked.")
+    # Chained directions layers each name the stop where they meet.
+    return lines, [s for i, s in enumerate(stops) if i == 0 or s != stops[i - 1]]
 
 
 def _kml_point(item: str, where: str) -> LatLon:
@@ -110,12 +115,22 @@ def _kml_point(item: str, where: str) -> LatLon:
 
 
 def _gpx(data: bytes, where: str) -> tuple[list[tuple[LatLon, ...]], list[str]]:
-    """Every track segment and route in the file. GPX names no stops."""
+    """The file's track segments or, with none, its routes. Planners such as
+    OsmAnd save a planned route as both: the track follows the road, and the
+    route holds only its turning points. A Garmin route carries the road's
+    shape between its points as gpxx:rpt. GPX names no stops."""
+    root = _xml(data, where)
+    tracks = [tuple(_gpx_point(p, where) for p in seg if _local(p.tag) == "trkpt")
+              for seg in root.iter() if _local(seg.tag) == "trkseg"]
+    if any(len(track) >= 2 for track in tracks):
+        return tracks, []
     lines = []
-    for element in _xml(data, where).iter():
-        kind = {"trkseg": "trkpt", "rte": "rtept"}.get(_local(element.tag))
-        if kind:
-            lines.append(tuple(_gpx_point(p, where) for p in element if _local(p.tag) == kind))
+    for rte in (e for e in root.iter() if _local(e.tag) == "rte"):
+        line: list[LatLon] = []
+        for rtept in (c for c in rte if _local(c.tag) == "rtept"):
+            line.append(_gpx_point(rtept, where))
+            line += [_gpx_point(r, where) for r in rtept.iter() if _local(r.tag) == "rpt"]
+        lines.append(tuple(line))
     return lines, []
 
 
@@ -185,59 +200,79 @@ def save(route: Route, directory: Path = DEFAULT_DIR) -> Path:
 
 
 def load_all(directory: Path = DEFAULT_DIR) -> list[Route]:
-    """Every saved route, by name. An empty list if none is saved."""
+    """Every saved route, by name. An empty list if none is saved. A file
+    that isn't a saved route is refused by name."""
     if not directory.is_dir():
         return []
     out = []
     for path in sorted(directory.glob("*.geojson")):
-        feature = json.loads(path.read_text())
-        lines = tuple(tuple((lat, lon) for lon, lat, *_ in line) for line in feature["geometry"]["coordinates"])
-        out.append(Route(path.stem, lines, tuple(feature["properties"].get("stops", ()))))
+        try:
+            feature = json.loads(path.read_text())
+            lines = tuple(tuple((float(lat), float(lon)) for lon, lat, *_ in line)
+                          for line in feature["geometry"]["coordinates"])
+            stops = tuple(str(s) for s in feature["properties"].get("stops", ()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            raise RouteRefused(f"{path} isn't a saved route ({type(e).__name__}: {e}). "
+                               "Delete it, then add the route again.") from None
+        out.append(Route(path.stem, lines, stops))
     return out
 
 
 # Coverage: is there a repeater near every stretch of the road?
 
+def _length(line: tuple[LatLon, ...]) -> float:
+    return sum(geo.distance_m(*a, *b) for a, b in zip(line, line[1:]))
+
+
 def length_m(route: Route) -> float:
-    return sum(geo.distance_m(*a, *b) for line in route.lines for a, b in zip(line, line[1:]))
+    return sum(_length(line) for line in route.lines)
 
 
-def _samples(route: Route, step_m: float):
-    """(distance along the route, point) every step_m along each line, and at
-    each line's ends. The lines count one after another."""
-    along = 0.0
-    for line in route.lines:
-        yield along, line[0]
-        next_at = along + step_m
-        for a, b in zip(line, line[1:]):
-            seg = geo.distance_m(*a, *b)
-            while next_at < along + seg:
-                f = (next_at - along) / seg
-                yield next_at, (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]))
-                next_at += step_m
-            along += seg
-        yield along, line[-1]
+def _samples(line: tuple[LatLon, ...], step_m: float, start_m: float):
+    """(distance along the route, point) every step_m along one line, and at
+    its ends. start_m is how far along the route the line starts."""
+    along = start_m
+    yield along, line[0]
+    next_at = along + step_m
+    for a, b in zip(line, line[1:]):
+        seg = geo.distance_m(*a, *b)
+        while next_at < along + seg:
+            f = (next_at - along) / seg
+            yield next_at, (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]))
+            next_at += step_m
+        along += seg
+    yield along, line[-1]
+
+
+def _near(point: LatLon, points: list[LatLon], corridor_m: float) -> bool:
+    lat, lon = point
+    max_dlat = corridor_m / 110_000          # a cheap test before the exact distance
+    return any(abs(plat - lat) <= max_dlat and geo.distance_m(lat, lon, plat, plon) <= corridor_m
+               for plat, plon in points)
 
 
 def coverage(route: Route, points: list[LatLon], corridor_m: float = CORRIDOR_M) -> Coverage:
     """How much of the road has one of the points (the listings) within
-    corridor_m, and the stretches of MIN_GAP_M or more that have none."""
-    max_dlat = corridor_m / 110_000          # a cheap test before the exact distance
-    runs: list[list[tuple[float, LatLon]]] = []
-    in_run = False
-    for along, (lat, lon) in _samples(route, SAMPLE_M):
-        near = any(abs(plat - lat) <= max_dlat and geo.distance_m(lat, lon, plat, plon) <= corridor_m
-                   for plat, plon in points)
-        if not near:
-            if not in_run:
-                runs.append([])
-            runs[-1].append((along, (lat, lon)))
-        in_run = not near
-    total = length_m(route)
-    uncovered = sum(run[-1][0] - run[0][0] for run in runs)
-    gaps = tuple(Gap(run[0][0], run[-1][0], run[0][1], run[-1][1])
-                 for run in runs if run[-1][0] - run[0][0] >= MIN_GAP_M)
-    return Coverage(total, max(0.0, total - uncovered), gaps)
+    corridor_m, and the stretches of MIN_GAP_M or more that have none. Each
+    line's quiet stretches are its own: separate roads never join into one."""
+    quiet: list[Gap] = []
+    start = 0.0
+    for line in route.lines:
+        end = start + _length(line)
+        run: list[tuple[float, LatLon]] = []
+        for along, point in [*_samples(line, SAMPLE_M, start), (None, None)]:
+            if along is not None and not _near(point, points, corridor_m):
+                run.append((along, point))
+                continue
+            if run:
+                # The quiet road reaches about half a sample past its first and last quiet samples.
+                quiet.append(Gap(max(start, run[0][0] - SAMPLE_M / 2), min(end, run[-1][0] + SAMPLE_M / 2),
+                                 run[0][1], run[-1][1]))
+                run = []
+        start = end
+    uncovered = sum(g.end_m - g.start_m for g in quiet)
+    return Coverage(start, max(0.0, start - uncovered),
+                    tuple(g for g in quiet if g.end_m - g.start_m >= MIN_GAP_M))
 
 
 def describe(route: Route, cov: Coverage, corridor_m: float = CORRIDOR_M) -> list[str]:
@@ -298,11 +333,15 @@ def _capsule(a: LatLon, b: LatLon, r: float) -> list[list[float]]:
 def corridor_region(routes: list[Route], corridor_m: float = CORRIDOR_M) -> dict:
     """GeoJSON covering corridor_m either side of every route, as the pmtiles
     tool's --region takes it: one rounded strip per stretch of road."""
+    tolerance = corridor_m / 10
+    # Wide enough that the strips' eight-sided ends, around a line simplified
+    # by up to `tolerance`, still reach corridor_m from the road everywhere.
+    radius = (corridor_m + tolerance) / math.cos(math.pi / 8)
     polygons = []
     for route in routes:
         for line in route.lines:
-            points = _simplify(line, corridor_m / 10)
-            polygons += [[_capsule(a, b, corridor_m)] for a, b in zip(points, points[1:])]
+            points = _simplify(line, tolerance)
+            polygons += [[_capsule(a, b, radius)] for a, b in zip(points, points[1:])]
     return {"type": "FeatureCollection",
             "features": [{"type": "Feature", "properties": {},
                           "geometry": {"type": "MultiPolygon", "coordinates": polygons}}]}
@@ -352,7 +391,11 @@ def main(argv: list[str] | None = None) -> int:
                   "(docs/data-setup.md).")
         return 0
 
-    routes = load_all(args.dir)
+    try:
+        routes = load_all(args.dir)
+    except RouteRefused as e:
+        print(e, file=sys.stderr)
+        return 1
     if args.command == "list":
         if not routes:
             print(NO_ROUTES)

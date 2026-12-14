@@ -272,7 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     imp = sub.add_parser("import", help="import one route's CSV export and Icom Repeater Group List")
     imp.add_argument("files", nargs="+", type=Path, help="the CSV export and the Icom Repeater Group List")
     imp.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"database file (default: {DEFAULT_DB})")
-    imp.add_argument("--routes", type=Path, help="saved routes to check the import against (default: routes/ beside the database)")
+    imp.add_argument("--routes", type=Path, default=routes.DEFAULT_DIR,
+                     help=f"saved routes to check the import against (default: {routes.DEFAULT_DIR})")
     args = parser.parse_args(argv)
     try:
         report = import_route(args.files, args.db)
@@ -283,13 +284,17 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.db} now holds {report.total}: "
           + ", ".join(f"{n} on {name}" for name, n in report.by_band.items()) + ".")
     print("By state: " + ", ".join(f"{state} {n}" for state, n in report.by_state.items()) + ".")
-    saved = routes.load_all(args.routes or args.db.parent / "routes")
-    points = [(x.latitude, x.longitude) for x in load(args.db)]
-    for route in saved:
-        print("\n".join(routes.describe(route, routes.coverage(route, points))))
-    if not saved:
-        print("No saved route to check this import against. Add the route you searched: "
-              "python3 -m scout.routes add FILE (docs/data-setup.md).")
+    try:
+        saved = routes.load_all(args.routes)
+    except routes.RouteRefused as e:
+        print(f"The import is done, but it couldn't be checked against your routes: {e}", file=sys.stderr)
+    else:
+        points = [(x.latitude, x.longitude) for x in load(args.db)]
+        for route in saved:
+            print("\n".join(routes.describe(route, routes.coverage(route, points))))
+        if not saved:
+            print("No saved route to check this import against. Add the route you searched: "
+                  "python3 -m scout.routes add FILE (docs/data-setup.md).")
     print("Data courtesy of RepeaterBook.com.")
     return 0
 

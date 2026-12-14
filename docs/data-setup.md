@@ -12,8 +12,8 @@ Repeater Scout works from the routes you drive. You draw each route once, in Goo
 ## 1. Draw the route in Google My Maps
 
 1. Go to [google.com/mymaps](https://www.google.com/mymaps) and click **Create a new map**. Name the map after the route, such as "OR-AZ". The name becomes the file's name, and Repeater Scout names the route after the file.
-2. Click **Add directions**, under the search box. Enter where you start in A and where you end in B. Click **Add destination** for each stop along the way, in order.
-3. Check the line follows the roads you drive. Where it doesn't, add a stop on the road you take.
+2. Click **Add directions**, under the search box. Enter where you start in A and your first stop in B. **Add destination** adds the next one after the last, so add the rest in driving order, ending with your destination. To fix the order, drag a stop up or down the list.
+3. Check the line follows the roads you drive. Where it doesn't, add a stop on the road you take. If My Maps won't take another destination, click **Add directions** again for a second layer that starts where the first one ends.
 4. Open the map's menu (⋮, beside its name) and click **Export to KML/KMZ**. Leave **Keep data up to date with network link KML** unchecked: that file holds only a link to Google, not your route. KML and KMZ both work. Click **Download**.
 
 A GPX file works in place of the My Maps export, such as a route planned in another tool or a track you recorded on an earlier drive.
@@ -176,7 +176,7 @@ Nothing is written when an import is refused. The message says what's wrong:
 | … has N repeaters but … has M | The two files list different repeaters. | Export both again from one search, one right after the other. |
 | Line N doesn't match | Row N lists a different frequency or callsign in each file. | Export both again from one search, one right after the other. |
 
-`scout.routes add` refuses a file it can't read as a route, such as a My Maps export with **Keep data up to date** checked ("has no route line in it"). Nothing is saved; the message says what to do.
+`scout.routes add` refuses a file it can't read as a route, such as a My Maps export with **Keep data up to date** checked ("holds only a link to Google"). Nothing is saved; the message says what to do.
 
 ## Refreshing your data
 

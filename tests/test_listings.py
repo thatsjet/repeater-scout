@@ -171,7 +171,8 @@ class ListingsImportTest(unittest.TestCase):
         csv_path, group_path = self.write_route()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db)])
+            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db),
+                                  "--routes", str(self.dir / "no-routes")])
         self.assertEqual(code, 0)
         self.assertIn("Imported 9 listings (9 new, 0 already there).", out.getvalue())
         self.assertIn("now holds 9: 1 on 6 m, 3 on 2 m, 5 on 70 cm.", out.getvalue())
@@ -187,7 +188,8 @@ class ListingsImportTest(unittest.TestCase):
         csv_path, group_path = self.write_route()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db)])
+            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db),
+                                  "--routes", str(self.db.parent / "routes")])
         self.assertEqual(code, 0)
         self.assertIn("Route covered: a repeater is within 25 km (16 mi) of the road along 30 of its 30 km (100%).",
                       out.getvalue())
@@ -195,6 +197,24 @@ class ListingsImportTest(unittest.TestCase):
                       out.getvalue())
         self.assertIn("    km 0 to 100 (100 km), from 42.000,-100.000 to ", out.getvalue())
         self.assertNotIn("No saved route", out.getvalue())
+
+    def test_a_broken_route_file_doesnt_undo_the_import(self):
+        broken = self.dir / "routes"
+        broken.mkdir()
+        (broken / "half.geojson").write_text('{"type": "Feature", "geometry"')
+        csv_path, group_path = self.write_route()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = listings.main(["import", str(csv_path), str(group_path), "--db", str(self.db),
+                                  "--routes", str(broken)])
+        self.assertEqual(code, 0)
+        self.assertIn("Imported 9 listings", out.getvalue())
+        self.assertIn("couldn't be checked against your routes", err.getvalue())
+        self.assertIn("half.geojson isn't a saved route", err.getvalue())
+        self.assertEqual(len(listings.load(self.db)), 9)
+
+    def test_routes_are_read_from_the_ignored_data_folder_by_default(self):
+        self.assertEqual(routes.DEFAULT_DIR.relative_to(ROOT).parts[:2], ("data", "routes"))
 
     def test_command_line_refusal_exits_1_with_the_reason(self):
         csv_path, _ = self.write_route()

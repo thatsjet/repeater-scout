@@ -94,6 +94,22 @@ class FetchMap(unittest.TestCase):
         self.assertIn("Map: Protomaps build 20261213, the box -105.5,39.5,-104.5,41.5, zoom 0 to 12.", got.stdout)
         self.assertTrue(all("--bbox=-105.5,39.5,-104.5,41.5" in call for call in self.calls()))
 
+    def test_a_box_takes_no_corridor_width(self):
+        got = self.fetch("--yes", "--bbox", "-105.5,39.5,-104.5,41.5", "--corridor-km", "10")
+        self.assertEqual(got.returncode, 1)
+        self.assertIn("--bbox and --corridor-km don't go together", got.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_broken_saved_route_stops_the_fetch_with_its_name(self):
+        routes_dir = self.root / "data" / "routes"
+        routes_dir.mkdir(parents=True)
+        (routes_dir / "half.geojson").write_text("{")
+        got = self.fetch("--yes")
+        self.assertEqual(got.returncode, 1)
+        self.assertIn("half.geojson isn't a saved route", got.stderr)
+        self.assertNotIn("Traceback", got.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_a_bad_corridor_width_is_refused(self):
         for width in ("abc", "0", "-5"):
             with self.subTest(width):
