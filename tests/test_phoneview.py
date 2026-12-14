@@ -1,0 +1,392 @@
+"""Tests for the phone view (ISC-60, ISC-61): scout/phoneview/, plus
+tools/route_bbox.py, which sizes its offline map.
+
+Every repeater here is made up: invented places, KX0 callsigns, and
+frequencies picked for the test. No RepeaterBook data lives in this repo.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import re
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from scout import config as config_module  # noqa: E402
+from scout import geo, listings  # noqa: E402
+from scout.core import Output  # noqa: E402
+from scout.phoneview import attach  # noqa: E402
+from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
+from scout.state import Health, Link, Mode, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
+
+THIS_YEAR = date.today().year
+
+
+def target(listing_id, out_mhz, offset_mhz, tone, name, miles, last_heard, mode="FM"):
+    lat, lon = geo.destination(42.40, -123.35, 0.0, (miles or 0) * geo.METRES_PER_MILE)
+    return Target(
+        listing_id=listing_id, output_hz=round(out_mhz * 1e6), input_hz=round((out_mhz + offset_mhz) * 1e6),
+        mode=mode, tone=tone, tone_confirmed=False, name=name, callsign=f"KX0T{listing_id}", dv_rpt1=None,
+        lat=lat, lon=lon, distance_m=None if miles is None else miles * geo.METRES_PER_MILE,
+        heard_trips=0 if last_heard is None else 1, trips=2, last_heard=last_heard)
+
+
+TARGETS = (
+    target(11, 147.250, 0.6, "136.5", "Testville", 12, date(THIS_YEAR, 1, 2).isoformat()),
+    target(12, 146.840, -0.6, "100.0", "Sample City", 31, date(THIS_YEAR - 1, 11, 28).isoformat()),
+    target(13, 443.775, 5.0, "D023", "Example Peak", 48, None),
+    target(14, 147.000, 0.6, "136.5", "Nowhere Junction", 63, date(THIS_YEAR, 3, 4).isoformat()),
+    target(15, 145.310, -0.6, "88.5", "Far Butte", 70, date(THIS_YEAR, 3, 4).isoformat()),
+)
+HERE = Position(lat=42.40, lon=-123.35, speed_mps=61 * geo.MPS_PER_MPH, track_deg=2.0)
+
+
+def proposing(proposal=TARGETS[0], fix_age_s=2.0) -> ScoutState:
+    return ScoutState(Phase.PROPOSING, Mode.FULL, Health(fix_age_s, Link.OK, Sdr.OK), proposal=proposal,
+                      targets_ahead=TARGETS, position=HERE)
+
+
+def no_position(fix_age_s=45.0) -> ScoutState:
+    unplaced = tuple(replace(t, distance_m=None) for t in TARGETS[:3])
+    return ScoutState(Phase.NO_POSITION, Mode.FULL, Health(fix_age_s, Link.OK, Sdr.OK), targets_ahead=unplaced)
+
+
+class ApiJsonTest(unittest.TestCase):
+    def test_a_proposal(self):
+        got = state_json(proposing())
+        self.assertEqual(got["phase"], "proposing")
+        self.assertFalse(got["no_position"])
+        self.assertEqual(got["fix_age_s"], 2.0)
+        self.assertEqual(got["position"], {"lat": 42.40, "lon": -123.35, "speed_mps": 61 * 0.44704, "track_deg": 2.0})
+        self.assertEqual([t["listing_id"] for t in got["targets"]], [11, 12, 13, 14])  # nearest four
+        first, second, third = got["targets"][:3]
+        self.assertEqual(first, {
+            "listing_id": 11, "output_hz": 147_250_000, "offset": "+", "mode": "FM", "tone": "136.5",
+            "name": "Testville", "lat": TARGETS[0].lat, "lon": TARGETS[0].lon, "distance_m": 19312,
+            "last_heard": f"{THIS_YEAR}-01-02", "proposed": True})
+        self.assertEqual((second["offset"], second["proposed"]), ("−", False))
+        self.assertEqual((third["tone"], third["last_heard"]), ("D023", None))
+
+    def test_a_proposal_beyond_the_nearest_four_is_still_listed(self):
+        got = state_json(proposing(proposal=TARGETS[4]))
+        self.assertEqual([(t["listing_id"], t["proposed"]) for t in got["targets"]],
+                         [(11, False), (12, False), (13, False), (15, True)])
+
+    def test_no_position(self):
+        got = state_json(no_position())
+        self.assertEqual((got["phase"], got["no_position"], got["position"], got["fix_age_s"]),
+                         ("no_position", True, None, 45.0))
+        self.assertEqual([t["distance_m"] for t in got["targets"]], [None, None, None])
+        self.assertFalse(any(t["proposed"] for t in got["targets"]))
+
+    def test_a_fix_older_than_30_s_is_no_position_even_with_a_position(self):
+        """ISC-61: a stale fix shows as no position, never as a stale marker."""
+        fresh, stale = state_json(proposing(fix_age_s=30.0)), state_json(proposing(fix_age_s=30.1))
+        self.assertFalse(fresh["no_position"])
+        self.assertIsNotNone(fresh["position"])
+        self.assertTrue(stale["no_position"])
+        self.assertIsNone(stale["position"])
+        self.assertEqual({t["distance_m"] for t in stale["targets"]}, {None})
+
+    def test_no_fix_since_start(self):
+        got = state_json(no_position(fix_age_s=None))
+        self.assertEqual((got["no_position"], got["fix_age_s"]), (True, None))
+
+
+class Served:
+    """A PhoneViewServer on an ephemeral port, serving whatever state holds."""
+
+    def __init__(self, map_path: Path):
+        self.state = proposing()
+        self.server = PhoneViewServer(lambda: self.state, "127.0.0.1", 0, map_path=map_path)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def connect(self) -> http.client.HTTPConnection:
+        return http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+
+    def request(self, method, path, headers=None, body=None):
+        conn = self.connect()
+        try:
+            conn.request(method, path, body=body, headers=headers or {})
+            res = conn.getresponse()
+            return res.status, {k.lower(): v for k, v in res.getheaders()}, res.read()
+        finally:
+            conn.close()
+
+    def close(self):
+        self.server.stop()
+
+
+MAP_BYTES = bytes(i % 251 for i in range(10_000))
+
+
+class ServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        map_path = Path(cls.tmp.name) / "map.pmtiles"
+        map_path.write_bytes(MAP_BYTES)
+        cls.served = Served(map_path)
+        cls.no_map = Served(Path(cls.tmp.name) / "missing.pmtiles")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.served.close()
+        cls.no_map.close()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.served.state = proposing()
+
+    def test_api_state_is_the_current_state(self):
+        status, headers, body = self.served.request("GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "application/json; charset=utf-8")
+        self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(json.loads(body), state_json(proposing()))
+        self.served.state = no_position()
+        self.assertTrue(json.loads(self.served.request("GET", "/api/state")[2])["no_position"])
+
+    def test_only_get_and_head_are_allowed(self):
+        for method in ("POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TUNE"):
+            for path in ("/api/state", "/", "/map.pmtiles"):
+                status, headers, body = self.served.request(method, path, body=b'{"tune": 11}')
+                self.assertEqual((status, headers.get("allow"), body), (405, "GET, HEAD", b""), (method, path))
+        self.assertEqual(self.served.request("HEAD", "/api/state")[0], 200)
+
+    def test_range_requests_on_the_map(self):
+        cases = {
+            "bytes=100-199": (100, 199),
+            "bytes=9990-": (9990, 9999),
+            "bytes=-10": (9990, 9999),
+            "bytes=5000-99999": (5000, 9999),
+        }
+        for header, (first, last) in cases.items():
+            status, headers, body = self.served.request("GET", "/map.pmtiles", {"Range": header})
+            self.assertEqual(status, 206, header)
+            self.assertEqual(headers["content-range"], f"bytes {first}-{last}/10000", header)
+            self.assertEqual(body, MAP_BYTES[first:last + 1], header)
+
+    def test_the_whole_map_without_a_range(self):
+        status, headers, body = self.served.request("GET", "/map.pmtiles")
+        self.assertEqual((status, headers["accept-ranges"], body), (200, "bytes", MAP_BYTES))
+
+    def test_a_range_past_the_end_is_refused(self):
+        status, headers, _ = self.served.request("GET", "/map.pmtiles", {"Range": "bytes=10000-10010"})
+        self.assertEqual((status, headers["content-range"]), (416, "bytes */10000"))
+
+    def test_head_with_a_range_sends_no_body(self):
+        status, headers, body = self.served.request("HEAD", "/map.pmtiles", {"Range": "bytes=0-99"})
+        self.assertEqual((status, headers["content-length"], body), (206, "100", b""))
+
+    def test_many_ranges_on_one_connection(self):
+        """The map reader makes hundreds of range requests; they share a kept-alive connection."""
+        conn = self.served.connect()
+        try:
+            for start in (0, 4000, 8000):
+                conn.request("GET", "/map.pmtiles", headers={"Range": f"bytes={start}-{start + 9}"})
+                res = conn.getresponse()
+                self.assertEqual((res.status, res.read()), (206, MAP_BYTES[start:start + 10]))
+        finally:
+            conn.close()
+
+    def test_no_map_file_is_404_and_the_page_still_loads(self):
+        self.assertEqual(self.no_map.request("HEAD", "/map.pmtiles")[0], 404)
+        self.assertEqual(self.no_map.request("GET", "/")[0], 200)
+
+    def test_paths_outside_the_static_folder_are_refused(self):
+        for path in ("/../server.py", "/%2e%2e/server.py", "/vendor/../../server.py", "/..%2fserver.py",
+                     "/%2e%2e%2f%2e%2e%2fstate.py", "//etc/passwd", "/%00", "/vendor/"):
+            status, _, body = self.served.request("GET", path)
+            self.assertEqual((status, body), (404, b""), path)
+
+    def test_the_page_and_its_files(self):
+        status, headers, body = self.served.request("GET", "/")
+        self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"))
+        self.assertIn(b"<title>Repeater Scout</title>", body)
+        # ISC-60: the browser itself refuses any request that would leave the Pi.
+        self.assertIn("default-src 'self'", headers["content-security-policy"])
+        self.assertNotIn("http", headers["content-security-policy"])
+        for path, kind in (("/app.js", "text/javascript"), ("/style.css", "text/css")):
+            status, headers, body = self.served.request("GET", path)
+            self.assertEqual((status, headers["content-type"].split(";")[0], headers["cache-control"]),
+                             (200, kind, "no-cache"), path)
+            self.assertEqual(body, (STATIC_ROOT / path[1:]).read_bytes())
+
+    def test_unchanged_files_revalidate_to_304(self):
+        etag = self.served.request("GET", "/app.js")[1]["etag"]
+        status, _, body = self.served.request("GET", "/app.js", {"If-None-Match": etag})
+        self.assertEqual((status, body), (304, b""))
+
+    def test_every_vendored_file_the_page_names_is_served_and_cached(self):
+        named = set()
+        for page in ("index.html", "style.css", "app.js"):
+            named |= set(re.findall(r"vendor/[\w.@/-]+\.\w+", (STATIC_ROOT / page).read_text()))
+        self.assertEqual(len(named), 5)
+        # MapLibre fetches its worker from beside itself, with a version query.
+        named.add("vendor/maplibre-gl-6.22.0/maplibre-gl-worker.mjs?v=6.22.0")
+        for path in named:
+            status, headers, body = self.served.request("GET", "/" + path)
+            self.assertEqual(status, 200, path)
+            self.assertGreater(len(body), 0, path)
+            self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable", path)
+
+
+class VendoredFilesTest(unittest.TestCase):
+    VENDORED = {
+        "maplibre-gl-6.22.0": (("maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl.css"),
+                               {"LICENSE.txt": "MapLibre contributors"}),
+        "pmtiles-4.5.0": (("pmtiles.js",), {"LICENSE": "BSD-3", "fflate-LICENSE": "MIT License"}),
+        "atkinson-hyperlegible-5.3.1": (("atkinson-hyperlegible-latin-400-normal.woff2",
+                                         "atkinson-hyperlegible-latin-700-normal.woff2"),
+                                        {"LICENSE": "SIL Open Font License"}),
+    }
+
+    def test_each_vendored_build_has_its_license_beside_it(self):
+        for folder, (files, licenses) in self.VENDORED.items():
+            base = STATIC_ROOT / "vendor" / folder
+            for name in files:
+                self.assertGreater((base / name).stat().st_size, 1000, f"{folder}/{name}")
+            for name, marker in licenses.items():
+                self.assertIn(marker, (base / name).read_text(), f"{folder}/{name}")
+
+
+class AttachTest(unittest.TestCase):
+    """The daemon starts the phone view with scout.phoneview.attach (scout/daemon.py)."""
+
+    def scout(self, port: int, tmp: str) -> SimpleNamespace:
+        cfg = config_module.Config()
+        cfg = replace(cfg, phoneview=replace(cfg.phoneview, bind="127.0.0.1", port=port),
+                      paths=replace(cfg.paths, map_pmtiles=str(Path(tmp) / "map.pmtiles")))
+        return SimpleNamespace(cfg=cfg, latest=None)
+
+    def get(self, port: int, path: str) -> tuple[int, bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            conn.request("GET", path)
+            res = conn.getresponse()
+            return res.status, res.read()
+        finally:
+            conn.close()
+
+    def test_serves_the_daemons_latest_state_until_stopped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scout = self.scout(0, tmp)
+            server = attach(scout)
+            port = server.server_address[1]
+            try:
+                self.assertEqual(self.get(port, "/api/state"), (503, b""))  # before the first step
+                scout.latest = Output(state=proposing(), buzz=(), halt=False)
+                status, body = self.get(port, "/api/state")
+                self.assertEqual((status, json.loads(body)), (200, state_json(proposing())))
+            finally:
+                server.stop()
+            with self.assertRaises(OSError):
+                self.get(port, "/")
+
+    def test_a_port_it_cant_listen_on_leaves_the_scout_running_without_it(self):
+        with tempfile.TemporaryDirectory() as tmp, socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            taken.listen()
+            with self.assertLogs("scout.phoneview", "WARNING"):
+                self.assertIsNone(attach(self.scout(taken.getsockname()[1], tmp)))
+
+
+def find_chrome() -> str | None:
+    for c in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              shutil.which("chromium"), shutil.which("chromium-browser"), shutil.which("google-chrome")):
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+@unittest.skipUnless(find_chrome(), "needs Chrome or Chromium (set CHROME to its path)")
+class PageRenderTest(unittest.TestCase):
+    """Loads the page in headless Chrome, with no map file, and reads back what it drew."""
+
+    def render(self, state: ScoutState) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            served = Served(Path(tmp) / "missing.pmtiles")
+            served.state = state
+            try:
+                out = subprocess.run(
+                    [find_chrome(), "--headless=new", "--no-first-run", "--no-default-browser-check",
+                     f"--user-data-dir={tmp}/profile", "--virtual-time-budget=5000", "--dump-dom",
+                     f"http://127.0.0.1:{served.port}/"],
+                    capture_output=True, text=True, timeout=60, check=True)
+            finally:
+                served.close()
+        return out.stdout
+
+    def test_a_proposal(self):
+        dom = self.render(proposing())
+        for text in ("Heading north · 61 mph", "AHEAD ON YOUR ROUTE", "12 mi", "147.250 +", "PROPOSED",
+                     f"Testville · 136.5 Hz · heard Jan 2<", f"Sample City · 100.0 Hz · heard Nov 28, {THIS_YEAR - 1}",
+                     "Example Peak · DCS 023 · never heard", "Example Peak · never heard", "· no map<"):
+            self.assertIn(text, dom)
+        self.assertEqual(dom.count('class="row'), 4)
+
+    def test_repeaters_at_one_site_share_a_pin(self):
+        twin = replace(TARGETS[1], listing_id=21, output_hz=444_475_000, input_hz=449_475_000)
+        dom = self.render(replace(proposing(), targets_ahead=(TARGETS[0], TARGETS[1], twin)))
+        self.assertEqual(dom.count('class="pin '), 2)
+        self.assertIn('146.840 −<span class="more"> and 1 more</span>', dom)
+        self.assertEqual(dom.count('class="row'), 3)
+
+    def test_no_position(self):
+        dom = self.render(no_position())
+        self.assertRegex(dom, r"The GPS fix is 4[5-7] s old, so the truck isn't on the map\.")
+        for text in (">No position<", ">Heading unknown<", "ON YOUR ROUTE · DISTANCES NEED GPS"):
+            self.assertIn(text, dom)
+        self.assertEqual(dom.count('<div class="distance">—</div>'), 3)
+        self.assertNotIn("PROPOSED", dom)
+        self.assertNotIn('class="truck"', dom)
+
+
+class RouteBboxTest(unittest.TestCase):
+    def run_tool(self, db: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "route_bbox.py"), "--db", str(db), *args],
+                              capture_output=True, text=True, timeout=30)
+
+    def test_the_box_around_every_listing_plus_the_margin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "listings.sqlite"
+            with sqlite3.connect(db) as con:
+                con.executescript(listings.SCHEMA)
+                for i, (lat, lon) in enumerate(((45.1, -122.2), (39.0, -117.0), (34.0, -112.5))):
+                    con.execute(
+                        "INSERT INTO listings (callsign, output_hz, input_hz, icom_mode, latitude, longitude,"
+                        " position_exact, location, county, state, modes, source, imported_at)"
+                        " VALUES (?, 146940000, 146340000, 'FM', ?, ?, 1, 'Testville', 'Alpha', 'Oregon', 'FM',"
+                        " 'test.csv', '2026-12-13T00:00:00Z')", (f"KX0B{i}", lat, lon))
+            got = self.run_tool(db, "--margin", "0.5")
+            self.assertEqual((got.returncode, got.stdout.strip()), (0, "-122.7000,33.5000,-112.0000,45.6000"))
+
+    def test_an_empty_database_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "listings.sqlite"
+            with sqlite3.connect(db) as con:
+                con.executescript(listings.SCHEMA)
+            got = self.run_tool(db)
+            self.assertEqual((got.returncode, got.stdout), (1, ""))
+            self.assertIn("no listings", got.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

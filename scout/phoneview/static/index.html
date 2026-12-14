@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0e10">
+<title>Repeater Scout</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/maplibre-gl-6.22.0/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/pmtiles-4.5.0/pmtiles.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Repeater Scout</h1>
+  <div id="status" class="status">Connecting</div>
+</header>
+<section id="map" class="map" aria-label="Map of the truck and the repeaters ahead">
+  <div id="basemap" class="layer"></div>
+  <div id="marks" class="layer"></div>
+  <div id="card" class="card" hidden>
+    <div id="card-title" class="card-title"></div>
+    <div id="card-text"></div>
+  </div>
+  <a id="credit" class="credit" href="https://www.openstreetmap.org/copyright" hidden>© OpenStreetMap contributors</a>
+</section>
+<div class="heading">
+  <svg id="heading-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" hidden><path d="M9 2 L15 16 L9 12 L3 16 Z" fill="#ffffff"/></svg>
+  <span id="heading-text" class="unknown">Heading unknown</span>
+</div>
+<main class="ahead">
+  <h2 id="ahead-title">AHEAD ON YOUR ROUTE</h2>
+  <ol id="targets"></ol>
+  <footer>
+    <p>View only. Alerts and tuning stay on the head unit.</p>
+    <p>Data courtesy of <a href="https://www.repeaterbook.com">RepeaterBook.com</a>.</p>
+  </footer>
+</main>
+</body>
+</html>
