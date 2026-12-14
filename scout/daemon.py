@@ -19,7 +19,7 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from scout import config as config_module
@@ -60,6 +60,7 @@ class Scout:
         self.gathered = Gathered()
         self.stop = asyncio.Event()
         self.latest: Output | None = None
+        self._tx_seen = False      # a transmission seen by the fast poll since the last step
         self.headunit = None       # set by start_headunit() when a head unit is plugged in
         self.phoneview = None
 
@@ -87,7 +88,8 @@ class Scout:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, self.stop.set)
-        tasks = [asyncio.create_task(follow_gpsd(self.position, self.cfg.gps.host, self.cfg.gps.port, self.stop))]
+        tasks = [asyncio.create_task(follow_gpsd(self.position, self.cfg.gps.host, self.cfg.gps.port, self.stop)),
+                 asyncio.create_task(self._fast_radio_poll())]
         if self.cfg.sdr.enabled:
             tasks.append(asyncio.create_task(self._sdr_loop()))
         self.start_headunit(tasks)
@@ -116,11 +118,15 @@ class Scout:
             events = await self.supervisor.tick(now)
             self.subband.radio = self.supervisor.driver if self.supervisor.mode is Mode.FULL else None
             got, self.gathered = self.gathered, Gathered(sdr=self.gathered.sdr)
+            radio_state = self.supervisor.last_state
+            if self._tx_seen and radio_state.link_up:
+                radio_state = replace(radio_state, transmitting=True)   # a key-up shorter than a step still counts
+            self._tx_seen = False
             fix = self.position.current()
             out = await self.core.step(now, Inputs(
                 fix=fix, fix_age_s=self.position.fix_age(), heard=got.heard, blinded=got.blinded,
                 confirmations=got.confirmations, presses=got.presses, radio_events=events,
-                radio_state=self.supervisor.last_state, mode=self.supervisor.mode, link=self.supervisor.link,
+                radio_state=radio_state, mode=self.supervisor.mode, link=self.supervisor.link,
                 sdr=got.sdr, night=self._night(fix)))
             self.latest = out
             if self.headunit is not None:
@@ -154,6 +160,21 @@ class Scout:
         reach = self.cfg.proposer.lookahead_km * 1000
         return [x.output_hz for x in self.listings
                 if geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude) <= reach]
+
+    async def _fast_radio_poll(self) -> None:
+        """Polls the radio every 0.4 s in full mode, so a transmission is seen
+        within 500 ms of PTT (ISC-6) and latched until the next step."""
+        while not self.stop.is_set():
+            driver = self.supervisor.driver
+            if driver is not None and self.supervisor.mode is Mode.FULL:
+                try:
+                    state = await driver.poll()
+                except Exception as e:  # noqa: BLE001 - a poll must never take the service down
+                    log.debug("fast poll failed: %s", e)
+                else:
+                    if state.link_up and state.transmitting:
+                        self._tx_seen = True
+            await _sleep_or(self.stop, 0.4)
 
     async def _sdr_loop(self) -> None:
         try:
