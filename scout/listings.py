@@ -66,6 +66,11 @@ class Listing:
 
 
 @dataclass(frozen=True)
+class StoredListing(Listing):
+    id: int                        # stable across re-imports of the same repeater
+
+
+@dataclass(frozen=True)
 class ImportReport:
     imported: int
     new: int
@@ -235,6 +240,24 @@ def import_route(paths: list[Path], db: Path = DEFAULT_DB) -> ImportReport:
         con.close()
     by_band = collections.Counter(band(hz) for hz in freqs)   # in frequency order
     return ImportReport(len(listings), len(freqs) - before, len(freqs), dict(by_band), by_state)
+
+
+def load(db: Path = DEFAULT_DB) -> list[StoredListing]:
+    """Every listing in the database, oldest first. An empty list if there's no database yet."""
+    if not db.exists():
+        return []
+    con = sqlite3.connect(db)
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute("SELECT * FROM listings ORDER BY id").fetchall()
+    finally:
+        con.close()
+    out = []
+    for row in rows:
+        values = {name: row[name] for name in (*_FIELDS, "id")}
+        values["position_exact"] = bool(values["position_exact"])
+        out.append(StoredListing(**values))
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
