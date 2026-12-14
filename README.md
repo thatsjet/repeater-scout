@@ -95,7 +95,9 @@ Inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/212686055530
 
 ## Status
 
-Planning, with the build guide written and parts on order. The code so far: the Pi setup scripts in `pi/` (NVMe hardening, SDR and GPS, and the Wi-Fi fallback hotspot), the listings importer in `scout/listings.py`, and `tools/rb_pull.py`, a RepeaterBook API pull tool. RepeaterBook declined API access, so that tool can't run; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
+Built, not yet driven. The service runs on the author's Pi in collect mode, and the software is tested end to end on simulated drives: hearing repeaters, confirming them, proposing them and logging every pass. What's left needs hardware on the road: a drive with the SDR and GPS, the ID-5100A on the bench over CI-V (January), and the head unit built. [docs/software.md](docs/software.md) describes the software, and `python3 tools/demo_drive.py` shows it working on a simulated drive along your own route.
+
+`tools/rb_pull.py` is a RepeaterBook API pull tool that can't run, because RepeaterBook declined API access; listings come from RepeaterBook Plus exports instead (see [Repeater data](#repeater-data)).
 
 ## License
 

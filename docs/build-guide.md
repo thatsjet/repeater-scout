@@ -326,12 +326,26 @@ The script uses the one device under `/dev/serial/by-id/` whose name contains "G
 
 **GPS fix:** run `cgps -s` on the scout. A cold start can take a few minutes near a window, and indoors away from one it may never get a fix. Once it has one, `chronyc sources` lists `GPS`.
 
+**Run Repeater Scout as a service.** Import a route first ([data-setup.md](data-setup.md)). Then, on the Pi:
+
+```bash
+cd ~/repeater-scout/pi
+sudo ./scout-install.sh
+```
+
+It installs two services that start at boot. `rtl-tcp` runs the SDR, and `repeater-scout` is Repeater Scout itself, in collect mode until the radio's CI-V cable is set in `~/.config/repeater-scout/config.toml`. [software.md](software.md) explains the pieces.
+
+While `rtl-tcp` runs, it holds the SDR, so the checks above can't use it. Run `sudo systemctl stop rtl-tcp repeater-scout` first, and `sudo systemctl start rtl-tcp repeater-scout` after.
+
+To watch it work with no hardware, run `python3 tools/demo_drive.py` and open `http://scout.local:8080/` on your phone. It drives a simulated truck along your route with its own log.
+
 **Done when:**
 
 - `rtl_test` is clean.
 - The weather recording is intelligible.
 - `cgps` shows a 3D fix.
 - `chronyc sources` lists GPS (supports ISC-12, ISC-13, ISC-20).
+- `systemctl is-active repeater-scout` prints `active`, and with the SDR and GPS plugged in, `journalctl -u repeater-scout` shows no "SDR unavailable" after the first minute.
 
 ## Step 4: Voice output (dropped)
 
