@@ -1,6 +1,6 @@
 # Setting up your routes
 
-Repeater Scout works from the routes you drive. You draw each route once, in Google My Maps, and that route decides everything else: the repeaters you load from RepeaterBook follow the same roads, the import checks them against it, and the offline map covers a corridor along it. This guide takes you from a fresh clone to a route that's ready to drive.
+Repeater Scout works from the routes you drive. You draw each route once, in Google My Maps, and that route decides everything else: the repeaters you load from RepeaterBook follow the same roads, the import checks them against it, and the offline map covers a corridor along it. Save as many routes as you drive, such as one road out and another home: every import is checked against all of them, and one map covers them all. This guide takes you from a fresh clone to a route that's ready to drive.
 
 ## What you need
 
