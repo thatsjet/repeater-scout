@@ -10,6 +10,11 @@ as "not yet" until the guards clear or Skip cancels it:
   do nothing (the "fail quiet and safe" principle);
 - never in collect mode, where no button sends anything to a radio (ISC-55).
 
+Some radios can only read Sub's squelch in the middle of a tune (the
+ID-5100A). Their drivers set checks_sub_squelch and refuse the tune with
+RadioBusy when Sub is receiving; the controller then keeps the request
+waiting and tries again, so the rule holds either way.
+
 The controller only ever calls RadioDriver.tune_sub, which can't reach the
 Main band (ISC-31) or the transmitter (ISC-30).
 """
@@ -19,7 +24,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from scout.radio.driver import RadioDriver, RadioError, RadioState, TuneRequest
+from scout.radio.driver import RadioBusy, RadioDriver, RadioError, RadioState, TuneRequest
+
+RETRY_BUSY_S = 2.0
 
 QUIET_AFTER_TX_S = 10.0
 
@@ -39,6 +46,8 @@ class SubBandController:
     tuned: TuneRequest | None = None
     _state: RadioState | None = None
     _tx_ended_at: float | None = None
+    _busy_until: float = 0.0
+    busy_reason: str | None = None
 
     def observe(self, state: RadioState, now: float) -> None:
         """Feed every poll result here, so the guards know squelch and TX state."""
@@ -54,7 +63,8 @@ class SubBandController:
         s = self._state
         if self.radio is None or s is None or not s.link_up:
             return "no radio"
-        if s.transmitting is None or s.sub_squelch_open is None:
+        squelch_checked_on_tune = getattr(self.radio, "checks_sub_squelch", False)
+        if s.transmitting is None or (s.sub_squelch_open is None and not squelch_checked_on_tune):
             return "radio state unknown"
         if s.transmitting:
             return "transmitting"
@@ -62,6 +72,8 @@ class SubBandController:
             return "just transmitted"
         if s.sub_squelch_open:
             return "sub busy"
+        if now < self._busy_until:
+            return self.busy_reason or "sub busy"     # the radio refused a moment ago: wait before asking again
         return None
 
     async def accept(self, request: TuneRequest, now: float) -> Outcome:
@@ -82,6 +94,11 @@ class SubBandController:
         request, self.pending = self.pending, None
         try:
             await self.radio.tune_sub(request)
+        except RadioBusy as e:
+            self.pending = request                    # still wanted: try again once it passes
+            self._busy_until = now + RETRY_BUSY_S
+            self.busy_reason = e.reason
+            return None
         except RadioError:
             return Outcome.FAILED
         self.tuned = request

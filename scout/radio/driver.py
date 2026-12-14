@@ -99,3 +99,12 @@ class RadioDriver(Protocol):
 
 class RadioError(Exception):
     """The radio didn't do what was asked: no reply, a NAK, or a lost link."""
+
+
+class RadioBusy(RadioError):
+    """The radio refused for now: it's transmitting, or Sub is receiving a
+    signal. The same request can be tried again once that passes."""
+
+    def __init__(self, message: str, reason: str = "sub busy"):
+        super().__init__(message)
+        self.reason = reason          # "transmitting" or "sub busy"

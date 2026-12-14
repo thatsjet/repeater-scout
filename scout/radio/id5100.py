@@ -25,7 +25,7 @@ from enum import Enum
 
 from scout.radio import civ
 from scout.radio.civ import NoReply, Rejected
-from scout.radio.driver import RadioError, RadioState, TuneRequest
+from scout.radio.driver import RadioBusy, RadioError, RadioState, TuneRequest
 from scout.radio.profile import ID_5100A
 from scout.radio.serial_port import SerialPort
 
@@ -133,6 +133,7 @@ class ID5100Driver:
     """
 
     profile = ID_5100A
+    checks_sub_squelch = True   # SUB can only be read during a tune; tune_sub refuses while it receives (ISC-8)
 
     def __init__(self, path: str, baud: int = 19200, address: int = 0x8C, reply_timeout: float = 0.5):
         if baud not in BAUD_RATES:
@@ -173,14 +174,14 @@ class ID5100Driver:
             if await self._ask(Cmd.WATCH) != DUALWATCH:
                 raise RadioError("the radio is in single watch, so it has no SUB band")
             if civ.from_bcd(await self._ask(Cmd.RF_METER)):
-                raise RadioError("the radio is transmitting")
+                raise RadioBusy("the radio is transmitting", reason="transmitting")
             yours = tuple([await self._read_or_none(cmd) for cmd in FINGERPRINT])
             if yours[:2] == target:
                 raise RadioError("MAIN is already on this repeater")
             your_band = await self._take_sub(yours)
             try:
                 if await self._ask(Cmd.SQUELCH) == OPEN:
-                    raise RadioError("SUB is receiving a signal")
+                    raise RadioBusy("SUB is receiving a signal")
                 self._sub_hz = None
                 await self._ask(Cmd.SELECT)
                 for s in settings:
