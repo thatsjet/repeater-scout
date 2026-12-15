@@ -30,7 +30,7 @@ from scout import geo  # noqa: E402
 from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
-from scout.state import Health, Link, Mode, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
+from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
 
 THIS_YEAR = date.today().year
 
@@ -57,6 +57,17 @@ HERE = Position(lat=42.40, lon=-123.35, speed_mps=61 * geo.MPS_PER_MPH, track_de
 def proposing(proposal=TARGETS[0], fix_age_s=2.0) -> ScoutState:
     return ScoutState(Phase.PROPOSING, Mode.FULL, Health(fix_age_s, Link.OK, Sdr.OK), proposal=proposal,
                       targets_ahead=TARGETS, position=HERE)
+
+
+def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
+    """A listing in range: miles_north of HERE, then km off along bearing."""
+    lat, lon = geo.destination(*geo.destination(42.40, -123.35, 0.0, miles_north * geo.METRES_PER_MILE),
+                               bearing, km * 1000)
+    return NearbySite(listing_id, lat, lon, round(mhz * 1e6), f"Site {listing_id}", heard)
+
+
+NEARBY = (site(21, 145.430, 25, 90, 20, True), site(22, 442.100, 40, 270, 25, False),
+          NearbySite(11, TARGETS[0].lat, TARGETS[0].lon, TARGETS[0].output_hz, "Testville", True))
 
 
 def no_position(fix_age_s=45.0) -> ScoutState:
@@ -91,6 +102,12 @@ class ApiJsonTest(unittest.TestCase):
                          ("no_position", True, None, 45.0))
         self.assertEqual([t["distance_m"] for t in got["targets"]], [None, None, None])
         self.assertFalse(any(t["proposed"] for t in got["targets"]))
+
+    def test_nearby_listings_for_the_map(self):
+        got = state_json(replace(proposing(), nearby=NEARBY))["nearby"]
+        self.assertEqual([(s["listing_id"], s["output_hz"], s["heard"]) for s in got],
+                         [(21, 145_430_000, True), (22, 442_100_000, False), (11, 147_250_000, True)])
+        self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
         bench = replace(proposing(fix_age_s=0.0), health=Health(0.0, Link.OK, Sdr.OK, gps_bench=True))
@@ -346,6 +363,15 @@ class PageRenderTest(unittest.TestCase):
                      "Example Peak · DCS 023 · never heard", "Example Peak · never heard", "· no map<"):
             self.assertIn(text, dom)
         self.assertEqual(dom.count('class="row'), 4)
+
+    def test_nearby_repeaters_are_dots_lit_once_heard(self):
+        dom = self.render(replace(proposing(), nearby=NEARBY))
+        # The target already has its pin, so only the two others become dots.
+        self.assertEqual((dom.count('class="dot heard"'), dom.count('class="dot unheard"')), (1, 1))
+        self.assertIn('class="dot-label heard"', dom)
+        for label in (">145.430<", ">442.100<"):
+            self.assertIn(label, dom)
+        self.assertIn('id="fit" class="fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
 
     def test_repeaters_at_one_site_share_a_pin(self):
         twin = replace(TARGETS[1], listing_id=21, output_hz=444_475_000, input_hz=449_475_000)

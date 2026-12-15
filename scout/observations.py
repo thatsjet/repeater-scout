@@ -267,6 +267,10 @@ class PassTracker:
             self.log.save_open_pass(p.listing_id, self.receiver, mode, p.dwell_s, p.heard_s, p.confirmed,
                                     p.started_at, self._last_stamp)
 
+    def in_range(self) -> list[int]:
+        """The listings the truck is in range of now: the ones with a pass open."""
+        return list(self._open)
+
     def close_all(self, mode: str) -> None:
         """Ends every open pass, at session end."""
         if self._last_stamp is None:

@@ -193,6 +193,21 @@ class StepTest(unittest.TestCase):
         self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
         self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
 
+    def test_every_listing_in_range_is_nearby_and_lit_once_heard(self):
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        quiet = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED)))
+        self.assertEqual([(s.listing_id, s.name, s.heard) for s in quiet.state.nearby], [(1, "Alpha Peak", False)])
+        heard = asyncio.run(self.core.step(1.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
+        self.assertEqual([(s.listing_id, s.heard) for s in heard.state.nearby], [(1, True)])
+        self.assertEqual(asyncio.run(self.core.step(2.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
+
+    def test_a_carrier_two_nearby_listings_share_lights_neither(self):
+        twin = L(3, A.output_hz, A.input_hz, 45.02, -122.0, location="Alpha Twin", callsign="KX0CCC")
+        core = ScoutCore(Config(), [A, B, twin], self.log, ID_5100A, SubBandController(None), now=0.0)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        out = asyncio.run(core.step(0.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
+        self.assertEqual(sorted((s.listing_id, s.heard) for s in out.state.nearby), [(1, False), (3, False)])
+
     def test_a_bench_position_is_recorded_as_one(self):
         bench = Fix(44.95, -122.05, "bench", 0.0, 0.0, None, 0, bench=True)
         out = self.step(0, bench)

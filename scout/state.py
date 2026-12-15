@@ -73,6 +73,17 @@ class Health:
 
 
 @dataclass(frozen=True)
+class NearbySite:
+    """A listed repeater the truck is in range of, for the phone view's map."""
+    listing_id: int
+    lat: float
+    lon: float
+    output_hz: int
+    name: str
+    heard: bool        # heard this session (on a frequency no other nearby listing shares) or on an earlier trip
+
+
+@dataclass(frozen=True)
 class Position:
     lat: float
     lon: float
@@ -95,4 +106,5 @@ class ScoutState:
     night: bool = False                       # between sunset and sunrise (ISC-47)
     not_yet_reason: str | None = None         # "sub busy" or "just transmitted"
     listings_count: int = 0
+    nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
     notes: dict = field(default_factory=dict) # anything else a screen may show, by name

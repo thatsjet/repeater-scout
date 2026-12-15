@@ -63,7 +63,23 @@ a { color: inherit; }
   height: clamp(240px, 47svh, 400px);
   background: var(--map-bg);
   overflow: hidden;
+  touch-action: none;   /* pinch and drag move the map, not the page (app.js) */
 }
+
+.fit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bar-bg);
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+.fit[hidden] { display: none; }
 .layer { position: absolute; inset: 0; }
 .map.dim .layer { opacity: 0.4; }
 
@@ -119,6 +135,26 @@ a { color: inherit; }
 .pin-label .more { font-weight: 400; color: #d7dadf; }
 .pin-label .where { font-size: 13px; color: #d7dadf; }
 .truck { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+.dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  border: 2px solid var(--secondary);
+  background: var(--map-bg);
+}
+.dot.heard { border-color: #ffffff; background: #ffffff; }
+.dot-label {
+  position: absolute;
+  margin: -8px 0 0 9px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--secondary);
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+}
+.dot-label.heard { color: #ffffff; }
 
 .heading {
   height: 44px;

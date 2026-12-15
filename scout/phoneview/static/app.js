@@ -8,6 +8,9 @@ const MAX_ZOOM = 12;  // the offline map's most detailed zoom
 const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and fit() agree
 const PAD = { top: 44, right: 150, bottom: 40, left: 70 };  // labels sit right of their pins
 const SAME_SITE_PX = 24;  // closer than this, two pins would cover each other
+const DOT_LABEL_ROOM_PX = 56;  // a nearby dot gets its frequency when no other dot is this close
+const MIN_SCALE = TILE * 2 ** 3;              // pinching out stops at a region
+const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the map's detail
 const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -23,11 +26,12 @@ let receivedAt = 0;     // performance.now() when it arrived
 let mapMode = "pending";
 let basemap = null;     // the MapLibre map when there's an offline map file
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
+let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let jumpedTo = null;
 
 function current(now) {
   const lost = now - (latest ? receivedAt : startedAt) > LINK_LOST_MS;
-  if (!latest) return { waiting: !lost, lost, noPosition: true, fixAge: null, position: null, targets: [] };
+  if (!latest) return { waiting: !lost, lost, noPosition: true, fixAge: null, position: null, targets: [], nearby: [] };
   const fixAge = latest.fix_age_s === null ? null : latest.fix_age_s + (now - receivedAt) / 1000;
   // ISC-61: between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
@@ -35,6 +39,7 @@ function current(now) {
     waiting: false, lost, noPosition, fixAge, bench: latest.bench === true,
     position: noPosition ? null : latest.position,
     targets: latest.targets,
+    nearby: noPosition ? [] : latest.nearby ?? [],
   };
 }
 
@@ -79,7 +84,8 @@ function renderMap(v) {
   const truck = v.position ? [v.position.lon, v.position.lat] : null;
   const points = v.targets.map((t) => mercator([t.lon, t.lat]));
   if (truck) points.push(mercator(truck));
-  camera = fit(points, w, h) ?? camera;  // with nothing to show, keep the last view
+  camera = userCamera ?? fit(points, w, h) ?? camera;  // with nothing to show, keep the last view
+  $("fit").hidden = userCamera === null;
   if (!camera) {
     $("marks").replaceChildren();
     return;
@@ -91,12 +97,30 @@ function renderMap(v) {
   }
 
   const at = (lonlat) => toScreen(mercator(lonlat), camera, w, h);
-  const marks = sites(v.targets, at).reverse().flatMap((s) => pin(s, !v.noPosition));  // the proposal on top
+  const marks = nearbyDots(v.nearby, v.targets, at, w, h);  // under the targets' pins
+  marks.push(...sites(v.targets, at).reverse().flatMap((s) => pin(s, !v.noPosition)));  // the proposal on top
   if (truck) marks.push(truckMark(at(truck), v.position.track_deg));
   $("marks").replaceChildren(...marks);
   for (const label of $("marks").querySelectorAll(".pin-label")) {
     if (label.offsetLeft + label.offsetWidth > w - 4) label.classList.add("left");  // keep it on the map
   }
+}
+
+// Every other repeater in range, as a dot: lit if the scout has heard it, hollow
+// if not. A dot with room around it is labelled with its frequency.
+function nearbyDots(nearby, targets, at, w, h) {
+  const pinned = new Set(targets.map((t) => t.listing_id));
+  const dots = nearby.filter((s) => !pinned.has(s.listing_id)).map((s) => {
+    const [x, y] = at([s.lon, s.lat]);
+    return { s, x, y };
+  }).filter(({ x, y }) => x > -20 && x < w + 20 && y > -20 && y < h + 20);
+  return dots.flatMap(({ s, x, y }, i) => {
+    const kind = s.heard ? "heard" : "unheard";
+    const dot = place(el("div", `dot ${kind}`), x, y);
+    dot.title = `${(s.output_hz / 1e6).toFixed(3)} ${s.name}`;
+    const roomy = dots.every((o, j) => j === i || Math.hypot(o.x - x, o.y - y) >= DOT_LABEL_ROOM_PX);
+    return roomy ? [dot, place(el("div", `dot-label ${kind}`, (s.output_hz / 1e6).toFixed(3)), x, y)] : [dot];
+  });
 }
 
 // Repeaters at one site, or close enough on screen to cover each other, share a
@@ -302,6 +326,83 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
+// Pinch to zoom and drag to pan, by touch or mouse, and the wheel zooms. Once
+// moved, the map stays where the user put it until they press Fit.
+const pointers = new Map();  // pointerId -> [x, y] in the map box
+let gesture = null;          // { from: the camera, pts: the pointers } when the gesture last changed shape
+
+function mapPoint(e) {
+  const r = $("map").getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+
+function clampScale(s) {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+}
+
+// The camera at `scale` that puts the world point under screen point a, in view
+// `from`, under screen point b.
+function anchored(from, a, b, scale) {
+  const [cx, cy] = [$("map").clientWidth / 2, $("map").clientHeight / 2];
+  const wx = from.x + (a[0] - cx) / from.scale;
+  const wy = from.y + (a[1] - cy) / from.scale;
+  return { x: wx - (b[0] - cx) / scale, y: wy - (b[1] - cy) / scale, scale };
+}
+
+function regrip() {
+  gesture = camera ? { from: { ...(userCamera ?? camera) }, pts: [...pointers.values()].slice(0, 2) } : null;
+}
+
+function onPointerDown(e) {
+  if (e.target.closest("#fit, a")) return;
+  try {
+    $("map").setPointerCapture(e.pointerId);  // keeps a drag that leaves the map going
+  } catch {
+    // A pointer the browser no longer tracks: the gesture still works inside the map.
+  }
+  pointers.set(e.pointerId, mapPoint(e));
+  regrip();
+}
+
+function onPointerMove(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, mapPoint(e));
+  if (!gesture || !gesture.pts.length) return;
+  const [a, b] = [gesture.pts, [...pointers.values()].slice(0, 2)];
+  if (a.length >= 2 && b.length >= 2) {
+    const mid = (p) => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
+    const gap = (p) => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1;
+    userCamera = anchored(gesture.from, mid(a), mid(b), clampScale((gesture.from.scale * gap(b)) / gap(a)));
+  } else {
+    if (!userCamera && Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]) < 4) return;  // a tap, not a drag
+    userCamera = anchored(gesture.from, a[0], b[0], gesture.from.scale);
+  }
+  render();
+}
+
+function onPointerUp(e) {
+  pointers.delete(e.pointerId);
+  regrip();
+}
+
+function onWheel(e) {
+  if (!camera) return;
+  e.preventDefault();
+  const p = mapPoint(e);
+  const from = userCamera ?? camera;
+  userCamera = anchored(from, p, p, clampScale(from.scale * Math.exp(-e.deltaY * 0.002)));
+  render();
+}
+
+$("map").addEventListener("pointerdown", onPointerDown);
+$("map").addEventListener("pointermove", onPointerMove);
+$("map").addEventListener("pointerup", onPointerUp);
+$("map").addEventListener("pointercancel", onPointerUp);
+$("map").addEventListener("wheel", onWheel, { passive: false });
+$("fit").addEventListener("click", () => {
+  userCamera = null;
+  render();
+});
 window.addEventListener("resize", render);
 setInterval(render, 500);
 startMap();

@@ -10,6 +10,7 @@ ISC-53).
 
 from __future__ import annotations
 
+import collections
 from dataclasses import dataclass, field
 
 from scout.config import Config
@@ -22,7 +23,7 @@ from scout.position import Fix
 from scout.proposer import Proposer, ProposerConfig
 from scout.radio.driver import RadioState, tune_request
 from scout.radio.profile import RadioProfile
-from scout.state import Health, Link, Mode, Phase, Position, ScoutState, Sdr, Target
+from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target
 from scout.subband import Outcome, SubBandController
 
 TUNED_SHOW_S = 5.0
@@ -201,6 +202,20 @@ class ScoutCore:
         # Quiet silences every alert but the shutdown countdown, which ends in the Pi powering off.
         return Output(state, tuple(b for b in buzz if not self.quiet or b is Buzz.SHUTDOWN), halt_now)
 
+    def _nearby(self) -> tuple[NearbySite, ...]:
+        """Every listing in range, and whether it's been heard. A carrier this session
+        counts only on a frequency no other listing in range shares, as for passes."""
+        sites = [self.listings[i] for i in self.tracker.in_range() if i in self.listings]
+        sharing = collections.Counter(x.output_hz for x in sites)
+        out = []
+        for x in sites:
+            live = self.live.get(x.id)
+            heard = (x.id in self.confirmed_now
+                     or (x.output_hz in self._last_heard and sharing[x.output_hz] == 1)
+                     or (live is not None and live.last_heard is not None))
+            out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location, heard))
+        return tuple(out)
+
     def _log_blinding(self, blinded: bool, reason: str) -> None:
         """Records each blinded stretch once it ends, with why (ISC-56)."""
         if blinded and self._blind_since is None:
@@ -257,4 +272,5 @@ class ScoutCore:
             countdown_s=self.drive_end.remaining(now), quiet=self.quiet, night=inp.night,
             not_yet_reason=self.subband.blocked(now) if phase is Phase.NOT_YET else None,
             listings_count=len(self.listings),
+            nearby=() if fix is None else self._nearby(),
             notes={"countdown_reason": self.drive_end.reason} if phase is Phase.COUNTDOWN else {})
