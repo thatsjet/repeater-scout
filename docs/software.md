@@ -18,7 +18,7 @@ Once a second, the daemon gathers what its edges collected and hands it to the c
 
 The core holds the logic:
 
-- `scout/observations.py` logs every pass through a listing's coverage as heard or silent, with position (ISC-13, ISC-21, ISC-54, ISC-56).
+- `scout/observations.py` logs every pass through a listing's coverage as heard or silent, with position (ISC-13, ISC-21, ISC-54, ISC-56). Heard needs a decoded ID or tone, or a signal twice at least a minute apart: a lone blip isn't a repeater.
 - `scout/liveness.py` scores each listing from those passes across trips (ISC-22, ISC-23).
 - `scout/proposer.py` picks the best confirmed repeater ahead that your radio can use (ISC-10, ISC-55, ISC-64, ISC-69).
 - `scout/subband.py` puts an accepted repeater on Sub only when Sub is quiet and you haven't just transmitted (ISC-8, ISC-9).

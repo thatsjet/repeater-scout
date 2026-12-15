@@ -193,15 +193,23 @@ class StepTest(unittest.TestCase):
         self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
         self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
 
-    def test_every_listing_in_range_is_nearby_and_lit_once_heard(self):
+    def test_every_listing_in_range_is_nearby_and_lit_once_heard_twice_a_minute_apart(self):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
         quiet = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED)))
         self.assertEqual([(s.listing_id, s.name, s.heard) for s in quiet.state.nearby], [(1, "Alpha Peak", False)])
-        heard = asyncio.run(self.core.step(1.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
-        self.assertEqual([(s.listing_id, s.heard, s.heard_now) for s in heard.state.nearby], [(1, True, True)])
-        s = heard.state.nearby[0]
+        blip = asyncio.run(self.core.step(1.0, Inputs(fix=near_a, heard={A.output_hz: 26.0}, listened=LISTENED)))
+        self.assertEqual([(s.listing_id, s.heard) for s in blip.state.nearby], [(1, False)])   # a lone blip
+        again = asyncio.run(self.core.step(61.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
+        self.assertEqual([(s.listing_id, s.heard, s.heard_now) for s in again.state.nearby], [(1, True, True)])
+        s = again.state.nearby[0]
         self.assertEqual((s.offset_sign, s.tone, s.mode, s.callsign, s.last_heard), ("+", "100.0", "FM", "KX0AAA", None))
-        self.assertEqual(asyncio.run(self.core.step(2.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
+        self.assertEqual(asyncio.run(self.core.step(62.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
+
+    def test_a_decoded_id_lights_a_nearby_listing_at_once(self):
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        out = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED,
+                                                     confirmations=[(1, "cw", "KX0AAA")])))
+        self.assertEqual([(s.listing_id, s.heard_now) for s in out.state.nearby], [(1, True)])
 
     def test_a_carrier_two_nearby_listings_share_lights_neither(self):
         twin = L(3, A.output_hz, A.input_hz, 45.02, -122.0, location="Alpha Twin", callsign="KX0CCC")

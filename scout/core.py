@@ -10,7 +10,6 @@ ISC-53).
 
 from __future__ import annotations
 
-import collections
 from dataclasses import dataclass, field, replace
 
 from scout.config import Config
@@ -208,15 +207,15 @@ class ScoutCore:
         return Output(state, tuple(b for b in buzz if not self.quiet or b is Buzz.SHUTDOWN), halt_now)
 
     def _nearby(self) -> tuple[NearbySite, ...]:
-        """Every listing in range, and whether it's been heard. A carrier this session
-        counts only on a frequency no other listing in range shares, as for passes."""
-        sites = [self.listings[i] for i in self.tracker.in_range() if i in self.listings]
-        sharing = collections.Counter(x.output_hz for x in sites)
+        """Every listing in range, and whether it's been heard: on an earlier trip, or
+        on this pass as the pass tracker judges it (confirmed, or a signal heard twice
+        a minute apart on a frequency no other listing in range shares)."""
         out = []
-        for x in sites:
+        for listing_id, pass_heard in self.tracker.in_range().items():
+            x = self.listings[listing_id]          # the tracker tracks these same listings
             live = self.live.get(x.id)
             last_heard = None if live is None else live.last_heard
-            heard_now = x.id in self.confirmed_now or (x.output_hz in self._last_heard and sharing[x.output_hz] == 1)
+            heard_now = x.id in self.confirmed_now or pass_heard
             out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location,
                                   heard_now or last_heard is not None, input_hz=x.input_hz, tone=x.tone_up,
                                   mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now))

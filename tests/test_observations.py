@@ -28,22 +28,25 @@ class L:
 NORTH = L(1, 147_250_000, 45.0, -122.0)     # on the route
 EAST = L(2, 444_500_000, 45.0, -121.75)     # ~20 km east of the route
 FAR = L(3, 146_940_000, 47.0, -122.0)       # never in range
+TICK_S = 3.0                                # so ticks 40 and 60 are a minute apart
 
 
 def drive(tracker, mode="collect", heard=(), blinded=lambda i: False, confirm=(), no_fix=lambda i: False,
-          start=44.5, end=45.5, steps=111, close=True):
-    """Drives north along -122.0 from start to end latitude, one tick a
-    second, with the receiver listening to every frequency except while
-    blinded."""
+          start=44.5, end=45.5, steps=111, cut_at=None, heard_ticks=range(40, 61)):
+    """Drives north along -122.0 from start to end latitude, one tick every
+    TICK_S seconds, with the receiver listening a second to every frequency
+    each tick except while blinded. The heard frequencies carry a signal at
+    heard_ticks: by default ticks 40 to 60, a minute apart, so heard. cut_at is
+    a power cut: the drive stops at that tick with its passes still open."""
     freqs = {x.output_hz for x in tracker.listings}
-    for i in range(steps):
+    for i in range(steps if cut_at is None else cut_at):
         lat = start + (end - start) * i / (steps - 1)
         stamp = None if no_fix(i) else {"lat": lat, "lon": -122.0, "fix_age_s": 1.0,
                                         "fix_time": f"2026-12-13T20:{i // 60:02d}:{i % 60:02d}Z"}
         listened = {} if blinded(i) else dict.fromkeys(freqs, 1.0)
-        tracker.update(float(i), stamp, mode, listened, set(heard) if 40 <= i <= 60 else set(),
+        tracker.update(i * TICK_S, stamp, mode, listened, set(heard) if i in heard_ticks else set(),
                        set(confirm) if i == 50 else set())
-    if close:
+    if cut_at is None:
         tracker.close_all(mode)
 
 
@@ -116,7 +119,8 @@ class PassTest(unittest.TestCase):
         self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {7: "heard"})
 
     def test_open_passes_survive_a_power_cut(self):  # recovered at the next start
-        drive(self.tracker(), heard={147_250_000}, steps=70, close=False)   # cut mid-drive, still in coverage
+        drive(self.tracker(), heard={147_250_000}, cut_at=70)   # cut mid-drive, still in coverage
+        self.assertEqual(self.rows(), {})
         self.log.close()
         log = ObservationLog(self.path)
         log.start_session()
@@ -126,6 +130,41 @@ class PassTest(unittest.TestCase):
     def test_confirmation_marks_the_pass(self):
         drive(self.tracker(), confirm={1})
         self.assertEqual((self.rows()[1]["result"], self.rows()[1]["confirmed"]), ("heard", 1))
+
+    def test_a_lone_blip_is_silent_with_its_second_kept(self):
+        drive(self.tracker(), heard={147_250_000}, heard_ticks={50})
+        self.assertEqual((self.rows()[1]["result"], self.rows()[1]["heard_s"]), ("silent", 1.0))
+
+    def test_a_signal_twice_under_a_minute_apart_is_not_heard(self):
+        drive(self.tracker(), heard={147_250_000}, heard_ticks={40, 59})    # 57 s apart
+        self.assertEqual(self.rows()[1]["result"], "silent")
+
+    def test_a_signal_twice_a_minute_apart_is_heard(self):
+        drive(self.tracker(), heard={147_250_000}, heard_ticks={40, 60})
+        self.assertEqual(self.rows()[1]["result"], "heard")
+
+    def test_a_lone_blip_open_at_a_power_cut_is_recovered_silent(self):
+        drive(self.tracker(), heard={147_250_000}, heard_ticks={50}, cut_at=70)
+        self.assertEqual(self.rows(), {})
+        self.log.close()
+        log = ObservationLog(self.path)
+        log.start_session(min_silent_dwell_s=20)     # as the tracker's
+        log.close()
+        self.assertEqual(self.rows()[1]["result"], "silent")
+
+    def test_a_log_from_before_the_span_keeps_working(self):
+        self.log.con.execute("ALTER TABLE open_passes DROP COLUMN heard_span_s")
+        stamp = (45.0, -122.0, 1.0, "2026-12-13T20:00:00Z")
+        for listing_id, confirmed in ((1, 0), (2, 1)):     # both heard for a while, before the span was kept
+            self.log.con.execute(
+                "INSERT INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s, confirmed,"
+                " started_at, updated_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (self.log.session_id, listing_id, "sdr", "collect", 600.0, 30.0, confirmed, "t0", "t1", *stamp))
+        self.log.close()
+        log = ObservationLog(self.path)
+        log.start_session()
+        log.close()
+        self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {1: "silent", 2: "heard"})
 
     def test_default_coverage(self):
         self.assertEqual(default_coverage_m(L(1, 147_000_000, 0, 0)), 40_000)
