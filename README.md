@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="scout/phoneview/static/logo.svg">
+    <img src="docs/logo-light.svg" alt="Repeater Scout's logo: a pickup truck with a radio mast sending out signal arcs" width="220">
+  </picture>
+</p>
+
 # Repeater Scout
 
 **A Raspberry Pi in the truck that finds the ham repeaters that are actually on the air, and puts the best one ahead on the radio.**
