@@ -237,6 +237,12 @@ ssh -t <you>@scout.local sudo systemd-run --unit=wifi-test --collect /home/<you>
 
 Run it again with `boot` added after the script's path to test a reboot with no saved network in range. Your saved networks come back 4 minutes after the Pi boots.
 
+The setup script also keeps the Pi's name, scout.local, from changing. With IPv6 on, avahi, which answers for the name, sometimes renamed the Pi scout-2.local as Wi-Fi came up, and the phone's http://scout.local bookmark stopped working, so it runs on IPv4 alone. [`tools/name-reboot-test.sh`](../tools/name-reboot-test.sh) checks it. It reboots the Pi 10 times from the Mac and reads the name after each boot. Give it the Pi's IP address, since a renamed Pi has no scout.local:
+
+```bash
+tools/name-reboot-test.sh <you>@<the Pi's IP address>
+```
+
 **Done when:**
 
 - `findmnt -no SOURCE /` shows `/dev/nvme0n1p2` (ISC-34).
