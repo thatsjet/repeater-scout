@@ -69,6 +69,7 @@ class Health:
     radio: Link
     sdr: Sdr
     radio_name: str | None = None    # "ID-5100A" when one answers
+    gps_bench: bool = False          # the position is the configured bench position, not a fix
 
 
 @dataclass(frozen=True)

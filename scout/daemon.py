@@ -60,7 +60,7 @@ class Scout:
         self.profile = PROFILES[cfg.radio.profile]
         self.listings = listings_module.load(Path(cfg.paths.listings_db))
         self.log = ObservationLog(Path(cfg.paths.observations_db))
-        self.position = PositionService()
+        self.position = PositionService(bench=tuple(cfg.gps.bench_position) or None)
         self.supervisor = ModeSupervisor(open_driver=self._open_radio)
         self.subband = SubBandController(None)
         self.core = ScoutCore(cfg, self.listings, self.log, self.profile, self.subband, now=time.monotonic())

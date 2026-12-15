@@ -128,6 +128,13 @@ class ApprovedScreensTest(unittest.TestCase):
         self.assertEqual({x.colour for x in s.status}, {GREY})
         self.assertIsNone(s.note)
 
+    def test_a_bench_position_shows_as_one(self):
+        bench = replace(PROPOSAL, health=replace(HEALTHY, gps_fix_age_s=0.0, gps_bench=True))
+        self.assertEqual((hu.screen_for(bench).status[0].text, hu.screen_for(bench).status[0].colour),
+                         ("BENCH POS", AMBER))
+        starting = replace(STARTING, health=replace(STARTING.health, gps_fix_age_s=0.0, gps_bench=True))
+        self.assertEqual(find(hu.screen_for(starting), "bench position").colour, AMBER)
+
     def test_starting(self):
         s = hu.screen_for(STARTING)
         self.assertEqual(lines(s), ["Repeater Scout", "Listings 348 repeaters", "SDR ready", "Radio ID-5100A",

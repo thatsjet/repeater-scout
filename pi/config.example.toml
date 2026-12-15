@@ -10,9 +10,15 @@
 # civ_address = 0x8C
 # civ_baud = 19200
 
+[gps]
+# For bench runs indoors, where the GPS may never get a fix: this position stands
+# in until the GPS's first fix of the session, and then never again. Observations
+# made there are logged with fix_time "bench". Leave it unset in the truck.
+# bench_position = [40.0, -105.0]
+
 [sdr]
 # enabled = true
-# gain_db = 20.0        # bench tests: 40 dB and up overloads the SDR indoors
+# gain_db = 44.5        # lower it only if the head unit often shows SDR BLINDED
 # threshold_db = 10.0   # how far above the noise floor counts as a signal
 
 [proposer]

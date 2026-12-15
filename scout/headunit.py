@@ -256,7 +256,9 @@ _SDR_STATUS = {Sdr.OK: ("SDR", GREY), Sdr.NONE: ("NO SDR", AMBER),
 def _status(h: Health) -> tuple[Span, ...]:
     """GPS fix age, radio link and SDR, grey when fine (ISC-36)."""
     age = h.gps_fix_age_s
-    if age is None:
+    if h.gps_bench:
+        gps = Span("BENCH POS", 9, AMBER)
+    elif age is None:
         gps = Span("NO GPS", 9, RED)
     else:
         gps = Span(f"GPS {round(age)}s", 9, RED if age > MAX_FIX_AGE_S else GREY)
@@ -277,7 +279,7 @@ def _starting(s: ScoutState) -> Body:
     radio = {Link.OK: (h.radio_name or "connected", WHITE), Link.NONE: ("not connected", AMBER),
              Link.LOST: ("not answering", AMBER)}[h.radio]
     has_fix = h.gps_fix_age_s is not None and h.gps_fix_age_s <= MAX_FIX_AGE_S
-    gps = ("ready", WHITE) if has_fix else ("waiting for a fix", AMBER)
+    gps = ("bench position", AMBER) if h.gps_bench else ("ready", WHITE) if has_fix else ("waiting for a fix", AMBER)
     count = f"{s.listings_count} repeater{'' if s.listings_count == 1 else 's'}"
     rows = (("Listings", (count, WHITE)), ("SDR", sdr), ("Radio", radio), ("GPS", gps))
     body = (_line(Span("Repeater Scout", 22)),) + tuple(

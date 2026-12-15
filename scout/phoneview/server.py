@@ -52,6 +52,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
     return {
         "phase": state.phase.value,
         "fix_age_s": None if age is None else round(age, 1),
+        "bench": state.health.gps_bench,
         "stale_after_s": MAX_FIX_AGE_S,
         "no_position": no_position,
         "position": None if no_position else {

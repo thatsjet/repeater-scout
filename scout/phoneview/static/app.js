@@ -32,7 +32,7 @@ function current(now) {
   // ISC-61: between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
   return {
-    waiting: false, lost, noPosition, fixAge,
+    waiting: false, lost, noPosition, fixAge, bench: latest.bench === true,
     position: noPosition ? null : latest.position,
     targets: latest.targets,
   };
@@ -49,7 +49,7 @@ function render() {
 function renderStatus(v) {
   let text = "Connecting";
   if (v.lost) text = "Not connected";
-  else if (!v.waiting) text = (v.fixAge === null ? "No GPS" : `GPS ${Math.round(v.fixAge)}s`) + MAP_NOTE[mapMode];
+  else if (!v.waiting) text = (v.bench ? "Bench position" : v.fixAge === null ? "No GPS" : `GPS ${Math.round(v.fixAge)}s`) + MAP_NOTE[mapMode];
   $("status").textContent = text;
   $("status").classList.toggle("bad", !v.waiting && v.noPosition);
 }

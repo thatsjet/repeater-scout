@@ -81,6 +81,7 @@ Retired IDs: ISC-48.
 - [x] **ISC-12** *(verified 2026-12-13: tests/test_position.py (a fix 30.1 s old is no position, and stamp() gives none), tests/test_proposer.py test_no_position_no_proposal, and tests/test_core.py (a fix going stale buzzes once; no fix at all since start is announced once after the 60 s start-up).)* Repeater Scout rejects any GPS fix older than 30 s, and with no valid fix it announces "no position" and stops proposing repeaters. **Check:** unit-test, fix older than 30 s is rejected, with pytest with a mocked gpsd stream. Pass: no proposal issued; "no position" announced once.
 - [ ] **ISC-13** Each observation log row records latitude, longitude, fix age and fix time. **Check:** unit test: every observation log row holds latitude, longitude, fix age and fix time.
 - [x] **ISC-75** *(verified 2026-12-14: on the scout, with the u-blox 7 switched off at its USB port (`authorized` 0), gpsd restarted and the port switched back on, gpsd listed the GPS and reported a 3D fix at once with `pi/sdr-gps-setup.sh`'s rule installed, and still had no device 90 s later without it; a plain off and on recovered with a 3D fix in 38 s, the GPS listed once.)* The GPS is read whenever it's plugged in: plugged in after the Pi has booted, or pulled and plugged back in, gpsd reads it again with no restart and no reboot. **Check:** on-device, switch the GPS's USB port off, restart gpsd, switch the port on, and watch gpsd's device list; then switch it off and on with gpsd running. Pass: both times gpsd lists the GPS, once, within 10 s of the port coming on, and a fix follows.
+- [ ] **ISC-76** On the bench, indoors where the GPS may never get a fix, Repeater Scout still listens and logs: a position set as `[gps] bench_position` stands in until the GPS's first fix of the session and never after it, every observation made there is logged with fix_time "bench", and the phone view and head unit say "Bench position", not a GPS age. **Check:** unit-test, the position service, config, core, phone view and head unit, with unittest (`tests/test_position.py`, `tests/test_config.py`, `tests/test_core.py`, `tests/test_phoneview.py`, `tests/test_headunit.py`); then on-device, an overnight run on the scout with no GPS fix. Pass: the tests pass, including that a stale fix after a real one is no position, not the bench; on the scout, the night's passes and detections all carry fix_time "bench".
 
 **Discovery and confirmation**
 
@@ -208,7 +209,7 @@ Retired IDs: ISC-48.
 
 - name: PositionService
   description: gpsd client with fix-age rejection; stamps every observation.
-  satisfies: [ISC-12, ISC-13, ISC-75]
+  satisfies: [ISC-12, ISC-13, ISC-75, ISC-76]
   depends_on: []
   parallelizable: true
 
@@ -381,6 +382,7 @@ Retired IDs: ISC-48.
 
 ## Changelog
 
+- **2026-12-14** · The SDR's gain defaults to 44.5 dB, not 20. Indoors on the scout, NOAA's 162.550 MHz rose from 11.1 dB over the noise at 20.7 dB of gain to 24.3 dB at 44.5, with no clipping at any setting, and a 25-minute listen on 2 m at 44.5 dB never clipped. At 20 dB, 83 nearby repeaters went unheard for 8 minutes; at 44.5, South Saddle Mountain's 10-minute ID and Portland's linked KGW Tower pair came through. New ISC-76: a bench position, so the scout logs indoors with no GPS fix.
 - **2026-12-14** · A drive, for the drive-end shutdown (ISC-29), is now GPS fixes over 5 mph for 10 s running, not one reading: parked in a window, the scout's GPS read up to 4.1 mph in 3 minutes, and one noisy reading over 5 mph would have let 15 minutes on the bench power the Pi off. Any reading over 5 mph still cancels a countdown (ISC-42).
 - **2026-12-14** · New ISC-75, verified: the GPS is read whenever it's plugged in. Jet plugged the GPS in after the scout had booted and gpsd never read it; `pi/sdr-gps-setup.sh` now installs a rule for that one GPS.
 - **2026-12-14** · Same stops, different road. Jet's first real route, from My Maps, ran I-5 and I-10; RepeaterBook's Route Search with the same stops went through Nevada, and the import check showed 8% of the road covered. The Routes decision no longer says the same stops give the same road, and the check and the guide now say to add towns along the road as waypoints.

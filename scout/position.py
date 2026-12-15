@@ -30,7 +30,8 @@ class Fix:
     received: float            # monotonic clock reading when the fix arrived
     speed_mps: float | None    # over the ground
     track_deg: float | None    # direction of travel, degrees from true north
-    mode: int                  # 2 = 2D fix, 3 = 3D fix
+    mode: int                  # 2 = 2D fix, 3 = 3D fix; 0 for the bench position
+    bench: bool = False        # the configured bench position, not a GPS fix
 
     def age(self, now: float) -> float:
         return max(0.0, now - self.received)
@@ -62,12 +63,20 @@ def parse_tpv(report: dict, received: float) -> Fix | None:
 
 
 class PositionService:
-    """Holds the latest fix. current() hands out only a fix younger than 30 s."""
+    """Holds the latest fix. current() hands out only a fix younger than 30 s.
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic, max_age_s: float = MAX_FIX_AGE_S):
+    A bench position, from [gps] bench_position, stands in only until the GPS's
+    first fix: indoors a GPS may never get one, and an observation needs a
+    position. After the first fix it's never used again, so a bench position
+    left set in the truck can't place a drive at home when the sky is lost.
+    Its observations carry fix_time "bench"."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic, max_age_s: float = MAX_FIX_AGE_S,
+                 bench: tuple[float, float] | None = None):
         self._clock = clock
         self._max_age = max_age_s
         self._fix: Fix | None = None
+        self._bench = bench
 
     def feed(self, report: dict) -> Fix | None:
         """Takes one gpsd report; returns the new fix if the report was one."""
@@ -77,8 +86,13 @@ class PositionService:
         return fix
 
     def current(self) -> Fix | None:
-        """The latest fix, or None when there's none or it's older than 30 s (ISC-12)."""
-        if self._fix is None or self._fix.age(self._clock()) > self._max_age:
+        """The latest fix, or None when there's none or it's older than 30 s (ISC-12).
+        Before the first fix, the bench position if one is set."""
+        if self._fix is None:
+            if self._bench is None:
+                return None
+            return Fix(self._bench[0], self._bench[1], "bench", self._clock(), 0.0, None, 0, bench=True)
+        if self._fix.age(self._clock()) > self._max_age:
             return None
         return self._fix
 
@@ -87,7 +101,9 @@ class PositionService:
         return self._fix
 
     def fix_age(self) -> float | None:
-        return None if self._fix is None else self._fix.age(self._clock())
+        if self._fix is None:
+            return 0.0 if self._bench is not None else None
+        return self._fix.age(self._clock())
 
     def stamp(self) -> dict | None:
         """The position columns every observation row carries (ISC-13), or None

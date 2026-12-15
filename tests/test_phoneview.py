@@ -92,6 +92,12 @@ class ApiJsonTest(unittest.TestCase):
         self.assertEqual([t["distance_m"] for t in got["targets"]], [None, None, None])
         self.assertFalse(any(t["proposed"] for t in got["targets"]))
 
+    def test_a_bench_position_says_so(self):
+        bench = replace(proposing(fix_age_s=0.0), health=Health(0.0, Link.OK, Sdr.OK, gps_bench=True))
+        got = state_json(bench)
+        self.assertEqual((got["bench"], got["no_position"]), (True, False))
+        self.assertFalse(state_json(proposing())["bench"])
+
     def test_a_fix_older_than_30_s_is_no_position_even_with_a_position(self):
         """ISC-61: a stale fix shows as no position, never as a stale marker."""
         fresh, stale = state_json(proposing(fix_age_s=30.0)), state_json(proposing(fix_age_s=30.1))

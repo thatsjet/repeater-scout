@@ -193,6 +193,18 @@ class StepTest(unittest.TestCase):
         self.assertIs(out.state.phase, Phase.SHUTTING_DOWN)
         self.assertFalse(self.step(2, self.parked(2)).halt)   # only once
 
+    def test_a_bench_position_is_recorded_as_one(self):
+        bench = Fix(44.95, -122.05, "bench", 0.0, 0.0, None, 0, bench=True)
+        out = self.step(0, bench)
+        asyncio.run(self.core.step(1.0, Inputs(fix=bench, heard={A.output_hz: 30.0}, listened=LISTENED)))
+        con = sqlite3.connect(self.log.path)
+        try:
+            rows = con.execute("SELECT output_hz, fix_time FROM detections").fetchall()
+        finally:
+            con.close()
+        self.assertEqual(rows, [(A.output_hz, "bench")])
+        self.assertTrue(out.state.health.gps_bench)
+
     def test_transmitting_blinds_the_sdr_in_full_mode(self):  # ISC-56
         core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)

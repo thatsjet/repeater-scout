@@ -188,7 +188,7 @@ class RtlTcpClient:
     host: str = "127.0.0.1"
     port: int = 1234
     sample_rate: int = SAMPLE_RATE
-    gain_tenths_db: int = 200     # 20 dB: bench tests showed 40 dB and up overload indoors
+    gain_tenths_db: int = 445     # 44.5 dB, as config.SdrConfig.gain_db explains
     settle_s: float = 0.2         # samples arriving sooner after a retune may be from before it
     keep_s: float = 2.0           # the pump keeps at most this much unread
     _reader: asyncio.StreamReader | None = None

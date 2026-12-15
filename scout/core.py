@@ -249,7 +249,8 @@ class ScoutCore:
         return ScoutState(
             phase=phase, mode=inp.mode,
             health=Health(gps_fix_age_s=inp.fix_age_s, radio=inp.link, sdr=inp.sdr,
-                          radio_name=self.profile.name.split()[-1] if inp.link is Link.OK else None),
+                          radio_name=self.profile.name.split()[-1] if inp.link is Link.OK else None,
+                          gps_bench=inp.fix is not None and inp.fix.bench),
             proposal=shown, same_frequency=proposal.same_frequency if phase is Phase.PROPOSING else (),
             more_candidates=proposal.more_candidates, targets_ahead=proposal.targets_ahead,
             position=None if fix is None else Position(fix.lat, fix.lon, fix.speed_mps, fix.track_deg),

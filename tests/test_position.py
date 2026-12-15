@@ -69,6 +69,25 @@ class StaleFixTest(unittest.TestCase):
         self.assertIsNone(service.current())
         self.assertIsNone(service.fix_age())
 
+    def test_a_bench_position_stands_in_until_the_first_fix(self):
+        service = PositionService(clock=Clock(), bench=(40.0, -105.0))
+        fix = service.current()
+        self.assertEqual((fix.lat, fix.lon, fix.speed_mps, fix.bench), (40.0, -105.0, 0.0, True))
+        self.assertEqual(service.stamp(), {"lat": 40.0, "lon": -105.0, "fix_age_s": 0.0, "fix_time": "bench"})
+        self.assertEqual(service.fix_age(), 0.0)
+
+    def test_after_the_first_fix_the_bench_position_is_never_used_again(self):
+        # A bench position left set in the truck can't put a drive at home when the sky goes.
+        clock = Clock()
+        service = PositionService(clock=clock, bench=(40.0, -105.0))
+        service.feed(TPV)
+        self.assertFalse(service.current().bench)
+        self.assertEqual(service.stamp()["fix_time"], "2026-12-13T20:00:00.000Z")
+        clock.t += 30.1
+        self.assertIsNone(service.current())
+        self.assertIsNone(service.stamp())
+        self.assertAlmostEqual(service.fix_age(), 30.1)
+
     def test_stamp_carries_position_fix_age_and_fix_time(self):
         clock = Clock()
         service = PositionService(clock=clock)
