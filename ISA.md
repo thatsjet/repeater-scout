@@ -80,6 +80,7 @@ Retired IDs: ISC-48.
 
 - [x] **ISC-12** *(verified 2026-12-13: tests/test_position.py (a fix 30.1 s old is no position, and stamp() gives none), tests/test_proposer.py test_no_position_no_proposal, and tests/test_core.py (a fix going stale buzzes once; no fix at all since start is announced once after the 60 s start-up).)* Repeater Scout rejects any GPS fix older than 30 s, and with no valid fix it announces "no position" and stops proposing repeaters. **Check:** unit-test, fix older than 30 s is rejected, with pytest with a mocked gpsd stream. Pass: no proposal issued; "no position" announced once.
 - [ ] **ISC-13** Each observation log row records latitude, longitude, fix age and fix time. **Check:** unit test: every observation log row holds latitude, longitude, fix age and fix time.
+- [x] **ISC-75** *(verified 2026-12-14: on the scout, with the u-blox 7 switched off at its USB port (`authorized` 0), gpsd restarted and the port switched back on, gpsd listed the GPS and reported a 3D fix at once with `pi/sdr-gps-setup.sh`'s rule installed, and still had no device 90 s later without it; a plain off and on recovered with a 3D fix in 38 s, the GPS listed once.)* The GPS is read whenever it's plugged in: plugged in after the Pi has booted, or pulled and plugged back in, gpsd reads it again with no restart and no reboot. **Check:** on-device, switch the GPS's USB port off, restart gpsd, switch the port on, and watch gpsd's device list; then switch it off and on with gpsd running. Pass: both times gpsd lists the GPS, once, within 10 s of the port coming on, and a fix follows.
 
 **Discovery and confirmation**
 
@@ -207,7 +208,7 @@ Retired IDs: ISC-48.
 
 - name: PositionService
   description: gpsd client with fix-age rejection; stamps every observation.
-  satisfies: [ISC-12, ISC-13]
+  satisfies: [ISC-12, ISC-13, ISC-75]
   depends_on: []
   parallelizable: true
 
@@ -379,6 +380,7 @@ Retired IDs: ISC-48.
 
 ## Changelog
 
+- **2026-12-14** · New ISC-75, verified: the GPS is read whenever it's plugged in. Jet plugged the GPS in after the scout had booted and gpsd never read it; `pi/sdr-gps-setup.sh` now installs a rule for that one GPS.
 - **2026-12-14** · Same stops, different road. Jet's first real route, from My Maps, ran I-5 and I-10; RepeaterBook's Route Search with the same stops went through Nevada, and the import check showed 8% of the road covered. The Routes decision no longer says the same stops give the same road, and the check and the guide now say to add towns along the road as waypoints.
 - **2026-12-14** · Routes first (see Decisions). ISC-49 now runs from drawing the route to fetching its map. New: ISC-72 (load a route), ISC-73 (check an import against it), ISC-74 (the map's corridor), and the Routes feature, which PhoneView now depends on.
 - **2026-12-14** · Migrated from LifeOS's ISA format to JetOS's (`jetos-isa-0`), so JetOS's ISA hooks accept it. Problem, Vision and Goal are the Ideal State, verbatim. Out of Scope's four refusals moved to Must not become, with the Goal's bar that any operator can use it. Each Test Strategy entry is now its criterion's **Check**, and the section is gone. Checked criteria keep their evidence in a dated verification note. 25 criteria had no check written down; theirs were written from their claims during the migration, for Jet to review: ISC-2, ISC-4, ISC-5, ISC-7, ISC-10, ISC-11, ISC-13, ISC-14, ISC-16, ISC-18, ISC-20, ISC-21, ISC-22, ISC-23, ISC-26, ISC-27, ISC-28, ISC-35, ISC-36, ISC-39, ISC-40, ISC-41, ISC-43, ISC-45, ISC-47. Two more take their inline probes as their checks: ISC-34 and ISC-44. Everything before this is in git history.
