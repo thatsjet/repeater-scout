@@ -221,7 +221,8 @@ class ServerTest(unittest.TestCase):
         # ISC-60: the browser itself refuses any request that would leave the Pi.
         self.assertIn("default-src 'self'", headers["content-security-policy"])
         self.assertNotIn("http", headers["content-security-policy"])
-        for path, kind in (("/app.js", "text/javascript"), ("/style.css", "text/css")):
+        for path, kind in (("/app.js", "text/javascript"), ("/style.css", "text/css"),
+                           ("/logo.svg", "image/svg+xml")):
             status, headers, body = self.served.request("GET", path)
             self.assertEqual((status, headers["content-type"].split(";")[0], headers["cache-control"]),
                              (200, kind, "no-cache"), path)

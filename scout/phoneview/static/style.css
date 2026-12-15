@@ -47,8 +47,13 @@ a { color: inherit; }
   justify-content: space-between;
   border-bottom: 1px solid var(--rule);
 }
-.top h1 { margin: 0; font-size: 20px; font-weight: 700; }
-.status { font-size: 15px; font-weight: 700; color: var(--secondary); }
+.top h1 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; white-space: nowrap; }
+.top .logo { height: 36px; width: auto; }
+.status { font-size: 15px; font-weight: 700; color: var(--secondary); white-space: nowrap; }
+/* Under 390 px the name and the status don't both fit: keep the status, and the logo stands for the name. */
+@media (max-width: 389px) {
+  .top .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .status.bad { color: var(--red); }
 
 .map {
