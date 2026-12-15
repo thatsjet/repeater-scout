@@ -75,6 +75,7 @@ class StaleFixTest(unittest.TestCase):
         self.assertEqual((fix.lat, fix.lon, fix.speed_mps, fix.bench), (40.0, -105.0, 0.0, True))
         self.assertEqual(service.stamp(), {"lat": 40.0, "lon": -105.0, "fix_age_s": 0.0, "fix_time": "bench"})
         self.assertEqual(service.fix_age(), 0.0)
+        self.assertTrue(service.last().bench)   # the SDR picks the listings to sweep from last()
 
     def test_after_the_first_fix_the_bench_position_is_never_used_again(self):
         # A bench position left set in the truck can't put a drive at home when the sky goes.

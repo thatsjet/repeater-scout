@@ -88,16 +88,15 @@ class PositionService:
     def current(self) -> Fix | None:
         """The latest fix, or None when there's none or it's older than 30 s (ISC-12).
         Before the first fix, the bench position if one is set."""
-        if self._fix is None:
-            if self._bench is None:
-                return None
-            return Fix(self._bench[0], self._bench[1], "bench", self._clock(), 0.0, None, 0, bench=True)
-        if self._fix.age(self._clock()) > self._max_age:
+        fix = self.last()
+        if fix is None or fix.age(self._clock()) > self._max_age:
             return None
-        return self._fix
+        return fix
 
     def last(self) -> Fix | None:
-        """The latest fix however old, for showing its age."""
+        """The latest fix however old, or before the first fix the bench position if one is set."""
+        if self._fix is None and self._bench is not None:
+            return Fix(self._bench[0], self._bench[1], "bench", self._clock(), 0.0, None, 0, bench=True)
         return self._fix
 
     def fix_age(self) -> float | None:

@@ -39,9 +39,33 @@ async def fake_gpsd(reader, writer):
         pass
 
 
+async def gpsd_without_a_fix(reader, writer):
+    """A GPS indoors: gpsd answers, but never with a fix."""
+    await reader.readline()
+    try:
+        while True:
+            writer.write(json.dumps({"class": "TPV", "mode": 1, "time": "2026-12-13T20:00:00.000Z"}).encode() + b"\n")
+            await writer.drain()
+            await asyncio.sleep(0.2)
+    except ConnectionError:
+        pass
+
+
 @unittest.skipIf(np is None, "needs numpy")
 class DaemonTest(unittest.TestCase):
     def test_runs_steps_and_logs_a_detection(self):
+        detections, sessions = self.run_scout(fake_gpsd)
+        self.assertIn(146_940_000, {hz for hz, _, _ in detections})
+        self.assertTrue(all(lat is not None for _, lat, _ in detections))
+        self.assertEqual(len(sessions), 1)
+        self.assertIsNotNone(sessions[0][0])
+
+    def test_with_no_fix_a_bench_position_still_listens_and_logs(self):  # ISC-76
+        detections, _ = self.run_scout(gpsd_without_a_fix, bench_position=(45.05, -122.2))
+        self.assertIn(146_940_000, {hz for hz, _, _ in detections})
+        self.assertEqual({fix_time for _, _, fix_time in detections}, {"bench"})
+
+    def run_scout(self, gpsd_handler, bench_position=()):
         from tests.test_sdr import FakeRtlTcp
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -52,11 +76,11 @@ class DaemonTest(unittest.TestCase):
         import_route(list(importer.write_route(test_listings.ROUTE)), listings_db)
 
         async def go():
-            gps = await asyncio.start_server(fake_gpsd, "127.0.0.1", 0)
+            gps = await asyncio.start_server(gpsd_handler, "127.0.0.1", 0)
             rtl = await asyncio.start_server(FakeRtlTcp([146_940_000]).handle, "127.0.0.1", 0)
             cfg = config_module.Config()
             cfg = replace(cfg,
-                          gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1]),
+                          gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position),
                           sdr=replace(cfg.sdr, rtl_tcp_port=rtl.sockets[0].getsockname()[1], dwell_s=0.2),
                           phoneview=replace(cfg.phoneview, enabled=False),
                           paths=replace(cfg.paths, listings_db=str(listings_db),
@@ -75,14 +99,10 @@ class DaemonTest(unittest.TestCase):
         self.assertIsNotNone(scout.latest)
         con = sqlite3.connect(Path(tmp.name) / "obs.sqlite")
         try:
-            detections = con.execute("SELECT output_hz, lat FROM detections").fetchall()
-            sessions = con.execute("SELECT ended_at FROM sessions").fetchall()
+            return (con.execute("SELECT output_hz, lat, fix_time FROM detections").fetchall(),
+                    con.execute("SELECT ended_at FROM sessions").fetchall())
         finally:
             con.close()
-        self.assertIn(146_940_000, {hz for hz, _ in detections})
-        self.assertTrue(all(lat is not None for _, lat in detections))
-        self.assertEqual(len(sessions), 1)
-        self.assertIsNotNone(sessions[0][0])
 
 
 if __name__ == "__main__":
