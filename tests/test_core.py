@@ -18,7 +18,7 @@ from scout import geo  # noqa: E402
 from scout.config import Config  # noqa: E402
 from scout.core import Inputs, ScoutCore  # noqa: E402
 from scout import headunit  # noqa: E402
-from scout.headunit import Action, Buzz  # noqa: E402
+from scout.headunit import Action, Buzz, TuneTo  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import RadioState  # noqa: E402
@@ -265,6 +265,46 @@ class StepTest(unittest.TestCase):
         first, second = asyncio.run(go())
         self.assertIs(first.state.phase, Phase.PROPOSING)
         self.assertEqual((second.state.phase, radio.commands), (Phase.NOT_YET, []))
+
+    def pick(self, core, listing_id, radio_state=QUIET_RADIO, mode=Mode.FULL, t=0.0):
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0, 3)   # heading south, away from B
+        return asyncio.run(core.step(t, Inputs(fix=near_a, actions=[TuneTo(listing_id)], radio_state=radio_state,
+                                               mode=mode, link=Link.OK if mode is Mode.FULL else Link.NONE)))
+
+    def test_a_phone_pick_tunes_sub_with_its_listed_tone_unconfirmed(self):  # ISC-78
+        core, radio = self.full_core()
+        out = self.pick(core, B.id)
+        [(what, request)] = radio.commands
+        self.assertEqual((what, request.output_hz, request.dcs_code), ("tune_sub", B.output_hz, "023"))
+        self.assertEqual((out.state.phase, out.state.proposal.listing_id), (Phase.TUNED, B.id))
+        self.assertTrue(out.state.proposal.tone_set_unconfirmed)
+        self.assertIn("DCS 023 set, unconfirmed", [s.text for line in headunit.screen_for(out.state).body
+                                                   for s in line.spans])
+
+    def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):  # ISC-78, ISC-8
+        core, radio = self.full_core()
+        busy = RadioState(True, 1, 1, sub_squelch_open=True, transmitting=False)
+        self.assertIs(self.pick(core, B.id, radio_state=busy).state.phase, Phase.NOT_YET)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 5.0, 27.0, 180.0, 3)
+        for t in range(1, 6):   # B is never a proposal here, and the pick still waits
+            out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=busy, mode=Mode.FULL, link=Link.OK)))
+            self.assertIs(out.state.phase, Phase.NOT_YET)
+        self.assertEqual(radio.commands, [])
+        out = asyncio.run(core.step(6.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL, link=Link.OK)))
+        self.assertEqual(([c[1].output_hz for c in radio.commands], out.state.phase), ([B.output_hz], Phase.TUNED))
+
+    def test_collect_mode_ignores_a_phone_pick(self):  # ISC-55
+        core, radio = self.full_core()
+        out = self.pick(core, B.id, radio_state=None, mode=Mode.COLLECT)
+        self.assertEqual((radio.commands, out.state.phase is Phase.TUNED), ([], False))
+
+    def test_a_phone_pick_never_writes_a_tone_a_decoded_tone_disagreed_with(self):  # ISC-32
+        core, radio = self.full_core()
+        core.tone_blocked.add(B.id)
+        out = self.pick(core, B.id)
+        [(_, request)] = radio.commands
+        self.assertEqual((request.dcs_code, request.ctcss_hz), (None, None))
+        self.assertFalse(out.state.proposal.tone_set_unconfirmed)
 
     def test_a_waiting_retune_is_dropped_once_it_falls_behind(self):  # review finding 6
         core, radio = self.full_core()

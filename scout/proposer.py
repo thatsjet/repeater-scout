@@ -126,13 +126,18 @@ class Proposer:
                 continue
             lv = live.get(x.id, NO_EVIDENCE)
             confirmed = x.id in confirmed_now or lv.confirmed
-            target = Target(
-                listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=self.profile.mode_for(x),
-                tone=x.tone_up, tone_confirmed=confirmed, name=x.location, callsign=x.callsign,
-                dv_rpt1=getattr(x, "dstar_repeater", None), lat=x.latitude, lon=x.longitude, distance_m=d,
-                heard_trips=lv.heard_trips, trips=lv.trips, last_heard=lv.last_heard)
+            target = target_for(x, self.profile, lv, confirmed, d)
             out.append((target, lv.score - cfg.distance_weight * d / cfg.lookahead_m))
         return out
+
+
+def target_for(x, profile: RadioProfile, lv: Liveness, confirmed: bool, distance_m: float | None) -> Target:
+    """Listing x as the operator sees it."""
+    return Target(
+        listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=profile.mode_for(x),
+        tone=x.tone_up, tone_confirmed=confirmed, name=x.location, callsign=x.callsign,
+        dv_rpt1=getattr(x, "dstar_repeater", None), lat=x.latitude, lon=x.longitude, distance_m=distance_m,
+        heard_trips=lv.heard_trips, trips=lv.trips, last_heard=lv.last_heard)
 
 
 def _without_tone(t: Target) -> Target:

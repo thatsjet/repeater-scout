@@ -56,6 +56,7 @@ class Target:
     heard_trips: int                 # trips on which it was heard
     trips: int                       # trips that passed through its coverage
     last_heard: str | None           # date it was last heard, ISO 8601; None if never
+    tone_set_unconfirmed: bool = False  # the operator picked it on the phone's map: its listed tone went out unconfirmed (ISC-78)
 
     @property
     def offset_sign(self) -> str:

@@ -11,16 +11,17 @@ ISC-53).
 from __future__ import annotations
 
 import collections
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from scout.config import Config
 from scout.confirm import Confirmation
 from scout.driveend import DriveEnd
-from scout.headunit import Action, Buzz
-from scout.liveness import liveness
+from scout.headunit import Action, Buzz, TuneTo
+from scout import geo
+from scout.liveness import NO_EVIDENCE, liveness
 from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
-from scout.proposer import Proposer, ProposerConfig
+from scout.proposer import Proposer, ProposerConfig, target_for
 from scout.radio.driver import RadioState, tune_request
 from scout.radio.profile import RadioProfile
 from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target
@@ -97,6 +98,7 @@ class ScoutCore:
         self._halting = False
         self._halt_sent = False
         self._pending_since = 0.0
+        self._pending_picked = False      # the pending tune was picked on the phone, not proposed (ISC-78)
         self._no_fix_announced = False
         self._last_proposal: Target | None = None
         self._blind_since: str | None = None
@@ -158,6 +160,8 @@ class ScoutCore:
                 skip = True                          # ISC-69
             elif action is Action.ACCEPT:
                 buzz += await self._accept(now, inp)
+            elif isinstance(action, TuneTo):
+                buzz += await self._tune_to(now, inp, action.listing_id)
 
         if await self.subband.tick(now) is Outcome.TUNED:
             buzz.append(Buzz.TUNED)
@@ -168,7 +172,8 @@ class ScoutCore:
             buzz.append(Buzz.AHEAD)
         if self.subband.pending is not None and (
                 inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S
-                or self._pending is None or self._pending.listing_id not in proposal.candidate_ids):
+                or self._pending is None
+                or (not self._pending_picked and self._pending.listing_id not in proposal.candidate_ids)):
             self.subband.cancel()                    # it fell behind, waited too long, or the radio is gone
             self._pending = None
 
@@ -234,7 +239,27 @@ class ScoutCore:
         listing = self.listings[target.listing_id]
         request = tune_request(listing, self.profile, tone_confirmed=target.tone_confirmed,
                                label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
-        self._pending, self._pending_since = target, now
+        return await self._request_tune(now, target, request, picked=False)
+
+    async def _tune_to(self, now: float, inp: Inputs, listing_id: int) -> list[Buzz]:
+        """A repeater the operator picked on the phone's map (ISC-78). It gets its
+        listed tone though unconfirmed, unless a decoded tone disagreed with it."""
+        listing = self.listings.get(listing_id)
+        if listing is None or inp.mode is not Mode.FULL or self.profile.mode_for(listing) is None:
+            return []                                # collect mode sends nothing (ISC-55)
+        lv = self.live.get(listing_id, NO_EVIDENCE)
+        tone_ok = listing_id not in self.tone_blocked
+        confirmed = tone_ok and (listing_id in self.confirmed_now or lv.confirmed)
+        distance = None if inp.fix is None else geo.distance_m(inp.fix.lat, inp.fix.lon,
+                                                               listing.latitude, listing.longitude)
+        target = replace(target_for(listing, self.profile, lv, confirmed, distance),
+                         tone_set_unconfirmed=tone_ok and not confirmed and listing.tone_up is not None)
+        request = tune_request(listing, self.profile, tone_confirmed=confirmed, operator_pick=tone_ok,
+                               label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
+        return await self._request_tune(now, target, request, picked=True)
+
+    async def _request_tune(self, now: float, target: Target, request, picked: bool) -> list[Buzz]:
+        self._pending, self._pending_since, self._pending_picked = target, now, picked
         outcome = await self.subband.accept(request, now)
         if outcome is Outcome.TUNED:
             self._tuned, self._tuned_until, self._pending = target, now + TUNED_SHOW_S, None

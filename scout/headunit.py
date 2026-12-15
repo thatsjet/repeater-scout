@@ -53,6 +53,12 @@ class Action(Enum):
     CANCEL_COUNTDOWN = "cancel_countdown"  # any press during the drive-end countdown (ISC-41)
 
 
+@dataclass(frozen=True)
+class TuneTo:
+    """A repeater the operator picked on the phone view's map, to put Sub on (ISC-78)."""
+    listing_id: int
+
+
 class Light(Enum):
     OFF = "off"
     STEADY = "steady"
@@ -238,9 +244,11 @@ def _frequency(t: Target, sign_colour: str, gap: int) -> Line:
 def _writes_tone(state: ScoutState) -> bool:
     """Accept writes the listed tone only when the repeater's ID or decoded
     tone matched this listing and no other listing shares the frequency
-    (ISC-18, ISC-19, ISC-32)."""
+    (ISC-18, ISC-19, ISC-32). A repeater picked on the phone's map had its
+    listed tone written unconfirmed (ISC-78)."""
     t = _proposal(state)
-    return t.mode != "DV" and t.tone is not None and t.tone_confirmed and not state.same_frequency
+    return t.mode != "DV" and t.tone is not None and (
+        t.tone_set_unconfirmed or (t.tone_confirmed and not state.same_frequency))
 
 
 def _proposal(state: ScoutState) -> Target:
@@ -338,7 +346,7 @@ def _tuned(s: ScoutState) -> Body:
     if t.mode == "DV":
         done = "DV and routing set"
     elif _writes_tone(s):
-        done = f"{_tone(t)} set"
+        done = f"{_tone(t)} set" + (", unconfirmed" if t.tone_set_unconfirmed else "")
     else:
         done = "No tone set"
     body = (_line(Span("✓", 15), Span("ON SUB NOW", 14, gap=6)),

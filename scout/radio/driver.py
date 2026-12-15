@@ -47,13 +47,15 @@ class ToneNotConfirmed(Exception):
 
 
 def tune_request(listing: ListingLike, profile: RadioProfile, tone_confirmed: bool,
-                 label: str = "") -> TuneRequest:
+                 label: str = "", operator_pick: bool = False) -> TuneRequest:
     """The request that puts a radio with this profile on the listing.
 
     tone_confirmed says whether the repeater's ID or decoded tone matched this
     listing (ISC-18). Without that, the request carries no tone at all: a
     frequency match alone never writes a tone (ISC-32), and the operator can
-    still listen for the repeater's ID.
+    still listen for the repeater's ID. operator_pick is the exception: the
+    operator chose this repeater on the phone's map, so its listed tone goes
+    out, shown as unconfirmed (ISC-78).
     """
     mode = profile.mode_for(listing)
     if mode is None:
@@ -63,7 +65,7 @@ def tune_request(listing: ListingLike, profile: RadioProfile, tone_confirmed: bo
         return TuneRequest(listing.output_hz, input_hz, mode,
                            dv_rpt1=getattr(listing, "dstar_repeater", None),
                            dv_rpt2=getattr(listing, "dstar_gateway", None), label=label)
-    tone = getattr(listing, "tone_up", None) if tone_confirmed else None
+    tone = getattr(listing, "tone_up", None) if tone_confirmed or operator_pick else None
     ctcss = float(tone) if tone and _CTCSS.fullmatch(tone) else None
     dcs = m.group(1) if tone and (m := _DCS.fullmatch(tone)) else None
     return TuneRequest(listing.output_hz, input_hz, mode, ctcss_hz=ctcss, dcs_code=dcs, label=label)
