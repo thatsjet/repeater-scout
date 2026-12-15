@@ -29,6 +29,7 @@ from scout import config as config_module  # noqa: E402
 from scout import geo  # noqa: E402
 from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
+from scout.pairing import Pairing  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
 from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
 
@@ -137,9 +138,9 @@ class ApiJsonTest(unittest.TestCase):
 class Served:
     """A PhoneViewServer on an ephemeral port, serving whatever state holds."""
 
-    def __init__(self, map_path: Path):
+    def __init__(self, map_path: Path, **tuning):
         self.state = proposing()
-        self.server = PhoneViewServer(lambda: self.state, "127.0.0.1", 0, map_path=map_path)
+        self.server = PhoneViewServer(lambda: self.state, "127.0.0.1", 0, map_path=map_path, **tuning)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -275,6 +276,64 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable", path)
 
 
+class TuneTest(unittest.TestCase):
+    """POST /api/tune (ISC-78): only with the pairing code, and only that path."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.asked = []
+        self.served = Served(Path(tmp.name) / "map.pmtiles", pairing=Pairing("123456"),
+                             tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning Sub to 147.250."))
+        self.addCleanup(self.served.close)
+
+    def tune(self, code, body=b'{"listing_id": 11}'):
+        headers = {"Content-Type": "application/json"} | ({"X-Scout-Code": code} if code is not None else {})
+        status, _, raw = self.served.request("POST", "/api/tune", headers, body)
+        return status, json.loads(raw)["message"]
+
+    def test_the_right_code_tunes(self):
+        self.assertEqual(self.tune("123456"), (202, "Tuning Sub to 147.250."))
+        self.assertEqual(self.asked, [11])
+
+    def test_a_wrong_or_missing_code_tunes_nothing(self):
+        self.assertEqual(self.tune("654321"), (403, "Wrong code."))
+        self.assertEqual(self.tune(None), (403, "Wrong code."))
+        self.assertEqual(self.asked, [])
+
+    def test_five_wrong_codes_lock_tuning_even_for_the_right_one(self):
+        for _ in range(5):
+            self.tune("000000")
+        status, message = self.tune("123456")
+        self.assertEqual((status, message), (429, "Too many wrong codes. Tuning is locked for 10 min."))
+        self.assertEqual(self.asked, [])
+
+    def test_a_body_without_a_listing_is_refused(self):
+        for body in (b'{"listing": 11}', b"not json", b'{"listing_id": "11"}', b'{"listing_id": true}'):
+            self.assertEqual(self.tune("123456", body)[0], 400, body)
+        self.assertEqual(self.asked, [])
+
+    def test_every_other_post_is_still_refused(self):
+        status, headers, _ = self.served.request("POST", "/api/state", {"X-Scout-Code": "123456"}, b"{}")
+        self.assertEqual((status, headers.get("allow")), (405, "GET, HEAD"))
+
+    def test_without_a_pairing_code_the_phone_view_never_tunes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        served = Served(Path(tmp.name) / "map.pmtiles", tuner=lambda listing_id: self.asked.append(listing_id))
+        self.addCleanup(served.close)
+        status, _, _ = served.request("POST", "/api/tune", {"X-Scout-Code": "123456"}, b'{"listing_id": 11}')
+        self.assertEqual((status, self.asked), (405, []))
+
+    def test_the_state_says_what_sub_is_doing(self):
+        tuned = replace(proposing(), phase=Phase.TUNED,
+                        proposal=replace(TARGETS[0], tone_set_unconfirmed=True), mode=Mode.FULL)
+        got = state_json(tuned)
+        self.assertEqual((got["radio"], got["sub"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
+                                                               "tone": "unconfirmed"}))
+        self.assertIsNone(state_json(proposing())["sub"])
+
+
 class VendoredFilesTest(unittest.TestCase):
     VENDORED = {
         "maplibre-gl-6.22.0": (("maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl.css"),
@@ -300,7 +359,8 @@ class AttachTest(unittest.TestCase):
     def scout(self, port: int, tmp: str) -> SimpleNamespace:
         cfg = config_module.Config()
         cfg = replace(cfg, phoneview=replace(cfg.phoneview, bind="127.0.0.1", port=port),
-                      paths=replace(cfg.paths, map_pmtiles=str(Path(tmp) / "map.pmtiles")))
+                      paths=replace(cfg.paths, map_pmtiles=str(Path(tmp) / "map.pmtiles"),
+                                    pair_code=str(Path(tmp) / "pair_code")))
         return SimpleNamespace(cfg=cfg, latest=None)
 
     def get(self, port: int, path: str) -> tuple[int, bytes]:

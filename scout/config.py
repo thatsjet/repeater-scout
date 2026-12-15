@@ -77,6 +77,7 @@ class Paths:
     listings_db: str = str(REPO / "data" / "listings.sqlite")
     observations_db: str = str(REPO / "data" / "observations.sqlite")
     map_pmtiles: str = str(REPO / "data" / "map.pmtiles")
+    pair_code: str = str(REPO / "data" / "pair_code")   # the phone view's tuning code (scout/pairing.py)
     whisper_cli: str = str(Path.home() / "whisper.cpp" / "build" / "bin" / "whisper-cli")
     whisper_model: str = str(Path.home() / "whisper.cpp" / "models" / "ggml-tiny.en.bin")
 

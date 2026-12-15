@@ -2,9 +2,13 @@
 offline map, and GET /api/state, built from whatever ScoutState the daemon
 supplies. scout.phoneview.attach starts it for the daemon.
 
-It only reads. The hotspot is open, so anyone nearby can reach this server:
-every method but GET and HEAD gets 405, and nothing it serves can change the
-scout. Alerts and tuning stay on the head unit (ISC-62). Standard library only.
+The hotspot is open, so anyone nearby can reach this server. Every method but
+GET and HEAD gets 405, with one exception: POST /api/tune puts Sub on a
+repeater picked on the map, and only with the pairing code in its X-Scout-Code
+header (ISC-78, scout/pairing.py). A custom header also keeps other web pages
+from sending it, since the browser asks first and this server never says yes.
+Everything the head unit does still works with no phone (ISC-62). Standard
+library only.
 """
 
 from __future__ import annotations
@@ -19,7 +23,8 @@ from typing import Callable
 from urllib.parse import unquote, urlsplit
 
 from scout.position import MAX_FIX_AGE_S
-from scout.state import ScoutState, Target
+from scout.pairing import Pairing
+from scout.state import Phase, ScoutState, Target
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 MAX_TARGETS = 4
@@ -59,11 +64,23 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
             "lat": pos.lat, "lon": pos.lon, "speed_mps": pos.speed_mps, "track_deg": pos.track_deg},
         "targets": [_target_json(t, t.listing_id == proposal_id, no_position)
                     for t in shown_targets(state, max_targets)],
+        "radio": state.mode.value,
+        "sub": _sub_json(state),
         "nearby": [] if no_position else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
              "heard": s.heard, "offset": s.offset_sign, "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
              "last_heard": s.last_heard, "heard_now": s.heard_now} for s in state.nearby],
     }
+
+
+def _sub_json(state: ScoutState) -> dict | None:
+    """What Sub is doing for a repeater just tuned, or one waiting for a quiet Sub."""
+    p = state.proposal
+    if p is None or state.phase not in (Phase.TUNED, Phase.NOT_YET):
+        return None
+    tone = "unconfirmed" if p.tone_set_unconfirmed else "confirmed" if p.tone and p.tone_confirmed else "none"
+    return {"listing_id": p.listing_id, "state": "tuned" if state.phase is Phase.TUNED else "waiting",
+            "reason": state.not_yet_reason, "tone": tone}
 
 
 def shown_targets(state: ScoutState, limit: int) -> list[Target]:
@@ -122,8 +139,11 @@ class PhoneViewServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, supplier: Callable[[], ScoutState | None], host: str, port: int, *,
-                 map_path: Path, static_root: Path = STATIC_ROOT, max_targets: int = MAX_TARGETS):
+                 map_path: Path, static_root: Path = STATIC_ROOT, max_targets: int = MAX_TARGETS,
+                 tuner: Callable[[int], tuple[int, str]] | None = None, pairing: Pairing | None = None):
         self.supplier = supplier
+        self.tuner = tuner if pairing is not None else None   # never tune without a code to check
+        self.pairing = pairing
         self.map_path = map_path
         self.static_root = static_root.resolve()
         self.max_targets = max_targets
@@ -151,6 +171,44 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self._respond(send_body=False)
+
+    def do_POST(self):
+        if urlsplit(self.path).path != "/api/tune" or self.server.tuner is None:
+            self._refuse()
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if not 0 < length <= 1024:
+            self.close_connection = True
+            self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
+            return
+        raw = self.rfile.read(length)
+        verdict = self.server.pairing.check(self.headers.get("X-Scout-Code"))
+        if verdict == "locked":
+            minutes = max(1, round(self.server.pairing.locked_for() / 60))
+            self._reply(HTTPStatus.TOO_MANY_REQUESTS, f"Too many wrong codes. Tuning is locked for {minutes} min.")
+            return
+        if verdict == "wrong":
+            self._reply(HTTPStatus.FORBIDDEN, "Wrong code.")
+            return
+        try:
+            body = json.loads(raw)
+            listing_id = body.get("listing_id") if isinstance(body, dict) else None
+        except ValueError:
+            listing_id = None
+        if not isinstance(listing_id, int) or isinstance(listing_id, bool):
+            self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
+            return
+        status, message = self.server.tuner(listing_id)
+        self._reply(HTTPStatus(status), message)
+
+    def _reply(self, status: HTTPStatus, message: str):
+        body = json.dumps({"message": message}, ensure_ascii=False).encode()
+        self._send_head(status, {"Content-Type": "application/json; charset=utf-8",
+                                 "Content-Length": str(len(body)), "Cache-Control": "no-store"})
+        self.wfile.write(body)
 
     def __getattr__(self, name):
         # http.server answers a method by looking up do_<METHOD>: every one but GET and HEAD gets 405.

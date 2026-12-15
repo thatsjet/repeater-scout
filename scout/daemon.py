@@ -29,7 +29,7 @@ from typing import Awaitable, Callable
 from scout import config as config_module
 from scout import geo, listings as listings_module
 from scout.core import Inputs, Output, ScoutCore
-from scout.headunit import Action
+from scout.headunit import Action, TuneTo
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
 from scout.radio.driver import RadioDriver
@@ -72,6 +72,7 @@ class Scout:
         self._tx_seen = False      # a transmission seen by the fast poll since the last step
         self.headunit = None       # set by start_headunit() when its module is present
         self.phoneview = None
+        self._loop: asyncio.AbstractEventLoop | None = None   # for the phone view's thread (request_tune)
 
     async def _open_radio(self) -> RadioDriver | None:
         path = self.cfg.radio.civ_device
@@ -86,7 +87,7 @@ class Scout:
 
     async def run(self) -> int:
         self.log.start_session(self.cfg.coverage.min_silent_dwell_s)
-        loop = asyncio.get_running_loop()
+        loop = self._loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, self.stop.set)
         tasks = [self._supervised("gpsd", lambda: follow_gpsd(self.position, self.cfg.gps.host, self.cfg.gps.port,
@@ -259,9 +260,24 @@ class Scout:
         from scout.confirm import build
         return build(self.cfg)
 
-    def act(self, action: Action) -> None:
+    def act(self, action: Action | TuneTo) -> None:
         """Called by the head unit link for each press that does something."""
         self.gathered.actions.append(action)
+
+    def request_tune(self, listing_id: int) -> tuple[int, str]:
+        """From the phone view's thread, once its code checks out: hands the next
+        step a repeater picked on the map (ISC-78). Returns an HTTP status and
+        what to tell the phone."""
+        out = self.latest
+        if out is None or out.state.mode is not Mode.FULL or self._loop is None:
+            return 409, "No radio connected. Scout is only listening, so tune it by hand."
+        listing = next((x for x in self.listings if x.id == listing_id), None)
+        if listing is None:
+            return 404, "That isn't a listed repeater."
+        if self.profile.mode_for(listing) is None:
+            return 422, f"The {self.profile.name} can't use that repeater."
+        self._loop.call_soon_threadsafe(self.act, TuneTo(listing_id))
+        return 202, f"Tuning Sub to {listing.output_hz / 1e6:.3f}."
 
     def start_headunit(self, tasks: list) -> None:
         from scout import headunit_link

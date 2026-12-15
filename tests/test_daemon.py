@@ -65,6 +65,38 @@ class DaemonTest(unittest.TestCase):
         self.assertIn(146_940_000, {hz for hz, _, _ in detections})
         self.assertEqual({fix_time for _, _, fix_time in detections}, {"bench"})
 
+    def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):  # ISC-78
+        from scout.core import Output
+        from scout.headunit import TuneTo
+        from scout.state import Health, Link, Mode, Phase, ScoutState, Sdr
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        importer = test_listings.ListingsImportTest("test_files_can_come_in_either_order")
+        importer.setUp()
+        self.addCleanup(importer.doCleanups)
+        listings_db = Path(tmp.name) / "listings.sqlite"
+        import_route(list(importer.write_route(test_listings.ROUTE)), listings_db)
+        cfg = config_module.Config()
+        cfg = replace(cfg, paths=replace(cfg.paths, listings_db=str(listings_db),
+                                         observations_db=str(Path(tmp.name) / "obs.sqlite")))
+        scout = Scout(cfg)
+        self.addCleanup(scout.log.close)
+        listing = scout.listings[0]
+
+        def state(mode):
+            return Output(state=ScoutState(Phase.WATCHING, mode, Health(1.0, Link.NONE, Sdr.OK)), buzz=(), halt=False)
+
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        scout._loop = loop
+        scout.latest = state(Mode.COLLECT)
+        self.assertEqual(scout.request_tune(listing.id)[0], 409)
+        scout.latest = state(Mode.FULL)
+        self.assertEqual(scout.request_tune(999_999)[0], 404)
+        self.assertEqual(scout.request_tune(listing.id)[0], 202)
+        loop.run_until_complete(asyncio.sleep(0))
+        self.assertEqual(scout.gathered.actions, [TuneTo(listing.id)])
+
     def run_scout(self, gpsd_handler, bench_position=()):
         from tests.test_sdr import FakeRtlTcp
         tmp = tempfile.TemporaryDirectory()
