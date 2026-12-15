@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build guide step 3: SDR and GPS software, the TV-tuner driver blacklist,
-# gpsd on the GPS dongle's stable path, and chrony taking time from gpsd.
+# gpsd on the GPS dongle's stable path (and handed the dongle whenever it's
+# plugged in), and chrony taking time from gpsd.
 # Safe to run again.
 #
 # Run on the scout: sudo ./sdr-gps-setup.sh [/dev/serial/by-id/<your GPS>]
@@ -53,6 +54,37 @@ DEVICES="$gps"
 GPSD_OPTIONS="-n"
 USBAUTO="false"
 EOF
+
+# gpsd drops a GPS that isn't plugged in when it starts, and USBAUTO=false
+# keeps Debian's hotplug off every USB serial device, the radio's cable
+# among them. So hand gpsd this one GPS each time it's plugged in. When
+# gpsd already has it, the add changes nothing.
+props=$(udevadm info -q property -n "$gps")
+serial=$(sed -n 's/^ID_SERIAL=//p' <<<"$props")
+iface=$(sed -n 's/^ID_USB_INTERFACE_NUM=//p' <<<"$props")
+if [[ -z $serial ]]; then
+  echo "udev gives no USB serial name for $gps, so it can't be picked up when plugged in." >&2
+  exit 1
+fi
+cat > /etc/systemd/system/scout-gps-plugged.service <<EOF
+# Written by sdr-gps-setup.sh (repeater-scout build guide step 3).
+[Unit]
+Description=Hand the GPS to gpsd when it's plugged in
+Requires=gpsd.socket
+After=gpsd.socket
+
+[Service]
+Type=oneshot
+Environment=GPSD_SOCKET=/run/gpsd.sock
+ExecStart=/usr/sbin/gpsdctl add $gps
+EOF
+cat > /etc/udev/rules.d/61-scout-gps.rules <<EOF
+# Written by sdr-gps-setup.sh (repeater-scout build guide step 3).
+ACTION=="add", SUBSYSTEM=="tty", ENV{ID_SERIAL}=="$serial", ENV{ID_USB_INTERFACE_NUM}=="$iface", TAG+="systemd", ENV{SYSTEMD_WANTS}+="scout-gps-plugged.service"
+EOF
+systemctl daemon-reload
+udevadm control --reload
+
 systemctl enable gpsd.socket gpsd.service
 systemctl restart gpsd
 

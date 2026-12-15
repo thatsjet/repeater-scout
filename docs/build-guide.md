@@ -292,6 +292,7 @@ fused plug (swap in a 5 A fuse) ---- + lead ---- splice ---- converter IN +
 - It installs rtl-sdr, gpsd, gpsd-tools (which has `cgps`), chrony and sox. It skips gpsd-clients, which would pull in about 130 desktop packages.
 - It blocks the TV-tuner driver that would otherwise claim the SDR.
 - It points gpsd at the GPS dongle's stable name under `/dev/serial/by-id/`, not `/dev/ttyACM0`. The head unit and the CI-V cable are serial devices too, and their numbers can swap between boots.
+- It hands that GPS to gpsd each time it's plugged in. On its own, gpsd drops a GPS that isn't plugged in when it starts, and Debian's automatic pickup stays off so gpsd never takes the head unit or the CI-V cable.
 - It has chrony take the time from gpsd, since there's no internet on the road. The setting goes in `/etc/chrony/conf.d/gps.conf`.
 
 With the SDR and GPS plugged in, run this from the repo on the Mac:
