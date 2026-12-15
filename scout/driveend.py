@@ -9,9 +9,12 @@ In a garage the GPS fix usually goes away. Time with no fix counts as parked
 only if the last fix showed the truck slower than 5 mph, so losing the sky
 while driving never starts a countdown.
 
-A drive must have happened first: neither trigger applies until the truck has
-moved faster than 5 mph this session, so a Pi on the bench with its GPS
-attached never shuts itself down.
+A drive must have happened first: neither trigger applies until GPS fixes have
+shown the truck faster than 5 mph for 10 s running this session, so a Pi on
+the bench with its GPS attached never shuts itself down. A parked GPS's speed
+jitters (in a window the scout's read up to 4.1 mph in 3 minutes), so one
+reading over 5 mph isn't a drive. Any reading over 5 mph still cancels a
+countdown and restarts the parked time.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from scout.position import Fix
 PARKED_S = 15 * 60
 COUNTDOWN_S = 60
 MOVING_MPS = 5 * MPS_PER_MPH
+DRIVE_S = 10
 
 
 @dataclass
@@ -35,7 +39,8 @@ class DriveEnd:
     _last_speed: float | None = None
     _countdown_ends: float | None = None
     _radio_dropped: bool = False
-    _moved: bool = False              # has the truck moved faster than 5 mph this session?
+    _fast_since: float | None = None  # first of the fixes running over 5 mph
+    _moved: bool = False              # has the truck driven this session?
     reason: str | None = None
 
     def radio_dropped(self) -> None:
@@ -58,9 +63,15 @@ class DriveEnd:
         it reaches zero, "cancelled" when movement cancels it, else None."""
         if fix is not None and fix.speed_mps is not None:
             self._last_speed = fix.speed_mps
+            if fix.speed_mps < self.moving_mps:
+                self._fast_since = None
+            else:
+                if self._fast_since is None:
+                    self._fast_since = now
+                if now - self._fast_since >= DRIVE_S:
+                    self._moved = True
         moving = self._last_speed is not None and self._last_speed >= self.moving_mps
         if moving:
-            self._moved = True
             self._still_since = None
             self._radio_dropped = False       # a radio dropping mid-drive is a fault, not the drive ending
             if self.counting:

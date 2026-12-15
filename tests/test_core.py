@@ -161,6 +161,11 @@ class StepTest(unittest.TestCase):
     def parked(self, t):
         return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None, 3)
 
+    def drive_first(self):
+        """12 s at 30 mph up to t=0: a drive, so the drive-end shutdown applies."""
+        for t in range(-12, 0):
+            self.step(t, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0, 3))
+
     def test_starting_then_no_position(self):  # ISC-12
         self.assertIs(self.step(0).state.phase, Phase.STARTING)
         self.assertIs(self.step(61).state.phase, Phase.NO_POSITION)
@@ -171,7 +176,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(self.step(2).buzz, ())
 
     def test_countdown_any_press_cancels(self):  # ISC-29, ISC-41
-        self.step(-1, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", -1.0, 13.4, 0.0, 3))   # a drive first
+        self.drive_first()
         out = None
         for t in range(15 * 60 + 1):
             out = self.step(t, self.parked(t))
@@ -257,7 +262,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(buzzes, [Buzz.LOOK])
 
     def test_quiet_lets_the_shutdown_countdown_through(self):
-        self.step(-1, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", -1.0, 13.4, 0.0, 3))
+        self.drive_first()
         shown = self.step(0, self.parked(0))
         self.step(0.5, self.parked(0), self.press(shown, headunit.Button.QUIET))
         out = None

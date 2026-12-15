@@ -146,9 +146,10 @@ def fix(speed_mph):
 
 
 def driven():
-    """A DriveEnd that has seen the truck drive at 30 mph a moment ago."""
+    """A DriveEnd that has seen the truck drive at 30 mph for the 12 s just past."""
     d = DriveEnd()
-    d.update(-1.0, fix(30))
+    for t in range(-12, 0):
+        d.update(t, fix(30))
     return d
 
 
@@ -176,6 +177,28 @@ class DriveEndTest(unittest.TestCase):
         self.assertFalse(d.counting)
         self.assertIsNone(d.update(15 * 60 + 70, fix(0)))
         self.assertEqual(d.update(30 * 60 + 10, fix(0)), "countdown")
+
+    def test_a_parked_gps_jittering_past_5_mph_never_counts_down(self):
+        # Parked in a window, the scout's GPS read up to 4.1 mph. Single readings
+        # and bursts under 10 s over 5 mph, all night, aren't a drive.
+        d = DriveEnd()
+        noisy = lambda t: fix(8) if t == 60 or 4000 <= t < 4009 else fix(0)
+        self.assertFalse([t for t in range(8 * 3600) if d.update(t, noisy(t))])
+
+    def test_ten_seconds_over_5_mph_is_a_drive(self):
+        for seconds, ends in ((9, False), (10, True)):
+            d = DriveEnd()
+            for t in range(seconds + 1):
+                d.update(t, fix(30))
+            parked = [d.update(t, fix(0)) for t in range(seconds + 1, seconds + 1 + 15 * 60 + 1)]
+            self.assertEqual("countdown" in parked, ends, seconds)
+
+    def test_a_spike_then_no_fix_is_not_a_drive(self):
+        d = DriveEnd()
+        d.update(0, fix(30))
+        self.assertFalse([t for t in range(1, 3600) if d.update(t, None)])
+        self.assertIsNone(d.update(3600, fix(0)))
+        self.assertFalse([t for t in range(3601, 7200) if d.update(t, fix(0))])
 
     def test_never_starts_while_moving(self):  # ISC-42
         d = DriveEnd()

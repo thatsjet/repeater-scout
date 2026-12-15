@@ -381,6 +381,7 @@ Retired IDs: ISC-48.
 
 ## Changelog
 
+- **2026-12-14** · A drive, for the drive-end shutdown (ISC-29), is now GPS fixes over 5 mph for 10 s running, not one reading: parked in a window, the scout's GPS read up to 4.1 mph in 3 minutes, and one noisy reading over 5 mph would have let 15 minutes on the bench power the Pi off. Any reading over 5 mph still cancels a countdown (ISC-42).
 - **2026-12-14** · New ISC-75, verified: the GPS is read whenever it's plugged in. Jet plugged the GPS in after the scout had booted and gpsd never read it; `pi/sdr-gps-setup.sh` now installs a rule for that one GPS.
 - **2026-12-14** · Same stops, different road. Jet's first real route, from My Maps, ran I-5 and I-10; RepeaterBook's Route Search with the same stops went through Nevada, and the import check showed 8% of the road covered. The Routes decision no longer says the same stops give the same road, and the check and the guide now say to add towns along the road as waypoints.
 - **2026-12-14** · Routes first (see Decisions). ISC-49 now runs from drawing the route to fetching its map. New: ISC-72 (load a route), ISC-73 (check an import against it), ISC-74 (the map's corridor), and the Routes feature, which PhoneView now depends on.
