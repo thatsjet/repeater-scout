@@ -80,6 +80,32 @@ a { color: inherit; }
   font-weight: 700;
 }
 .fit[hidden] { display: none; }
+
+.detail {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 26px;
+  padding: 12px 44px 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.detail[hidden] { display: none; }
+.detail-title { font-size: 18px; font-weight: 700; }
+.detail-text { margin-top: 4px; font-size: 15px; color: var(--detail); }
+.detail-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font-size: 24px;
+}
+.dot.selected, .pin.selected { box-shadow: 0 0 0 3px var(--amber); }
 .layer { position: absolute; inset: 0; }
 .map.dim .layer { opacity: 0.4; }
 

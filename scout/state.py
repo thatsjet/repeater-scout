@@ -81,6 +81,17 @@ class NearbySite:
     output_hz: int
     name: str
     heard: bool        # heard this session (on a frequency no other nearby listing shares) or on an earlier trip
+    input_hz: int = 0
+    tone: str | None = None
+    mode: str = "FM"
+    callsign: str | None = None
+    last_heard: str | None = None   # the last earlier trip it was heard on, ISO 8601 date
+    heard_now: bool = False         # heard this session
+
+    @property
+    def offset_sign(self) -> str:
+        d = self.input_hz - self.output_hz
+        return "+" if d > 0 else "−" if d < 0 else ""
 
 
 @dataclass(frozen=True)

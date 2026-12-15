@@ -210,10 +210,11 @@ class ScoutCore:
         out = []
         for x in sites:
             live = self.live.get(x.id)
-            heard = (x.id in self.confirmed_now
-                     or (x.output_hz in self._last_heard and sharing[x.output_hz] == 1)
-                     or (live is not None and live.last_heard is not None))
-            out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location, heard))
+            last_heard = None if live is None else live.last_heard
+            heard_now = x.id in self.confirmed_now or (x.output_hz in self._last_heard and sharing[x.output_hz] == 1)
+            out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location,
+                                  heard_now or last_heard is not None, input_hz=x.input_hz, tone=x.tone_up,
+                                  mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now))
         return tuple(out)
 
     def _log_blinding(self, blinded: bool, reason: str) -> None:

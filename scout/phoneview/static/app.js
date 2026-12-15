@@ -11,6 +11,8 @@ const SAME_SITE_PX = 24;  // closer than this, two pins would cover each other
 const DOT_LABEL_ROOM_PX = 56;  // a nearby dot gets its frequency when no other dot is this close
 const MIN_SCALE = TILE * 2 ** 3;              // pinching out stops at a region
 const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the map's detail
+const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
+const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
 const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27,6 +29,7 @@ let mapMode = "pending";
 let basemap = null;     // the MapLibre map when there's an offline map file
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
+let selectedId = null;  // the repeater whose details are showing
 let jumpedTo = null;
 
 function current(now) {
@@ -47,6 +50,7 @@ function render() {
   const v = current(performance.now());
   renderStatus(v);
   renderMap(v);
+  renderDetail(v);
   renderHeading(v);
   renderList(v);
 }
@@ -116,7 +120,8 @@ function nearbyDots(nearby, targets, at, w, h) {
   }).filter(({ x, y }) => x > -20 && x < w + 20 && y > -20 && y < h + 20);
   return dots.flatMap(({ s, x, y }, i) => {
     const kind = s.heard ? "heard" : "unheard";
-    const dot = place(el("div", `dot ${kind}`), x, y);
+    const dot = place(el("div", `dot ${kind}${s.listing_id === selectedId ? " selected" : ""}`), x, y);
+    dot.dataset.id = s.listing_id;
     dot.title = `${(s.output_hz / 1e6).toFixed(3)} ${s.name}`;
     const roomy = dots.every((o, j) => j === i || Math.hypot(o.x - x, o.y - y) >= DOT_LABEL_ROOM_PX);
     return roomy ? [dot, place(el("div", `dot-label ${kind}`, (s.output_hz / 1e6).toFixed(3)), x, y)] : [dot];
@@ -191,7 +196,8 @@ function distanceText(m) {
 
 function pin({ lead, x, y, more }, labelled) {
   const kind = lead.proposed ? "proposed" : lead.last_heard ? "heard" : "unheard";
-  const dot = place(el("div", `pin ${kind}`), x, y);
+  const dot = place(el("div", `pin ${kind}${lead.listing_id === selectedId ? " selected" : ""}`), x, y);
+  dot.dataset.id = lead.listing_id;
   if (!labelled) return [dot];
   const label = place(el("div", `pin-label ${kind}`), x, y);
   const freq = el("div", "freq", freqText(lead));
@@ -330,6 +336,7 @@ async function poll() {
 // moved, the map stays where the user put it until they press Fit.
 const pointers = new Map();  // pointerId -> [x, y] in the map box
 let gesture = null;          // { from: the camera, pts: the pointers } when the gesture last changed shape
+let tap = null;              // { id, at, moved } while one finger is down: a tap if it never moves far
 
 function mapPoint(e) {
   const r = $("map").getBoundingClientRect();
@@ -354,12 +361,13 @@ function regrip() {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest("#fit, a")) return;
+  if (e.target.closest("#fit, #detail, a")) return;
   try {
     $("map").setPointerCapture(e.pointerId);  // keeps a drag that leaves the map going
   } catch {
     // A pointer the browser no longer tracks: the gesture still works inside the map.
   }
+  tap = pointers.size === 0 ? { id: e.pointerId, at: mapPoint(e), moved: false } : null;
   pointers.set(e.pointerId, mapPoint(e));
   regrip();
 }
@@ -367,6 +375,11 @@ function onPointerDown(e) {
 function onPointerMove(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, mapPoint(e));
+  if (tap && !tap.moved) {
+    const [x, y] = pointers.get(tap.id) ?? tap.at;
+    if (Math.hypot(x - tap.at[0], y - tap.at[1]) < TAP_SLOP_PX) return;  // still a tap
+    tap.moved = true;
+  }
   if (!gesture || !gesture.pts.length) return;
   const [a, b] = [gesture.pts, [...pointers.values()].slice(0, 2)];
   if (a.length >= 2 && b.length >= 2) {
@@ -374,7 +387,6 @@ function onPointerMove(e) {
     const gap = (p) => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1;
     userCamera = anchored(gesture.from, mid(a), mid(b), clampScale((gesture.from.scale * gap(b)) / gap(a)));
   } else {
-    if (!userCamera && Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]) < 4) return;  // a tap, not a drag
     userCamera = anchored(gesture.from, a[0], b[0], gesture.from.scale);
   }
   render();
@@ -382,7 +394,51 @@ function onPointerMove(e) {
 
 function onPointerUp(e) {
   pointers.delete(e.pointerId);
+  if (tap && tap.id === e.pointerId && !tap.moved) select(tap.at);
+  tap = null;
   regrip();
+}
+
+// A tap opens the details of the dot or pin under it, or closes them on empty map.
+function select([x, y]) {
+  let best = null;
+  for (const m of $("marks").querySelectorAll(".dot, .pin")) {
+    const d = Math.hypot(parseFloat(m.style.left) - x, parseFloat(m.style.top) - y);
+    if (d <= TAP_REACH_PX && (!best || d < best.d)) best = { d, id: Number(m.dataset.id) };
+  }
+  selectedId = best ? best.id : null;
+  render();
+}
+
+function renderDetail(v) {
+  const t = v.targets.find((x) => x.listing_id === selectedId) ?? v.nearby.find((x) => x.listing_id === selectedId);
+  if (!t) selectedId = null;   // out of range now, or nothing chosen
+  $("detail").hidden = !t;
+  if (!t) return;
+  $("detail-title").textContent = `${freqText(t)}  ${t.name}`;
+  const where = v.position ? placeText(v.position, t) : null;
+  const heard = t.heard_now ? "heard since scout started" : heardText(t.last_heard);
+  $("detail-text").textContent = [t.callsign, toneText(t) ?? "no tone", t.mode, where, heard].filter(Boolean).join(" · ");
+}
+
+function placeText(p, t) {
+  const m = metresBetween(p.lat, p.lon, t.lat, t.lon);
+  const bearing = (Math.atan2(...along(p, t)) * 180) / Math.PI;
+  return `${distanceText(m)} ${COMPASS[Math.round(((bearing + 360) % 360) / 45) % 8]}`;
+}
+
+// East and north components from p to t, in metres, near enough for a bearing.
+function along(p, t) {
+  const north = ((t.lat - p.lat) * Math.PI * 6371000) / 180;
+  const east = ((t.lon - p.lon) * Math.PI * 6371000 * Math.cos((p.lat * Math.PI) / 180)) / 180;
+  return [east, north];
+}
+
+function metresBetween(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2
+    + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
 function onWheel(e) {
@@ -401,6 +457,10 @@ $("map").addEventListener("pointercancel", onPointerUp);
 $("map").addEventListener("wheel", onWheel, { passive: false });
 $("fit").addEventListener("click", () => {
   userCamera = null;
+  render();
+});
+$("detail-close").addEventListener("click", () => {
+  selectedId = null;
   render();
 });
 window.addEventListener("resize", render);

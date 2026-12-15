@@ -63,7 +63,9 @@ def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
     """A listing in range: miles_north of HERE, then km off along bearing."""
     lat, lon = geo.destination(*geo.destination(42.40, -123.35, 0.0, miles_north * geo.METRES_PER_MILE),
                                bearing, km * 1000)
-    return NearbySite(listing_id, lat, lon, round(mhz * 1e6), f"Site {listing_id}", heard)
+    return NearbySite(listing_id, lat, lon, round(mhz * 1e6), f"Site {listing_id}", heard,
+                      input_hz=round((mhz + (0.6 if mhz < 200 else 5.0)) * 1e6), tone="100.0",
+                      callsign=f"KX0S{listing_id}", heard_now=heard)
 
 
 NEARBY = (site(21, 145.430, 25, 90, 20, True), site(22, 442.100, 40, 270, 25, False),
@@ -107,6 +109,9 @@ class ApiJsonTest(unittest.TestCase):
         got = state_json(replace(proposing(), nearby=NEARBY))["nearby"]
         self.assertEqual([(s["listing_id"], s["output_hz"], s["heard"]) for s in got],
                          [(21, 145_430_000, True), (22, 442_100_000, False), (11, 147_250_000, True)])
+        self.assertEqual({k: got[0][k] for k in ("offset", "tone", "mode", "callsign", "last_heard", "heard_now")},
+                         {"offset": "+", "tone": "100.0", "mode": "FM", "callsign": "KX0S21", "last_heard": None,
+                          "heard_now": True})
         self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
