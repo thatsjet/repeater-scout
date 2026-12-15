@@ -13,6 +13,7 @@ const MIN_SCALE = TILE * 2 ** 3;              // pinching out stops at a region
 const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the map's detail
 const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
 const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
+const CODE_KEY = "scout-pairing-code";  // where the phone keeps the pairing code; a wrong one is dropped
 const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -30,6 +31,8 @@ let basemap = null;     // the MapLibre map when there's an offline map file
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let selectedId = null;  // the repeater whose details are showing
+let tuneNote = null;    // { id, text }: what the last Tune press on that repeater came to
+let askingCode = false; // the card is asking for the pairing code
 let jumpedTo = null;
 
 function current(now) {
@@ -43,6 +46,8 @@ function current(now) {
     position: noPosition ? null : latest.position,
     targets: latest.targets,
     nearby: noPosition ? [] : latest.nearby ?? [],
+    radio: latest.radio ?? "collect",
+    sub: latest.sub ?? null,
   };
 }
 
@@ -406,7 +411,9 @@ function select([x, y]) {
     const d = Math.hypot(parseFloat(m.style.left) - x, parseFloat(m.style.top) - y);
     if (d <= TAP_REACH_PX && (!best || d < best.d)) best = { d, id: Number(m.dataset.id) };
   }
-  selectedId = best ? best.id : null;
+  const id = best ? best.id : null;
+  if (id !== selectedId) askingCode = false;
+  selectedId = id;
   render();
 }
 
@@ -419,6 +426,66 @@ function renderDetail(v) {
   const where = v.position ? placeText(v.position, t) : null;
   const heard = t.heard_now ? "heard since scout started" : heardText(t.last_heard);
   $("detail-text").textContent = [t.callsign, toneText(t) ?? "no tone", t.mode, where, heard].filter(Boolean).join(" · ");
+  $("detail-sub").textContent = subText(v, t.listing_id);
+  $("tune").hidden = v.radio !== "full" || askingCode;
+  $("pair").hidden = !askingCode;
+}
+
+// What the card says about Sub: tuned or waiting for this repeater, or what the
+// last Tune press came to, or that tuning needs the radio.
+function subText(v, id) {
+  if (v.sub && v.sub.listing_id === id) {
+    if (v.sub.state === "waiting") return `Waiting: ${v.sub.reason === "just transmitted" ? "you just transmitted" : "Sub is busy"}`;
+    return `On Sub now · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.sub.tone]}`;
+  }
+  if (tuneNote && tuneNote.id === id) return tuneNote.text;
+  return v.radio === "full" ? "" : "Tuning needs the radio connected.";
+}
+
+function pressTune() {
+  const code = localStorage.getItem(CODE_KEY);
+  if (code) {
+    sendTune(selectedId, code);
+  } else {
+    askingCode = true;
+    render();
+    $("pair-code").focus();
+  }
+}
+
+function pressPair() {
+  const code = $("pair-code").value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    tuneNote = { id: selectedId, text: "The pairing code is 6 digits." };
+    render();
+    return;
+  }
+  localStorage.setItem(CODE_KEY, code);
+  askingCode = false;
+  $("pair-code").value = "";
+  sendTune(selectedId, code);
+}
+
+async function sendTune(id, code) {
+  tuneNote = { id, text: "Tuning…" };
+  render();
+  try {
+    const res = await fetch("api/tune", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Scout-Code": code },
+      body: JSON.stringify({ listing_id: id }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
+    });
+    const { message } = await res.json();
+    if (res.status === 403) {
+      localStorage.removeItem(CODE_KEY);  // a wrong code isn't kept
+      askingCode = true;
+    }
+    tuneNote = { id, text: res.status === 403 ? "Wrong code. Try again." : message };
+  } catch {
+    tuneNote = { id, text: "Scout didn't answer. Try again." };
+  }
+  render();
 }
 
 function placeText(p, t) {
@@ -461,7 +528,13 @@ $("fit").addEventListener("click", () => {
 });
 $("detail-close").addEventListener("click", () => {
   selectedId = null;
+  askingCode = false;
   render();
+});
+$("tune").addEventListener("click", pressTune);
+$("pair-go").addEventListener("click", pressPair);
+$("pair-code").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") pressPair();
 });
 window.addEventListener("resize", render);
 setInterval(render, 500);

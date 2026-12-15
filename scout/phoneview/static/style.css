@@ -106,6 +106,41 @@ a { color: inherit; }
   font-size: 24px;
 }
 .dot.selected, .pin.selected { box-shadow: 0 0 0 3px var(--amber); }
+.detail-sub { margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--amber); }
+.detail-sub:empty { display: none; }
+.tune {
+  margin-top: 10px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--amber);
+  color: #000000;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+.tune[hidden] { display: none; }
+.pair { display: flex; gap: 8px; margin-top: 10px; }
+.pair[hidden] { display: none; }
+.pair input {
+  width: 9em;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bar-bg);
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;   /* 16 px or more, or iOS zooms the page on focus */
+}
+.pair button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--amber);
+  color: #000000;
+  font: inherit;
+  font-weight: 700;
+}
 .layer { position: absolute; inset: 0; }
 .map.dim .layer { opacity: 0.4; }
 
