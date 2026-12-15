@@ -1,5 +1,5 @@
 // Repeater Scout phone view: polls /api/state and draws the map and the list.
-// It only reads. Nothing here sends anything to the scout.
+// Tune Sub on a repeater's card is the one thing it sends, with the pairing code (ISC-78).
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;

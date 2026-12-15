@@ -13,7 +13,7 @@ Once a second, the daemon gathers what its edges collected and hands it to the c
 | SDR | `scout/sdr.py`, `scout/listen.py` | Which listings' outputs carry a signal, for how long the SDR listened to each, whether it was blinded, and a closer listen to carriers that need confirming. |
 | ID and tone | `scout/confirm.py`, `scout/idconfirm/`, `scout/dstar.py` | CTCSS tones, CW and voice IDs (whisper.cpp), and D-STAR headers, matched to listings ([dstar.md](dstar.md)). |
 | Head unit | `scout/headunit.py`, `scout/headunit_link.py`, `headunit/` | Button presses in; screens, lights and buzzer patterns out. The firmware and its bench buzzer test are in `headunit/` ([headunit.md](headunit.md)). |
-| Phone view | `scout/phoneview/` | A read-only web page over the hotspot, with an offline map from `tools/fetch_map.sh` ([phoneview.md](phoneview.md)). |
+| Phone view | `scout/phoneview/` | A web page over the hotspot, with an offline map from `tools/fetch_map.sh`; a paired phone can tune Sub from it ([phoneview.md](phoneview.md)). |
 | Routes | `scout/routes.py` | The roads you drive, drawn in Google My Maps. Each import is checked against them, and the map covers a corridor along them ([data-setup.md](data-setup.md)). |
 
 The core holds the logic:

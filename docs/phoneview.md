@@ -2,7 +2,7 @@
 
 The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the truck is, which way it's heading, and the target repeaters ahead, each with the date it was last heard (ISC-60, ISC-61). It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-The view only reads. Anyone near the truck can join the open hotspot, so the page has no controls, and the server answers every method except GET and HEAD with 405. Alerts and tuning stay on the head unit, which works the same with no phone joined (ISC-62).
+Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune Sub button, and the first press asks for the six-digit pairing code that lives on the Pi in `data/pair_code` (`python3 -m scout.pairing` prints it). The phone keeps a code that worked. The server answers every method except GET and HEAD with 405, apart from `POST /api/tune` with the code in its `X-Scout-Code` header, and five wrong codes in ten minutes lock tuning for ten minutes (ISC-78). The head unit does everything the phone can, with no phone joined (ISC-62).
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
 
@@ -10,11 +10,11 @@ The code is in `scout/phoneview/`. `server.py` serves the page and the state, `s
 
 The screens are the ones approved in the G1 design pack. From the top:
 
-- **Header.** "Repeater Scout", and on the right the age of the GPS fix followed by "offline map", or by "no map" when `data/map.pmtiles` is missing. The right side turns red when there's no position.
-- **Map.** The truck is a white arrow pointed along its GPS track. Up to four targets ahead are pins labelled with frequency, offset and place. The proposed target is amber, the others are white, and a target never heard is a hollow pin labelled "never heard". Repeaters at one site share a pin, labelled for the proposal or else the nearest of them, with "and 2 more" after its frequency. The map zooms to fit the truck and the pins, and it takes no touches. "© OpenStreetMap contributors" sits in its bottom-right corner whenever it draws the map.
+- **Header.** The logo and "Repeater Scout" (the logo alone on screens under 390 px), and on the right the age of the GPS fix, or "Bench position", followed by "offline map", or by "no map" when `data/map.pmtiles` is missing. The right side turns red when there's no position.
+- **Map.** The truck is a white arrow pointed along its GPS track. Up to four targets ahead are pins labelled with frequency, offset and place. The proposed target is amber, the others are white, and a target never heard is a hollow pin labelled "never heard". Repeaters at one site share a pin, labelled for the proposal or else the nearest of them, with "and 2 more" after its frequency. Every other repeater in range is a small dot, white once the scout has heard it and hollow until then, with its frequency beside it when there's room (ISC-77). The map zooms to fit the truck and the pins until you pinch or drag it; then it stays where you put it until you press Fit. Tapping a dot or pin opens its card: frequency, offset, tone, mode, callsign, distance and direction, when it was last heard, and Tune Sub (ISC-78). "© OpenStreetMap contributors" sits in its bottom-right corner whenever it draws the map.
 - **Heading bar.** "Heading north · 61 mph", from the GPS track and speed.
 - **AHEAD ON YOUR ROUTE.** One row per target: the distance, the frequency and offset, then the place, the tone and the date last heard. The proposal's distance is amber, and its row carries an amber PROPOSED tag.
-- **Footer.** "View only. Alerts and tuning stay on the head unit." and "Data courtesy of RepeaterBook.com."
+- **Footer.** "Alerts stay on the head unit. Tuning from here needs the pairing code." and "Data courtesy of RepeaterBook.com."
 
 A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is. The heading bar reads "Heading unknown", the list heading reads "ON YOUR ROUTE · DISTANCES NEED GPS", and every distance shows "—".
 
