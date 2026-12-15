@@ -17,7 +17,7 @@ from scout.confirm import Confirmation
 from scout.driveend import DriveEnd
 from scout.headunit import Action, Buzz, TuneTo
 from scout import geo
-from scout.liveness import NO_EVIDENCE, liveness
+from scout.liveness import NO_EVIDENCE, TimesHeard, liveness
 from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
 from scout.proposer import Proposer, ProposerConfig, target_for
@@ -82,6 +82,8 @@ class ScoutCore:
             propose_unconfirmed=p.propose_unconfirmed), coverage_m=coverage_m)
         self.drive_end = DriveEnd(parked_s=cfg.drive_end.parked_min * 60, countdown_s=cfg.drive_end.countdown_s)
         self.live = liveness(log.path)
+        self.times_heard = TimesHeard(listings, coverage_m)
+        self.times_heard.refresh(log.path)
         self.confirmed_now: set[int] = set()
         self.tone_blocked: set[int] = set()
         self.quiet = False
@@ -138,6 +140,7 @@ class ScoutCore:
 
         if now - self._live_at >= LIVENESS_REFRESH_S:
             self.live, self._live_at = liveness(self.log.path), now
+            self.times_heard.refresh(self.log.path)
 
         if inp.radio_state is not None:
             self.subband.observe(inp.radio_state, now)    # before any Accept, so it's judged on this poll
@@ -218,7 +221,8 @@ class ScoutCore:
             heard_now = x.id in self.confirmed_now or pass_heard
             out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location,
                                   heard_now or last_heard is not None, input_hz=x.input_hz, tone=x.tone_up,
-                                  mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now))
+                                  mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now,
+                                  times_heard=self.times_heard[x.id]))
         return tuple(out)
 
     def _log_blinding(self, blinded: bool, reason: str) -> None:

@@ -202,6 +202,7 @@ class StepTest(unittest.TestCase):
         again = asyncio.run(self.core.step(61.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
         self.assertEqual([(s.listing_id, s.heard, s.heard_now) for s in again.state.nearby], [(1, True, True)])
         s = again.state.nearby[0]
+        self.assertEqual(s.times_heard, 2)        # both signals, counted at the minute's refresh
         self.assertEqual((s.offset_sign, s.tone, s.mode, s.callsign, s.last_heard), ("+", "100.0", "FM", "KX0AAA", None))
         self.assertEqual(asyncio.run(self.core.step(62.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
 

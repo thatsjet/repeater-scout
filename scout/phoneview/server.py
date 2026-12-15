@@ -69,7 +69,8 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
         "nearby": [] if no_position else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
              "heard": s.heard, "offset": s.offset_sign, "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
-             "last_heard": s.last_heard, "heard_now": s.heard_now} for s in state.nearby],
+             "last_heard": s.last_heard, "heard_now": s.heard_now, "times_heard": s.times_heard}
+            for s in state.nearby],
     }
 
 

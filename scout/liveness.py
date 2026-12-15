@@ -6,14 +6,21 @@ trip was heard, by the SDR or by the radio. Only the SDR's passes count as
 silent: the radio's checks only add evidence (ISC-54), so a trip without the
 radio counts as fully as one with it. The score is the share of trips it was
 heard on, pulled toward one half when there are few trips.
+
+TimesHeard counts how many separate times each listing's output has carried
+a signal, on every trip, for the phone view's map (ISC-77).
 """
 
 from __future__ import annotations
 
+import collections
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Callable, Iterable
+
+from scout import geo
 
 SILENT_PASSES_TO_FLAG = 3
 
@@ -84,6 +91,44 @@ def liveness(log_path: Path) -> dict[int, Liveness]:
     finally:
         con.close()
     return {r[0]: Liveness(r[0], r[1], r[2], r[3], r[4], r[5], _local_date(r[6])) for r in rows}
+
+
+class TimesHeard:
+    """How many separate times each listing's output has carried a signal, on
+    every trip: the detections logged on its frequency from within its
+    coverage. A detection is one signal, logged again only after a gap
+    (scout/core.py DETECTION_GAP_S). One that two listings on its frequency
+    both cover is pinned on neither, as for passes. The log only grows, so
+    each refresh reads just the detections logged since the last."""
+
+    def __init__(self, listings: Iterable, coverage_m: Callable[[object], float]):
+        self._by_hz: dict[int, list] = collections.defaultdict(list)
+        for x in listings:
+            self._by_hz[x.output_hz].append(x)
+        self._coverage_m = coverage_m
+        self._counts: collections.Counter[int] = collections.Counter()
+        self._last_id = 0
+
+    def __getitem__(self, listing_id: int) -> int:
+        return self._counts[listing_id]
+
+    def refresh(self, log_path: Path) -> None:
+        if not log_path.exists():
+            return
+        con = sqlite3.connect(log_path)
+        try:
+            rows = con.execute("SELECT id, output_hz, lat, lon FROM detections WHERE id > ? ORDER BY id",
+                               (self._last_id,)).fetchall()
+        except sqlite3.OperationalError:
+            return  # a log with no tables yet
+        finally:
+            con.close()
+        for row_id, hz, lat, lon in rows:
+            covering = [x for x in self._by_hz.get(hz, ())
+                        if geo.distance_m(lat, lon, x.latitude, x.longitude) <= self._coverage_m(x)]
+            if len(covering) == 1:
+                self._counts[covering[0].id] += 1
+            self._last_id = row_id
 
 
 def _local_date(stamp: str | None) -> str | None:

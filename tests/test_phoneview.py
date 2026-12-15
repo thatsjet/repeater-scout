@@ -69,7 +69,7 @@ def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
                       callsign=f"KX0S{listing_id}", heard_now=heard)
 
 
-NEARBY = (site(21, 145.430, 25, 90, 20, True), site(22, 442.100, 40, 270, 25, False),
+NEARBY = (replace(site(21, 145.430, 25, 90, 20, True), times_heard=7), site(22, 442.100, 40, 270, 25, False),
           NearbySite(11, TARGETS[0].lat, TARGETS[0].lon, TARGETS[0].output_hz, "Testville", True))
 
 
@@ -110,9 +110,10 @@ class ApiJsonTest(unittest.TestCase):
         got = state_json(replace(proposing(), nearby=NEARBY))["nearby"]
         self.assertEqual([(s["listing_id"], s["output_hz"], s["heard"]) for s in got],
                          [(21, 145_430_000, True), (22, 442_100_000, False), (11, 147_250_000, True)])
-        self.assertEqual({k: got[0][k] for k in ("offset", "tone", "mode", "callsign", "last_heard", "heard_now")},
+        self.assertEqual({k: got[0][k] for k in ("offset", "tone", "mode", "callsign", "last_heard", "heard_now",
+                                                 "times_heard")},
                          {"offset": "+", "tone": "100.0", "mode": "FM", "callsign": "KX0S21", "last_heard": None,
-                          "heard_now": True})
+                          "heard_now": True, "times_heard": 7})
         self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
@@ -437,6 +438,14 @@ class PageRenderTest(unittest.TestCase):
         for label in (">145.430<", ">442.100<"):
             self.assertIn(label, dom)
         self.assertIn('id="fit" class="fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
+
+    def test_heard_dots_grow_with_the_times_heard_and_go_over_unheard_ones_biggest_first(self):
+        busy, once = replace(NEARBY[0], times_heard=500), replace(site(23, 146.700, 30, 0, 20, True), times_heard=1)
+        dom = self.render(replace(proposing(), nearby=(once, NEARBY[1], busy)))
+        dots = [(int(re.search(r'data-id="(\d+)"', tag)[1]), re.search(r'class="dot (\w+)', tag)[1],
+                 int(re.search(r"--d: (\d+)px", tag)[1])) for tag in re.findall(r'<div class="dot [^>]*>', dom)]
+        # In drawing order. 24 px is the cap (50 times or more); once is 14 px; never heard is 10 px.
+        self.assertEqual(dots, [(22, "unheard", 10), (21, "heard", 24), (23, "heard", 14)])
 
     def test_repeaters_at_one_site_share_a_pin(self):
         twin = replace(TARGETS[1], listing_id=21, output_hz=444_475_000, input_hz=449_475_000)

@@ -81,13 +81,14 @@ class NearbySite:
     lon: float
     output_hz: int
     name: str
-    heard: bool        # heard this session (on a frequency no other nearby listing shares) or on an earlier trip
+    heard: bool        # heard on this pass, as the pass tracker counts heard (ISC-21), or on an earlier trip
     input_hz: int = 0
     tone: str | None = None
     mode: str = "FM"
     callsign: str | None = None
     last_heard: str | None = None   # the last earlier trip it was heard on, ISO 8601 date
     heard_now: bool = False         # heard this session
+    times_heard: int = 0            # separate signals on its output, every trip (liveness.TimesHeard)
 
     @property
     def offset_sign(self) -> str:

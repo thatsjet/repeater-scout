@@ -9,6 +9,9 @@ const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and f
 const PAD = { top: 44, right: 150, bottom: 40, left: 70 };  // labels sit right of their pins
 const SAME_SITE_PX = 24;  // closer than this, two pins would cover each other
 const DOT_LABEL_ROOM_PX = 56;  // a nearby dot gets its frequency when no other dot is this close
+const DOT_PX = 10;             // a repeater never heard
+const HEARD_DOT_PX = [12, 24]; // a heard one grows from heard once to HEARD_DOT_FULL_AT times
+const HEARD_DOT_FULL_AT = 50;
 const MIN_SCALE = TILE * 2 ** 3;              // pinching out stops at a region
 const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the map's detail
 const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
@@ -115,22 +118,38 @@ function renderMap(v) {
   }
 }
 
-// Every other repeater in range, as a dot: lit if the scout has heard it, hollow
-// if not. A dot with room around it is labelled with its frequency.
+// Every other repeater in range, as a dot: green and growing with the times the
+// scout has heard it, or small and hollow if never. Heard dots go over unheard
+// ones, so a tower with a live repeater on it shows green, and among them the
+// biggest go first, so a smaller one is never hidden under one. A dot with room
+// around it is labelled with its frequency.
 function nearbyDots(nearby, targets, at, w, h) {
   const pinned = new Set(targets.map((t) => t.listing_id));
   const dots = nearby.filter((s) => !pinned.has(s.listing_id)).map((s) => {
     const [x, y] = at([s.lon, s.lat]);
-    return { s, x, y };
-  }).filter(({ x, y }) => x > -20 && x < w + 20 && y > -20 && y < h + 20);
-  return dots.flatMap(({ s, x, y }, i) => {
+    return { s, x, y, d: dotPx(s) };
+  }).filter(({ x, y }) => x > -20 && x < w + 20 && y > -20 && y < h + 20)
+    .sort((a, b) => a.s.heard - b.s.heard || b.d - a.d);
+  return dots.flatMap(({ s, x, y, d }, i) => {
     const kind = s.heard ? "heard" : "unheard";
     const dot = place(el("div", `dot ${kind}${s.listing_id === selectedId ? " selected" : ""}`), x, y);
+    dot.style.setProperty("--d", `${d}px`);
     dot.dataset.id = s.listing_id;
     dot.title = `${(s.output_hz / 1e6).toFixed(3)} ${s.name}`;
     const roomy = dots.every((o, j) => j === i || Math.hypot(o.x - x, o.y - y) >= DOT_LABEL_ROOM_PX);
-    return roomy ? [dot, place(el("div", `dot-label ${kind}`, (s.output_hz / 1e6).toFixed(3)), x, y)] : [dot];
+    if (!roomy) return [dot];
+    const label = place(el("div", `dot-label ${kind}`, (s.output_hz / 1e6).toFixed(3)), x, y);
+    label.style.setProperty("--d", `${d}px`);
+    return [dot, label];
   });
+}
+
+// On a log scale, so the first few times heard show and a busy repeater doesn't swamp the map.
+function dotPx(s) {
+  if (!s.heard) return DOT_PX;
+  const [small, big] = HEARD_DOT_PX;
+  const grown = Math.min(1, Math.log1p(s.times_heard ?? 0) / Math.log1p(HEARD_DOT_FULL_AT));
+  return Math.round(small + (big - small) * grown);
 }
 
 // Repeaters at one site, or close enough on screen to cover each other, share a
@@ -405,11 +424,12 @@ function onPointerUp(e) {
 }
 
 // A tap opens the details of the dot or pin under it, or closes them on empty map.
+// Of marks at the same spot, the one drawn last, on top where it can be seen, wins.
 function select([x, y]) {
   let best = null;
   for (const m of $("marks").querySelectorAll(".dot, .pin")) {
     const d = Math.hypot(parseFloat(m.style.left) - x, parseFloat(m.style.top) - y);
-    if (d <= TAP_REACH_PX && (!best || d < best.d)) best = { d, id: Number(m.dataset.id) };
+    if (d <= TAP_REACH_PX && (!best || d <= best.d)) best = { d, id: Number(m.dataset.id) };
   }
   const id = best ? best.id : null;
   if (id !== selectedId) askingCode = false;
@@ -424,7 +444,9 @@ function renderDetail(v) {
   if (!t) return;
   $("detail-title").textContent = `${freqText(t)}  ${t.name}`;
   const where = v.position ? placeText(v.position, t) : null;
-  const heard = t.heard_now ? "heard since scout started" : heardText(t.last_heard);
+  const near = v.nearby.find((x) => x.listing_id === selectedId);
+  const times = near?.heard && near.times_heard ? `, ${near.times_heard} ${near.times_heard === 1 ? "time" : "times"} in all` : "";
+  const heard = (near?.heard_now ? "heard since scout started" : heardText(t.last_heard)) + times;
   $("detail-text").textContent = [t.callsign, toneText(t) ?? "no tone", t.mode, where, heard].filter(Boolean).join(" · ");
   $("detail-sub").textContent = subText(v, t.listing_id);
   $("tune").hidden = v.radio !== "full" || askingCode;

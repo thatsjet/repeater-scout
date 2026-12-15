@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.liveness import liveness  # noqa: E402
+from scout.liveness import TimesHeard, liveness  # noqa: E402
 from scout.observations import ObservationLog, PassTracker, default_coverage_m  # noqa: E402
 
 
@@ -229,6 +229,45 @@ class LivenessTest(unittest.TestCase):
 
     def test_no_log_yet(self):
         self.assertEqual(liveness(Path(self.path.parent) / "missing.sqlite"), {})
+        times = TimesHeard([NORTH], coverage_m=lambda x: 30_000)
+        times.refresh(Path(self.path.parent) / "missing.sqlite")
+        self.assertEqual(times[1], 0)
+
+
+class TimesHeardTest(unittest.TestCase):
+    """How many separate times each listing has been heard, for the map's dot sizes (ISC-77)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "obs.sqlite"
+        self.log = ObservationLog(self.path)
+        self.addCleanup(self.log.close)
+        self.log.start_session()
+
+    def detect(self, hz, lat, lon, n=1):
+        for _ in range(n):
+            self.log.record_detection("sdr", "collect", hz, 12.0,
+                                      {"lat": lat, "lon": lon, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"})
+
+    def test_each_detection_in_coverage_counts_once_across_refreshes(self):
+        times = TimesHeard([NORTH, EAST, FAR], coverage_m=lambda x: 30_000)
+        self.detect(147_250_000, 45.1, -122.0, n=3)     # 11 km from NORTH
+        self.detect(146_940_000, 45.1, -122.0)          # FAR's frequency, 211 km from it
+        times.refresh(self.path)
+        self.assertEqual((times[1], times[2], times[3]), (3, 0, 0))
+        times.refresh(self.path)                        # nothing new
+        self.detect(147_250_000, 45.0, -122.0)
+        times.refresh(self.path)
+        self.assertEqual(times[1], 4)
+
+    def test_a_detection_two_listings_on_its_frequency_cover_counts_for_neither(self):
+        twin = L(7, 147_250_000, 45.2, -122.0)          # NORTH's frequency, 22 km north of it
+        times = TimesHeard([NORTH, twin], coverage_m=lambda x: 30_000)
+        self.detect(147_250_000, 45.1, -122.0)          # 11 km from each
+        self.detect(147_250_000, 44.9, -122.0)          # 11 km from NORTH, 33 km from the twin
+        times.refresh(self.path)
+        self.assertEqual((times[1], times[7]), (1, 0))
 
 
 if __name__ == "__main__":

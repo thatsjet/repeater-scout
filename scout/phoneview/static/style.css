@@ -20,6 +20,7 @@
   --red: #ff5a4f;
   --secondary: #a9adb3;
   --detail: #c9ccd1;
+  --heard: #4ade80;
 }
 
 * { box-sizing: border-box; }
@@ -196,26 +197,27 @@ a { color: inherit; }
 .pin-label .more { font-weight: 400; color: #d7dadf; }
 .pin-label .where { font-size: 13px; color: #d7dadf; }
 .truck { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+/* --d is the dot's size, set by app.js from the times heard. */
 .dot {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
+  width: var(--d, 10px);
+  height: var(--d, 10px);
+  margin: calc(var(--d, 10px) / -2) 0 0 calc(var(--d, 10px) / -2);
   border-radius: 50%;
   border: 2px solid var(--secondary);
   background: var(--map-bg);
 }
-.dot.heard { border-color: #ffffff; background: #ffffff; }
+.dot.heard { border-color: var(--bg); background: var(--heard); }
 .dot-label {
   position: absolute;
-  margin: -8px 0 0 9px;
+  margin: -8px 0 0 calc(var(--d, 10px) / 2 + 4px);
   white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   color: var(--secondary);
   text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
 }
-.dot-label.heard { color: #ffffff; }
+.dot-label.heard { color: var(--heard); }
 
 .heading {
   height: 44px;
