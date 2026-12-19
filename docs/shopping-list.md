@@ -95,3 +95,5 @@ Received 2026-12-11: the RF limiter. It failed its bench test on 2026-12-12.
 Ordered 2026-12-12: Mini-Circuits VLM-33-S+ limiter from Digi-Key, to replace it.
 
 Received 2026-12-18: the clear arcade buttons (Adafruit 3491).
+
+Received 2026-12-19: the Pimoroni Display Pack 2.0.
