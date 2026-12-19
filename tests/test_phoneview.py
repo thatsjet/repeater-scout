@@ -429,6 +429,8 @@ class PageRenderTest(unittest.TestCase):
                      "Example Peak · DCS 023 · never heard", "Example Peak · never heard", "· no map<"):
             self.assertIn(text, dom)
         self.assertEqual(dom.count('class="row'), 4)
+        # .detail is the map's pop-up card, placed over the page: a row using it lands on the card's spot
+        self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
 
     def test_nearby_repeaters_are_dots_lit_once_heard(self):
         dom = self.render(replace(proposing(), nearby=NEARBY))

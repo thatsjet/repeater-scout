@@ -184,7 +184,7 @@ function renderList(v) {
     const freq = el("div", "freq", freqText(t));
     if (t.proposed) freq.append(" ", el("span", "tag", "PROPOSED"));
     const what = el("div", "what");
-    what.append(freq, el("div", "detail", detailText(t)));
+    what.append(freq, el("div", "about", detailText(t)));
     const row = el("li", t.proposed ? "row proposed" : "row");
     row.append(el("div", "distance", needGps ? "—" : distanceText(t.distance_m)), what);
     return row;

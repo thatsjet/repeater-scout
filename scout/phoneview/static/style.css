@@ -255,7 +255,7 @@ a { color: inherit; }
 .row .what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row .freq { font-size: 20px; font-weight: 700; }
 .row .tag { font-size: 14px; color: var(--amber); letter-spacing: 0.06em; }
-.row .detail { font-size: 14px; color: var(--detail); }
+.row .about { font-size: 14px; color: var(--detail); }
 .empty { font-size: 16px; color: var(--secondary); }
 
 footer { margin-top: auto; font-size: 13px; color: var(--secondary); }
