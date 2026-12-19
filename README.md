@@ -19,7 +19,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 1. **Listen.** While you drive, an RTL-SDR on its own roof antenna watches the 2 m and 70 cm repeater outputs near your GPS position. When the radio is idle, Repeater Scout also checks weak candidates with the radio's own, more sensitive receiver over CI-V.
 2. **Confirm.** Before it trusts a listing, Repeater Scout decodes the repeater's ID (CW, voice via whisper.cpp, or D-STAR header) or its CTCSS tone and matches it to the directory. If it can't tell two repeaters apart, it says so and sets no tone.
-3. **Propose.** The head unit buzzes loud enough to hear over your music, and its screen shows the best confirmed repeater ahead: "Ahead: Grants Pass, 147.25 plus, tone 136.5, heard on the last two trips."
+3. **Propose.** The head unit buzzes loud enough to hear over your music, and its screen shows the best confirmed repeater ahead in large text: how far it is, its frequency, its town, and its offset and tone.
 4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset and tone, or a D-STAR repeater's routing). One button press, or one touch on the radio, and you're on it. Main stays yours.
 5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
 
