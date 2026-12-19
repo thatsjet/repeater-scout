@@ -44,6 +44,7 @@ A small unit you build: a Pico 2 W drives a 2-inch screen and reads big buttons,
 | Microcontroller | Raspberry Pi Pico 2 with headers pre-soldered | [SparkFun DEV-29127](https://www.sparkfun.com/raspberry-pi-pico-2-with-headers.html) | **Received 2026-12-06: a Pico 2 W.** It's the same RP2350 board plus a wireless chip that Repeater Scout leaves off, so it needs the `pico2_w` firmware build (build guide step 5). Get the Pico 2 (RP2350), not the older RP2040 "Pico H". |
 | Screen | Pimoroni Pico Display Pack 2.0: 320×240 IPS, 4 small buttons, RGB LED | [shop.pimoroni.com](https://shop.pimoroni.com/en-us/products/pico-display-pack-2-0) | The Pico plugs into its back. The Pico 2 has the same footprint, and Pimoroni's MicroPython release v1.29.0-2 includes a Pico 2 build. The big buttons get wired to free Pico pins (see the [build guide's pin plan](build-guide.md#step-5-the-head-unit-on-the-bench)). |
 | Buttons | Adafruit 30 mm arcade button with LED, translucent clear | [adafruit.com/products/3491](https://www.adafruit.com/products/3491) | Buy one per function (4 to 6 is likely). Get **clear** (3491): its two LEDs are in parallel with their own resistors, so a Pico pin drives them directly at 3.3 V (about 2 mA, dimmer than at 5 V). Avoid red (3489) and yellow: their LEDs are in series and need 5 V plus a transistor. |
+| Pico expander | Pimoroni Pico Omnibus (Dual Expander) | [shop.pimoroni.com](https://shop.pimoroni.com/products/pico-omnibus) | **Bought 2026-12-18.** It holds the Pico, the Display Pack and the button wires side by side, with no soldering. Needs female jumper wires. |
 | Head unit cable | Ailun 10 ft USB-A to micro-USB, USB 2.0 data, 3-pack | [B06XYH75NQ](https://www.amazon.com/dp/B06XYH75NQ) | Must be a data cable, not charge-only. The Pico 2 has a micro-USB port. **Still needed:** the 6 ft braided USB-C to micro-USB cable received 2026-12-06 suits flashing the Pico from a Mac, but it can't connect the head unit to the Pi 5. The Pi's USB-C port is power in only, and the head unit goes in a USB-A port. |
 | Alert buzzer | Piezo buzzer | | **Have.** Every alert is a buzzer pattern you can hear over music, then a glance at the screen. Build guide step 5 wires it through a 2N3904. |
 | Enclosure filament | PETG, 1.75 mm | | **Have.** For the head unit enclosure. It comes out of the truck when it is parked, and the truck parks in a garage, so it doesn't need a high-heat filament such as ASA. |
@@ -92,3 +93,5 @@ Received 2026-12-09: the 2230 NVMe drive.
 Received 2026-12-11: the RF limiter. It failed its bench test on 2026-12-12.
 
 Ordered 2026-12-12: Mini-Circuits VLM-33-S+ limiter from Digi-Key, to replace it.
+
+Received 2026-12-18: the clear arcade buttons (Adafruit 3491).

@@ -15,7 +15,7 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 | [2](#step-2-power-from-the-jackery) | Power from the Jackery | Fused plug, 5 V/5 A converter, Jackery | Yes |
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
 | [4](#step-4-voice-output-dropped) | Voice output (dropped) | | No |
-| [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Display Pack 2.0, arcade buttons, piezo buzzer, 10 ft cable | Yes |
+| [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Pico Omnibus, Display Pack 2.0, arcade buttons, piezo buzzer, 10 ft cable | Yes |
 | [6](#step-6-the-dash-power-button) | Dash power button | J2 leads from step 1, two-conductor wire, a button | Yes |
 | [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, the GeeekPi case, ferrites, flat pass-through | Yes |
 | [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
@@ -360,14 +360,14 @@ Dropped 2026-12-11. Music and audiobooks in the cab drown out a voice, so Repeat
 
 ## Step 5: The head unit on the bench
 
-**Parts:** Pico 2 W (headers pre-soldered), Pimoroni Display Pack 2.0, arcade buttons, the piezo buzzer with one 2N3904 and one 1 kΩ resistor, the 10 ft USB-A to micro-USB data cable and the USB power meter.
+**Parts:** Pico 2 W (headers pre-soldered), Pimoroni Pico Omnibus, Pimoroni Display Pack 2.0, arcade buttons, the piezo buzzer with one 2N3904 and one 1 kΩ resistor, the 10 ft USB-A to micro-USB data cable and the USB power meter.
 
 **Firmware for bench testing.** Pimoroni's MicroPython release v1.29.0-2 (2026-08-31) has a Pico 2 W build, `pico2_w-v1.29.0-2-pimoroni-micropython.uf2`, which matches the board (its onboard LED is wired through the wireless chip). The wireless chip stays off: the head unit talks to the Pi over USB only. The build is on the [pimoroni-pico releases page](https://github.com/pimoroni/pimoroni-pico/releases). To flash it:
 
 1. Hold BOOTSEL while you plug the Pico 2 W into the Mac (your USB-C to micro-USB cable fits here).
 2. Drag the `.uf2` onto the `RP2350` drive.
 
-**Screen first.** Plug the Pico into the back of the Display Pack, matching the outline printed on the pack. Then run Pimoroni's `button_test.py` from their `micropython/examples/pico_display` folder with the display type set to `DISPLAY_PICO_DISPLAY_2`, using Thonny or `mpremote run`. The screen should draw, and the pack's four small buttons should respond.
+**Screen first.** Plug the Pico into the Omnibus's female headers and the Display Pack onto one of its two male landing areas. Match the USB end printed on each board: a pack plugged in backwards puts power on the wrong pins. Then run Pimoroni's `button_test.py` from their `micropython/examples/pico_display` folder with the display type set to `DISPLAY_PICO_DISPLAY_2`, using Thonny or `mpremote run`. The screen should draw, and the pack's four small buttons should respond.
 
 **Pins.** These assignments come from Pimoroni's driver source:
 
@@ -395,7 +395,7 @@ GP28 stays spare. The G1 design pack sets the real button count and what each on
 
 **Wiring the switches.** Each arcade button has four terminals: two for the switch and two for the LED. Wire one switch terminal to its GPIO and the other to GND. Firmware turns on the internal **pull-up**, so a press reads low. Use pull-ups, not pull-downs, because the RP2350 has a known erratum (E9) with its internal pull-downs.
 
-**Getting wires to the pins.** The Display Pack covers the Pico's pins, so solder short wires to the tops of the Pico's header joints. Bring them to a small connector so the enclosure can come apart. A Pimoroni Pico Omnibus (an expander with a slot for the pack and labelled pins beside it) avoids soldering but makes the enclosure bigger.
+**Getting wires to the pins.** The Display Pack covers the pins it plugs onto, so the button and buzzer wires go on the Omnibus's other landing area, with female jumper wires and no soldering. Its male headers are mirrored, so go by the GP labels printed beside them, not by the Pico's pin numbers in the table above. Every pin there is shared with the Display Pack, so use only the GPIOs in the table. Jumper wires can shake loose in a truck: once everything works on the bench, fix them in place (a dab of hot glue, for example) before the enclosure closes. The Omnibus is about 94 × 52 × 12 mm, so design the enclosure around it.
 
 **Button LEDs.** The buttons are the clear Adafruit 3491. Each has two LEDs in parallel, and each LED has its own resistor built in. That means a Pico pin can drive them directly: about 2 mA at 3.3 V.
 

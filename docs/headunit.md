@@ -13,7 +13,7 @@ The screens follow the G1 design pack Jet approved on 2026-12-13. The tests chec
 
 ## Wire the buttons
 
-Wire the four buttons to these slots of the pin table in [build guide step 5](build-guide.md#step-5-the-head-unit-on-the-bench). Each switch goes to its GPIO and ground. Each LED goes to its GPIO and ground.
+Wire the four buttons to these slots of the pin table in [build guide step 5](build-guide.md#step-5-the-head-unit-on-the-bench). Each switch goes to its GPIO and ground. Each LED goes to its GPIO and ground. The wires go on the Pico Omnibus's free landing area. Follow the GP labels printed there, because its headers mirror the Pico's.
 
 | Button | Beside screen corner | Arcade slot | Switch | LED |
 |--------|----------------------|-------------|--------|-----|
