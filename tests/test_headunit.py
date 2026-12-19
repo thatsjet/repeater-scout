@@ -451,11 +451,17 @@ class FakePin:
 
 
 class FakePWM:
+    """Like the RP2350's: the pin stays off until a frequency is set on its slice."""
+
     def __init__(self, pin, freq=None, duty_u16=0):
-        self.pin, self.duty = pin, duty_u16
+        self.pin, self.hz, self.asked = pin, freq, duty_u16
+
+    @property
+    def duty(self):
+        return self.asked if self.hz else 0
 
     def duty_u16(self, duty):
-        self.duty = duty
+        self.asked = duty
 
 
 class FakeDisplay:

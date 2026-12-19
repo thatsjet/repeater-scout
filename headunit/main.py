@@ -22,6 +22,9 @@ FONT_SCALE = 1.3929
 HELLO_EVERY_MS = 2000
 ERROR_EVERY_MS = 1000   # report a failing loop at most this often
 TICK_MS = 5
+# GP21's light shares a PWM slice with the backlight, which PicoGraphics runs
+# at the 150 MHz clock / 65536. The same frequency leaves the backlight alone.
+LIGHT_HZ = 2289
 _ASCII = {"·": "-", "−": "-"}
 
 
@@ -102,12 +105,11 @@ class Panel:
 
 
 class Lights:
-    """The four button LEDs. Their PWM frequency is never set: GP21 shares a
-    PWM slice with the backlight, and setting it would change the
-    backlight's."""
+    """The four button LEDs. MicroPython drives nothing until a frequency is
+    set."""
 
     def __init__(self):
-        self.pwms = [PWM(Pin(led)) for _, _, led, _ in logic.BUTTONS]
+        self.pwms = [PWM(Pin(led), freq=LIGHT_HZ, duty_u16=0) for _, _, led, _ in logic.BUTTONS]
 
     def show(self, modes, t_ms, brightness):
         for pwm, mode in zip(self.pwms, modes):

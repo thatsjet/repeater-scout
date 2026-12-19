@@ -32,7 +32,7 @@ Wire the four buttons to these slots of the pin table in [build guide step 5](bu
 
 The buzzer transistor's base goes to GP27 through 1 kΩ, as the build guide shows. Slots 3 and 6 stay spare.
 
-Slots 3 and 6 are skipped because of how the RP2350 shares its PWM channels. GPIO n drives PWM channel ((n >> 1) mod 8, A or B). Slot 3's LED (GP11) would share channel 5B with the buzzer on GP27, and slot 6's LED (GP26) would share 5A with GP10. The chosen slots give every LED, the backlight (GP20) and the buzzer a channel of its own, and a test keeps it that way. GP21 still shares PWM slice 2 with the backlight, so the firmware never sets that slice's frequency.
+Slots 3 and 6 are skipped because of how the RP2350 shares its PWM channels. GPIO n drives PWM channel ((n >> 1) mod 8, A or B). Slot 3's LED (GP11) would share channel 5B with the buzzer on GP27, and slot 6's LED (GP26) would share 5A with GP10. The chosen slots give every LED, the backlight (GP20) and the buzzer a channel of its own, and a test keeps it that way. GP21 still shares PWM slice 2 with the backlight, so the firmware runs the button lights at 2289 Hz, the frequency PicoGraphics gives the backlight. MicroPython lights nothing until a frequency is set.
 
 The firmware holds the Display Pack's own RGB LED (GP6 to GP8) off as plain outputs. GP22 shares channel 3A with GP6, so GP6 must never become a PWM pin.
 
