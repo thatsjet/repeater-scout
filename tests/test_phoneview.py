@@ -404,6 +404,21 @@ def find_chrome() -> str | None:
     return None
 
 
+class LegibilityTest(unittest.TestCase):
+    """ISC-81: 27 px on an iPhone makes capitals 3 mm tall."""
+
+    def test_only_the_data_credits_are_smaller_than_27_px(self):
+        css = re.sub(r"/\*.*?\*/", "", (ROOT / "scout/phoneview/static/style.css").read_text(), flags=re.S)
+        self.assertIn("--small: 27px", css)
+        small = set()
+        for selector, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            for size in re.findall(r"font-size:\s*([^;]+);", rules):
+                px = [float(n) for n in re.findall(r"([\d.]+)px", size)]
+                if size != "var(--small)" and px[0] < 27:
+                    small.add(selector.strip())
+        self.assertEqual(small, {".credit", "footer"})
+
+
 @unittest.skipUnless(find_chrome(), "needs Chrome or Chromium (set CHROME to its path)")
 class PageRenderTest(unittest.TestCase):
     """Loads the page in headless Chrome, with no map file, and reads back what it drew."""
@@ -415,7 +430,7 @@ class PageRenderTest(unittest.TestCase):
             try:
                 out = subprocess.run(
                     [find_chrome(), "--headless=new", "--no-first-run", "--no-default-browser-check",
-                     f"--user-data-dir={tmp}/profile", "--virtual-time-budget=5000", "--dump-dom",
+                     f"--user-data-dir={tmp}/profile", "--window-size=500,1000", "--virtual-time-budget=5000", "--dump-dom",
                      f"http://127.0.0.1:{served.port}/"],
                     capture_output=True, text=True, timeout=60, check=True)
             finally:
@@ -424,21 +439,39 @@ class PageRenderTest(unittest.TestCase):
 
     def test_a_proposal(self):
         dom = self.render(proposing())
-        for text in ("Heading north · 61 mph", "AHEAD ON YOUR ROUTE", "12 mi", "147.250 +", "PROPOSED",
-                     f"Testville · 136.5 Hz · heard Jan 2<", f"Sample City · 100.0 Hz · heard Nov 28, {THIS_YEAR - 1}",
-                     "Example Peak · DCS 023 · never heard", "Example Peak · never heard", "· no map<"):
+        for text in ('class="freq" style="--n: 9;">147.250 +<', '"town">Testville<', '"facts">12 mi · 136.5 · Jan 2<',
+                     '"town">Sample City<', '"distance">31 mi<', f'"when heard">Nov 28, {THIS_YEAR - 1}<',
+                     '"town">Example Peak<', '"when">never<', ">No map<", 'transform="rotate(2 22 22)"'):
             self.assertIn(text, dom)
-        self.assertEqual(dom.count('class="row'), 4)
-        # .detail is the map's pop-up card, placed over the page: a row using it lands on the card's spot
+        self.assertEqual(dom.count('class="row"'), 3)   # the proposal has its own place above the rows
+        # .detail is the pop-up card, placed over the page: a row using it lands on the card's spot
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
+
+    def test_a_town_and_its_site_get_a_line_each(self):
+        dom = self.render(replace(proposing(), targets_ahead=(replace(TARGETS[0], name="Testville - Sample Butte"),)))
+        self.assertIn('"town">Testville</div><div class="site">Sample Butte<', dom)
+
+    def test_map_labels_never_cover_each_other_and_the_proposal_always_has_one(self):
+        crowd = tuple(replace(site(30 + i, 146.0 + i / 50, 12 + i / 2, 90, 3 + i, True), times_heard=5) for i in range(8))
+        dom = self.render(replace(proposing(), nearby=crowd))
+        widths = json.loads((ROOT / "tests/fixtures/atkinson_widths.json").read_text())["bold"]
+        boxes = []
+        for tag, kind, text in re.findall(r'<div (class="label (\w+)"[^>]*)>([^<]+)<', dom):
+            size = 32 if kind == "proposed" else 27
+            x, y = (float(re.search(rf"{side}: (-?[\d.]+)px", tag)[1]) for side in ("left", "top"))
+            boxes.append((x, y, x + sum(widths[c] for c in text) * size / 1000, y + size, text))
+        self.assertIn("147.250", [b[4] for b in boxes])
+        self.assertGreater(len(boxes), 2)
+        for i, a in enumerate(boxes):
+            for b in boxes[:i]:
+                self.assertTrue(a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (a, b))
 
     def test_nearby_repeaters_are_dots_lit_once_heard(self):
         dom = self.render(replace(proposing(), nearby=NEARBY))
         # The target already has its pin, so only the two others become dots.
         self.assertEqual((dom.count('class="dot heard"'), dom.count('class="dot unheard"')), (1, 1))
-        self.assertIn('class="dot-label heard"', dom)
-        for label in (">145.430<", ">442.100<"):
-            self.assertIn(label, dom)
+        self.assertIn('class="label heard"', dom)
+        self.assertIn(">145.430<", dom)
         self.assertIn('id="fit" class="fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
 
     def test_heard_dots_grow_with_the_times_heard_and_go_over_unheard_ones_biggest_first(self):
@@ -453,16 +486,15 @@ class PageRenderTest(unittest.TestCase):
         twin = replace(TARGETS[1], listing_id=21, output_hz=444_475_000, input_hz=449_475_000)
         dom = self.render(replace(proposing(), targets_ahead=(TARGETS[0], TARGETS[1], twin)))
         self.assertEqual(dom.count('class="pin '), 2)
-        self.assertIn('146.840 −<span class="more"> and 1 more</span>', dom)
-        self.assertEqual(dom.count('class="row'), 3)
+        self.assertIn(">146.840 +1<", dom)
+        self.assertEqual(dom.count('class="row"'), 2)
 
     def test_no_position(self):
         dom = self.render(no_position())
-        self.assertRegex(dom, r"The GPS fix is 4[5-7] s old, so the truck isn't on the map\.")
-        for text in (">No position<", ">Heading unknown<", "ON YOUR ROUTE · DISTANCES NEED GPS"):
-            self.assertIn(text, dom)
+        self.assertRegex(dom, r"Last GPS fix 4[5-7] s ago<")
+        self.assertIn(">No position<", dom)
         self.assertEqual(dom.count('<div class="distance">—</div>'), 3)
-        self.assertNotIn("PROPOSED", dom)
+        self.assertRegex(dom, r'<section id="next"[^>]* hidden')
         self.assertNotIn('class="truck"', dom)
 
 

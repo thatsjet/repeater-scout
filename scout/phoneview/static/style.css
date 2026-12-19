@@ -1,4 +1,7 @@
-/* Repeater Scout phone view: the G1 design pack's phone screens, 390 px wide reference. */
+/* Repeater Scout phone view, sized to read from the driver's seat without
+   reading glasses (ISC-81): on an iPhone 27 px makes capitals 3 mm
+   tall, so nothing needed while driving is smaller. Only the two data credits
+   are. */
 
 @font-face {
   font-family: "Atkinson Hyperlegible";
@@ -12,18 +15,20 @@
 }
 
 :root {
+  --small: 27px;      /* the smallest text allowed */
+  --edge: 16px;
   --bg: #0d0e10;
   --map-bg: #17191c;
   --bar-bg: #15171a;
   --rule: #2a2d31;
   --amber: #ffb000;
   --red: #ff5a4f;
-  --secondary: #a9adb3;
-  --detail: #c9ccd1;
+  --secondary: #bdbdbd;
   --heard: #4ade80;
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -34,169 +39,65 @@ body {
   background: var(--bg);
   color: #ffffff;
   font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+  font-size: var(--small);
+  font-weight: 700;
+  line-height: 1.15;
   -webkit-text-size-adjust: 100%;
 }
-
 a { color: inherit; }
+button, input { font: inherit; }
 
-.top {
-  height: 56px;
-  flex-shrink: 0;
-  padding: 0 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--rule);
-}
-.top h1 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; white-space: nowrap; }
-.top .logo { height: 36px; width: auto; }
-.status { font-size: 15px; font-weight: 700; color: var(--secondary); white-space: nowrap; }
-/* Under 390 px the name and the status don't both fit: keep the status, and the logo stands for the name. */
-@media (max-width: 389px) {
-  .top .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-.status.bad { color: var(--red); }
-
+/* The map takes the height the list leaves. */
 .map {
   position: relative;
-  flex-shrink: 0;
-  height: 400px;
-  height: clamp(240px, 47svh, 400px);
+  flex: 1 1 0;
+  min-height: 250px;
   background: var(--map-bg);
   overflow: hidden;
   touch-action: none;   /* pinch and drag move the map, not the page (app.js) */
 }
-
-.fit {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 8px 14px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--bar-bg);
-  color: #ffffff;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 700;
-}
-.fit[hidden] { display: none; }
-
-.detail {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 26px;
-  padding: 12px 44px 12px 14px;
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-.detail[hidden] { display: none; }
-.detail-title { font-size: 18px; font-weight: 700; }
-.detail-text { margin-top: 4px; font-size: 15px; color: var(--detail); }
-.detail-close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: none;
-  color: var(--secondary);
-  font-size: 24px;
-}
-.dot.selected, .pin.selected { box-shadow: 0 0 0 3px var(--amber); }
-.detail-sub { margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--amber); }
-.detail-sub:empty { display: none; }
-.tune {
-  margin-top: 10px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--amber);
-  color: #000000;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-}
-.tune[hidden] { display: none; }
-.pair { display: flex; gap: 8px; margin-top: 10px; }
-.pair[hidden] { display: none; }
-.pair input {
-  width: 9em;
-  padding: 8px 10px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--bar-bg);
-  color: #ffffff;
-  font: inherit;
-  font-size: 16px;   /* 16 px or more, or iOS zooms the page on focus */
-}
-.pair button {
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--amber);
-  color: #000000;
-  font: inherit;
-  font-weight: 700;
-}
 .layer { position: absolute; inset: 0; }
 .map.dim .layer { opacity: 0.4; }
-
-.credit {
+.logo { position: absolute; top: 8px; left: 10px; height: 40px; width: auto; }
+.status { position: absolute; top: 12px; left: 70px; color: var(--amber); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
+.status.bad { color: var(--red); }
+.fit {
   position: absolute;
+  top: 8px;
   right: 8px;
-  bottom: 6px;
-  font-size: 11px;
-  color: var(--secondary);
-  text-decoration: none;
+  padding: 8px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bar-bg);
+  color: #ffffff;
 }
+.credit { position: absolute; right: 6px; bottom: 3px; font-size: 11px; font-weight: 400; color: var(--secondary); text-decoration: none; }
 
 .card {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 37.5%;
-  padding: 16px 18px;
+  left: 12px;
+  right: 12px;
+  top: 60px;
+  padding: 14px 16px;
   background: var(--bg);
   border: 2px solid var(--red);
   border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 16px;
-  color: #e6e6e6;
 }
-.card[hidden] { display: none; }
-.card-title { font-size: 22px; font-weight: 700; color: var(--red); }
+.card-title { font-size: 38px; color: var(--red); }
 
 /* Map marks: placed by app.js at their pixel position (left/top is the point itself). */
 .pin {
   position: absolute;
-  width: 21px;
-  height: 21px;
-  margin: -10.5px 0 0 -10.5px;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
   border-radius: 50%;
   border: 3px solid var(--bg);
   background: #ffffff;
 }
-.pin.proposed { width: 25px; height: 25px; margin: -12.5px 0 0 -12.5px; background: var(--amber); }
+.pin.proposed { width: 32px; height: 32px; margin: -16px 0 0 -16px; background: var(--amber); }
 .pin.unheard { border-color: #ffffff; background: var(--bg); }
-.pin-label {
-  position: absolute;
-  margin: -17px 0 0 18px;
-  white-space: nowrap;
-  line-height: 17px;
-  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
-}
-.pin-label.left { margin-left: -18px; transform: translateX(-100%); text-align: right; }
-.pin-label .freq { font-size: 14px; font-weight: 700; }
-.pin-label.proposed .freq { font-size: 15px; color: var(--amber); }
-.pin-label .more { font-weight: 400; color: #d7dadf; }
-.pin-label .where { font-size: 13px; color: #d7dadf; }
-.truck { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+.truck { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; }
 /* --d is the dot's size, set by app.js from the times heard. */
 .dot {
   position: absolute;
@@ -208,56 +109,66 @@ a { color: inherit; }
   background: var(--map-bg);
 }
 .dot.heard { border-color: var(--bg); background: var(--heard); }
-.dot-label {
+.dot.selected, .pin.selected { box-shadow: 0 0 0 4px var(--amber); }
+.label {
   position: absolute;
-  margin: -8px 0 0 calc(var(--d, 10px) / 2 + 4px);
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--secondary);
-  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+  line-height: 1;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg);
 }
-.dot-label.heard { color: var(--heard); }
+.label.proposed { font-size: 32px; color: var(--amber); }
+.label.heard { color: var(--heard); }
+.label.unheard { color: var(--secondary); }
 
-.heading {
-  height: 44px;
-  flex-shrink: 0;
-  padding: 0 18px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--bar-bg);
+.ahead { flex: none; padding: 10px var(--edge) 6px; }
+
+/* The proposal. --n is its frequency's length, so a long one still fits one line. */
+.next { padding-bottom: 10px; border-bottom: 2px solid var(--rule); }
+.next .freq {
+  font-size: min(68px, calc((100vw - 2 * var(--edge)) / var(--n, 9) / 0.6));
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--amber);
+}
+.next .town { font-size: 38px; }
+.next .town, .next .site { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+ol { margin: 0; padding: 0; list-style: none; }
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+  padding: 7px 0;
   border-bottom: 1px solid var(--rule);
-  font-size: 16px;
-  font-weight: 700;
 }
-.heading svg[hidden] { display: none; }
-.heading .unknown { color: var(--secondary); }
+.row:last-child { border-bottom: 0; }
+.row .freq { font-size: 34px; white-space: nowrap; }
+.row .distance { font-size: 34px; text-align: right; white-space: nowrap; }
+.row .town { color: var(--secondary); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .when { color: var(--secondary); text-align: right; white-space: nowrap; }
+.row .when.heard { color: var(--heard); }
+.empty { padding: 12px 0; color: var(--secondary); }
+footer { font-size: 12px; font-weight: 400; color: var(--secondary); }
 
-.ahead {
-  flex-grow: 1;
-  padding: 14px 18px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* A repeater's card slides over the list, so the map stays in view. */
+.detail {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 85vh;
+  overflow: auto;
+  padding: 14px var(--edge) calc(14px + env(safe-area-inset-bottom));
+  background: var(--bar-bg);
+  border-top: 2px solid var(--amber);
 }
-.ahead h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--secondary);
-}
-.ahead ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.row { display: flex; gap: 12px; align-items: baseline; }
-.distance { width: 52px; flex-shrink: 0; font-size: 16px; font-weight: 700; color: var(--secondary); }
-.row.proposed .distance { color: var(--amber); }
-.row .what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.row .freq { font-size: 20px; font-weight: 700; }
-.row .tag { font-size: 14px; color: var(--amber); letter-spacing: 0.06em; }
-.row .about { font-size: 14px; color: var(--detail); }
-.empty { font-size: 16px; color: var(--secondary); }
-
-footer { margin-top: auto; font-size: 13px; color: var(--secondary); }
-footer p { margin: 0; }
-footer p + p { margin-top: 4px; }
+.detail-title { font-size: 44px; line-height: 1.05; padding-right: 60px; }
+.detail-text { margin-top: 6px; color: var(--secondary); }
+.detail-sub { margin-top: 8px; color: var(--amber); }
+.detail-sub:empty { display: none; }
+.detail-close { position: absolute; top: 2px; right: 4px; width: 60px; height: 60px; border: 0; background: none; color: #ffffff; font-size: 44px; line-height: 1; }
+.tune, .pair button { border: 0; border-radius: 12px; background: var(--amber); color: #000000; }
+.tune { width: 100%; margin-top: 12px; padding: 16px; font-size: 32px; }
+.pair { display: flex; gap: 10px; margin-top: 12px; }
+.pair input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--bg); color: #ffffff; }
+.pair button { padding: 12px 22px; }

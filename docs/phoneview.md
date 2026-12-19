@@ -8,17 +8,18 @@ The code is in `scout/phoneview/`. `server.py` serves the page and the state, `s
 
 ## What the page shows
 
-The screens are the ones approved in the G1 design pack. From the top:
+The page is for a phone held upright in the truck. Everything needed while driving is at least 27 px, which makes capitals 3 mm tall on an iPhone, so it reads without reading glasses (ISC-81). Only the two data credits are smaller. From the top:
 
-- **Header.** The logo and "Repeater Scout" (the logo alone on screens under 390 px), and on the right the age of the GPS fix, or "Bench position", followed by "offline map", or by "no map" when `data/map.pmtiles` is missing. The right side turns red when there's no position.
-- **Map.** The truck is a white arrow pointed along its GPS track. Up to four targets ahead are pins labelled with frequency, offset and place. The proposed target is amber, the others are white, and a target never heard is a hollow pin labelled "never heard". Repeaters at one site share a pin, labelled for the proposal or else the nearest of them, with "and 2 more" after its frequency. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then, with its frequency beside it when there's room (ISC-77). The map zooms to fit the truck and the pins until you pinch or drag it; then it stays where you put it until you press Fit. Tapping a dot or pin opens its card: frequency, offset, tone, mode, callsign, distance and direction, when it was last heard and how many times in all, and Tune Sub (ISC-78). "© OpenStreetMap contributors" sits in its bottom-right corner whenever it draws the map.
-- **Heading bar.** "Heading north · 61 mph", from the GPS track and speed.
-- **AHEAD ON YOUR ROUTE.** One row per target: the distance, the frequency and offset, then the place, the tone and the date last heard. The proposal's distance is amber, and its row carries an amber PROPOSED tag.
-- **Footer.** "Alerts stay on the head unit. Tuning from here needs the pairing code." and "Data courtesy of RepeaterBook.com."
+- **Map.** The truck is a white arrow pointed along its GPS track. Up to four targets ahead are pins: the proposed one amber and larger, the others white, and hollow if never heard. Repeaters at one site share a pin, with "+2" after its frequency for two more. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then (ISC-77). Pins and dots are labelled with their frequencies where there's room. The proposal is labelled first, and a label that would cover another label, a pin or a green dot is left off. The map zooms to fit the truck and the pins until you pinch or drag it; then it stays where you put it until you press Fit.
+- **Status.** Beside the logo, only when something needs saying: "Connecting", "Bench" for the bench position, or "No map" when `data/map.pmtiles` is missing.
+- **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
+- **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is. The heading bar reads "Heading unknown", the list heading reads "ON YOUR ROUTE · DISTANCES NEED GPS", and every distance shows "—".
+Tapping a dot or pin slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune Sub (ISC-78).
 
-The page asks for the state every 2 s. Between answers it keeps ageing the fix, so the no-position state appears within half a second of the fix passing 30 s. If the phone hears nothing from the scout for 10 s, the header and the card read "Not connected".
+A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
+
+The page asks for the state every 2 s. Between answers it keeps ageing the fix, so the no-position state appears within half a second of the fix passing 30 s. If the phone hears nothing from the scout for 10 s, the card reads "Not connected".
 
 Without a map file, or on a phone where the map library can't run, the pins and the truck sit on a plain dark background in their true positions relative to each other. The list works the same.
 
@@ -45,7 +46,7 @@ Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `m
 
 ## The offline map
 
-The map is a Protomaps extract of OpenStreetMap, cut to a corridor along your saved routes by `tools/fetch_map.sh`. [Setting up your routes](data-setup.md#8-fetch-the-offline-map), step 8, walks through fetching it. Until it's fetched, the header says "no map".
+The map is a Protomaps extract of OpenStreetMap, cut to a corridor along your saved routes by `tools/fetch_map.sh`. [Setting up your routes](data-setup.md#8-fetch-the-offline-map), step 8, walks through fetching it. Until it's fetched, the page says "No map".
 
 The map data is © OpenStreetMap contributors, under the [Open Database License](https://www.openstreetmap.org/copyright). The basemap is built by [Protomaps](https://protomaps.com). The page shows the OpenStreetMap credit on the map, and the script prints both credits after each download.
 

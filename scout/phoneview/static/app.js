@@ -6,9 +6,9 @@ const POLL_TIMEOUT_MS = 5000;
 const LINK_LOST_MS = 10000;
 const MAX_ZOOM = 12;  // the offline map's most detailed zoom
 const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and fit() agree
-const PAD = { top: 44, right: 150, bottom: 40, left: 70 };  // labels sit right of their pins
-const SAME_SITE_PX = 24;  // closer than this, two pins would cover each other
-const DOT_LABEL_ROOM_PX = 56;  // a nearby dot gets its frequency when no other dot is this close
+const PAD = { top: 64, right: 90, bottom: 44, left: 90 };  // room for the logo, the labels and the credit
+const SAME_SITE_PX = 28;  // closer than this, two pins would cover each other
+const DOT_LABEL_ROOM_PX = 70;  // an unheard dot gets its frequency when no other dot is this close
 const DOT_PX = 10;             // a repeater never heard
 const HEARD_DOT_PX = [12, 24]; // a heard one grows from heard once to HEARD_DOT_FULL_AT times
 const HEARD_DOT_FULL_AT = 50;
@@ -21,7 +21,6 @@ const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
-const MAP_NOTE = { pending: "", map: " · offline map", none: " · no map" };
 const LAND = "#17191c";
 const WATER = "#13212e";
 
@@ -59,26 +58,30 @@ function render() {
   renderStatus(v);
   renderMap(v);
   renderDetail(v);
-  renderHeading(v);
   renderList(v);
 }
 
+// Only what's wrong: a good GPS fix and a working map say nothing.
 function renderStatus(v) {
-  let text = "Connecting";
-  if (v.lost) text = "Not connected";
-  else if (!v.waiting) text = (v.bench ? "Bench position" : v.fixAge === null ? "No GPS" : `GPS ${Math.round(v.fixAge)}s`) + MAP_NOTE[mapMode];
+  let text = "";
+  if (v.lost) text = "";
+  else if (v.waiting) text = "Connecting";
+  else if (v.noPosition) text = "";   // the red card says it
+  else if (v.bench) text = "Bench";
+  else if (mapMode === "none") text = "No map";
   $("status").textContent = text;
+  $("status").hidden = !text;
   $("status").classList.toggle("bad", !v.waiting && v.noPosition);
 }
 
 function cardText(v) {
   if (v.waiting || !v.noPosition) return null;
-  if (v.lost) return ["Not connected", "The phone can't reach the scout. Check that it's still on the scout Wi-Fi."];
+  if (v.lost) return ["Not connected", "Is the phone still on the scout Wi-Fi?"];
   if (v.fixAge === null) {
-    return ["No position", "The GPS has no fix yet, so the truck isn't on the map. It shows up with the first fix."];
+    return ["No position", "Waiting for the first GPS fix."];
   }
   return ["No position",
-    `The GPS fix is ${Math.round(v.fixAge)} s old, so the truck isn't on the map. It comes back with the next fix.`];
+    `Last GPS fix ${Math.round(v.fixAge)} s ago`];
 }
 
 function renderMap(v) {
@@ -113,9 +116,47 @@ function renderMap(v) {
   marks.push(...sites(v.targets, at).reverse().flatMap((s) => pin(s, !v.noPosition)));  // the proposal on top
   if (truck) marks.push(truckMark(at(truck), v.position.track_deg));
   $("marks").replaceChildren(...marks);
-  for (const label of $("marks").querySelectorAll(".pin-label")) {
-    if (label.offsetLeft + label.offsetWidth > w - 4) label.classList.add("left");  // keep it on the map
+  placeLabels(w, h);
+}
+
+// Puts each label where it covers no other label, pin, heard dot or button:
+// right of its mark, else left, above or below. Labels go in order of
+// importance, and one with nowhere to go is left off, except the proposal's.
+function placeLabels(w, h) {
+  const boxOf = (e, trim = 0) => {
+    const r = e.getBoundingClientRect();
+    const m = $("map").getBoundingClientRect();
+    return [r.left - m.left + trim, r.top - m.top + trim, r.right - m.left - trim, r.bottom - m.top - trim];
+  };
+  const hits = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const marks = $("marks");
+  const taken = [...marks.querySelectorAll(".pin, .dot.heard")].map((e) => boxOf(e));
+  taken.push(...[...marks.querySelectorAll(".truck")].map((e) => boxOf(e, 10)));
+  taken.push(...[$("logo"), $("status"), $("fit"), $("credit")].filter((e) => !e.hidden).map((e) => boxOf(e)));
+  const minor = [...marks.querySelectorAll(".dot.unheard")].map((e) => boxOf(e));
+  const labels = [...marks.querySelectorAll(".label")].sort((a, b) => a.dataset.rank - b.dataset.rank);
+  for (const label of labels) {
+    const [x, y, r] = [Number(label.dataset.x), Number(label.dataset.y), Number(label.dataset.r) + 5];
+    const [lw, lh] = [label.offsetWidth, label.offsetHeight];
+    const spots = [[x + r, y - lh / 2], [x - r - lw, y - lh / 2], [x - lw / 2, y - r - lh], [x - lw / 2, y + r]]
+      .map(([l, t]) => [l, t, l + lw, t + lh])
+      .filter((b) => b[0] >= 4 && b[1] >= 4 && b[2] <= w - 4 && b[3] <= h - 4);
+    const free = spots.filter((b) => !taken.some((o) => hits(b, o)));
+    const covers = (b) => minor.filter((o) => hits(b, o)).length;
+    const spot = free.sort((a, b) => covers(a) - covers(b))[0] ?? (label.dataset.rank === "0" ? spots[0] : undefined);
+    if (!spot) {
+      label.remove();
+      continue;
+    }
+    place(label, spot[0], spot[1]);
+    taken.push(spot);
   }
+}
+
+function mapLabel(text, kind, x, y, r, rank) {
+  const label = el("div", `label ${kind}`, text);
+  Object.assign(label.dataset, { x, y, r, rank });
+  return label;
 }
 
 // Every other repeater in range, as a dot: green and growing with the times the
@@ -137,10 +178,9 @@ function nearbyDots(nearby, targets, at, w, h) {
     dot.dataset.id = s.listing_id;
     dot.title = `${(s.output_hz / 1e6).toFixed(3)} ${s.name}`;
     const roomy = dots.every((o, j) => j === i || Math.hypot(o.x - x, o.y - y) >= DOT_LABEL_ROOM_PX);
-    if (!roomy) return [dot];
-    const label = place(el("div", `dot-label ${kind}`, (s.output_hz / 1e6).toFixed(3)), x, y);
-    label.style.setProperty("--d", `${d}px`);
-    return [dot, label];
+    const covered = targets.some((t) => { const [tx, ty] = at([t.lon, t.lat]); return Math.hypot(tx - x, ty - y) < 12; });
+    if (covered || (!s.heard && !roomy)) return [dot];   // no label for a dot under a pin
+    return [dot, mapLabel((s.output_hz / 1e6).toFixed(3), kind, x, y, d / 2, s.heard ? 100 - d : 200)];
   });
 }
 
@@ -165,51 +205,52 @@ function sites(targets, at) {
   return found;
 }
 
-function renderHeading(v) {
-  const p = v.position;
-  const known = p !== null && p.track_deg !== null;
-  const icon = $("heading-icon");
-  icon.toggleAttribute("hidden", !known);
-  if (known) icon.style.transform = `rotate(${p.track_deg}deg)`;
-  const parts = [known ? `Heading ${COMPASS[Math.round(p.track_deg / 45) % 8]}` : "Heading unknown"];
-  if (p && p.speed_mps !== null) parts.push(`${Math.round(p.speed_mps / MPH)} mph`);
-  $("heading-text").textContent = parts.join(" · ");
-  $("heading-text").className = known ? "" : "unknown";
-}
-
+// The proposal, big, then the other repeaters ahead, nearest first.
 function renderList(v) {
   const needGps = !v.waiting && v.noPosition;
-  $("ahead-title").textContent = needGps ? "ON YOUR ROUTE · DISTANCES NEED GPS" : "AHEAD ON YOUR ROUTE";
-  const rows = v.targets.map((t) => {
-    const freq = el("div", "freq", freqText(t));
-    if (t.proposed) freq.append(" ", el("span", "tag", "PROPOSED"));
-    const what = el("div", "what");
-    what.append(freq, el("div", "about", detailText(t)));
-    const row = el("li", t.proposed ? "row proposed" : "row");
-    row.append(el("div", "distance", needGps ? "—" : distanceText(t.distance_m)), what);
+  const proposal = needGps ? undefined : v.targets.find((t) => t.proposed);
+  $("next").hidden = !proposal;
+  if (proposal) {
+    const [town, site] = placeName(proposal);
+    const freq = el("div", "freq", freqText(proposal));
+    freq.style.setProperty("--n", freqText(proposal).length);
+    const facts = [distanceText(proposal.distance_m), toneText(proposal) ?? "no tone", shortDate(proposal.last_heard)];
+    $("next").replaceChildren(freq, el("div", "town", town), ...(site ? [el("div", "site", site)] : []),
+      el("div", "facts", facts.join(" · ")));
+  }
+  const rows = v.targets.filter((t) => t !== proposal).map((t) => {
+    const row = el("li", "row");
+    row.append(el("div", "freq", freqText(t)), el("div", "distance", needGps ? "—" : distanceText(t.distance_m)),
+      el("div", "town", placeName(t)[0]), el("div", t.last_heard ? "when heard" : "when", shortDate(t.last_heard)));
     return row;
   });
-  if (!rows.length && !v.waiting) rows.push(el("li", "empty", "Nothing ahead on your route yet."));
+  if (!rows.length && !proposal && !v.waiting) rows.push(el("li", "empty", "Nothing ahead yet"));
   $("targets").replaceChildren(...rows);
+}
+
+// RepeaterBook's "Forest Grove - South Saddle Mtn" as a town and a site.
+function placeName(t) {
+  const [town, ...site] = t.name.split(" - ");
+  return [town, site.join(" - ")];
 }
 
 function freqText(t) {
   return (t.output_hz / 1e6).toFixed(3) + (t.offset ? ` ${t.offset}` : "");
 }
 
-function detailText(t) {
-  return [t.name, toneText(t), heardText(t.last_heard)].filter(Boolean).join(" · ");
-}
-
 function toneText(t) {
   if (!t.tone) return t.mode === "DV" ? "D-STAR" : null;
-  return t.tone.startsWith("D") ? `DCS ${t.tone.slice(1)}` : `${t.tone} Hz`;
+  return t.tone.startsWith("D") ? `DCS ${t.tone.slice(1)}` : t.tone;
 }
 
 function heardText(iso) {
-  if (!iso) return "never heard";
+  return iso ? `heard ${shortDate(iso)}` : "never heard";
+}
+
+function shortDate(iso) {
+  if (!iso) return "never";
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return `heard ${MONTHS[m - 1]} ${d}` + (y === new Date().getFullYear() ? "" : `, ${y}`);
+  return `${MONTHS[m - 1]} ${d}` + (y === new Date().getFullYear() ? "" : `, ${y}`);
 }
 
 function distanceText(m) {
@@ -223,11 +264,9 @@ function pin({ lead, x, y, more }, labelled) {
   const dot = place(el("div", `pin ${kind}${lead.listing_id === selectedId ? " selected" : ""}`), x, y);
   dot.dataset.id = lead.listing_id;
   if (!labelled) return [dot];
-  const label = place(el("div", `pin-label ${kind}`), x, y);
-  const freq = el("div", "freq", freqText(lead));
-  if (more) freq.append(el("span", "more", ` and ${more} more`));
-  label.append(freq, el("div", "where", lead.last_heard ? lead.name : `${lead.name} · never heard`));
-  return [dot, label];
+  const text = (lead.output_hz / 1e6).toFixed(3) + (more ? ` +${more}` : "");
+  return [dot, mapLabel(text, kind === "unheard" ? "unheard" : kind === "proposed" ? "proposed" : "target", x, y, lead.proposed ? 16 : 12,
+    lead.proposed ? 0 : 1 + (lead.distance_m ?? 0) / 1e6)];
 }
 
 function truckMark([x, y], track) {
@@ -442,12 +481,13 @@ function renderDetail(v) {
   if (!t) selectedId = null;   // out of range now, or nothing chosen
   $("detail").hidden = !t;
   if (!t) return;
-  $("detail-title").textContent = `${freqText(t)}  ${t.name}`;
+  $("detail-title").textContent = freqText(t);
+  $("detail-name").textContent = t.name;
   const where = v.position ? placeText(v.position, t) : null;
   const near = v.nearby.find((x) => x.listing_id === selectedId);
   const times = near?.heard && near.times_heard ? `, ${near.times_heard} ${near.times_heard === 1 ? "time" : "times"} in all` : "";
   const heard = (near?.heard_now ? "heard since scout started" : heardText(t.last_heard)) + times;
-  $("detail-text").textContent = [t.callsign, toneText(t) ?? "no tone", t.mode, where, heard].filter(Boolean).join(" · ");
+  $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
   $("detail-sub").textContent = subText(v, t.listing_id);
   $("tune").hidden = v.radio !== "full" || askingCode;
   $("pair").hidden = !askingCode;
