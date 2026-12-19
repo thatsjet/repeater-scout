@@ -110,7 +110,7 @@ class LinkTest(unittest.TestCase):
         async def script(link, scout, master):
             await asyncio.sleep(0.2)
             start = asyncio.get_running_loop().time()
-            for i in range(20):                      # far more than a pty buffer holds, nobody reading
+            for i in range(200):   # about 100 KB with nobody reading; a pty holds 1 KB on macOS, 20 KB on Linux
                 await link.show(Output(state(phase=Phase.PROPOSING if i % 2 else Phase.WATCHING), (hu.Buzz.AHEAD,), False))
             return asyncio.get_running_loop().time() - start
         with self.assertLogs("scout.headunit_link", level="WARNING"):
