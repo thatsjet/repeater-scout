@@ -40,11 +40,18 @@ Set the buzzer type in `headunit/logic.py`. Leave `BUZZER_TONE_HZ = 0` for an ac
 	```
 
 3. Download Atkinson Hyperlegible Regular and Bold from [Google Fonts](https://fonts.google.com/specimen/Atkinson+Hyperlegible) and unzip them.
-4. Clone [lowfatcode/alright-fonts](https://github.com/lowfatcode/alright-fonts). From its folder, convert both fonts with the characters the screens use:
+4. Clone the `feature/port-to-c17` branch of [lowfatcode/alright-fonts](https://github.com/lowfatcode/alright-fonts) and install the two packages it needs. The `main` branch writes an older file layout that this Pimoroni release can't read.
 
 	```
-	./afinate --corpus ~/repeater-scout/headunit/font-characters.txt --font AtkinsonHyperlegible-Regular.ttf AtkinsonHyperlegible-Regular.af
-	./afinate --corpus ~/repeater-scout/headunit/font-characters.txt --font AtkinsonHyperlegible-Bold.ttf AtkinsonHyperlegible-Bold.af
+	git clone -b feature/port-to-c17 https://github.com/lowfatcode/alright-fonts.git
+	pip install freetype-py simplification
+	```
+
+	From its folder, convert both fonts with the characters the screens use. Its `--corpus` option crashes, so pass the characters themselves:
+
+	```
+	./afinate --characters "$(cat ~/repeater-scout/headunit/font-characters.txt)" --font AtkinsonHyperlegible-Regular.ttf AtkinsonHyperlegible-Regular.af
+	./afinate --characters "$(cat ~/repeater-scout/headunit/font-characters.txt)" --font AtkinsonHyperlegible-Bold.ttf AtkinsonHyperlegible-Bold.af
 	```
 
 5. With the Pico plugged into the Mac, copy the firmware and the two fonts to the board's root:
@@ -57,9 +64,9 @@ Set the buzzer type in `headunit/logic.py`. Leave `BUZZER_TONE_HZ = 0` for an ac
 
 The screen shows "Repeater Scout" with "STARTING" at the top right. The head unit keeps that screen until the Pi sends one.
 
-Without the two `.af` files, the firmware draws with PicoGraphics' built-in bitmap font. That font has ASCII only, so `·` and `−` show as `-`. Use it for bench work only.
+Without the two `.af` files, or if it can't read them, the firmware draws with PicoGraphics' built-in bitmap font. That font has ASCII only, so `·` and `−` show as `-`. Use it for bench work only.
 
-To update the firmware, run the same `mpremote cp` and `mpremote reset` commands. `mpremote` stops the running `main.py` with Ctrl-C before it copies.
+To update the firmware, run the same `mpremote cp` and `mpremote reset` commands. Always finish with `mpremote reset`, a full reset, and not Ctrl-D, a soft one that can freeze the font engine. `mpremote` stops the running `main.py` with Ctrl-C before it copies.
 
 ## Judge the buzzer rhythms
 
@@ -69,12 +76,16 @@ The five rhythms are provisional until you judge them by ear (ISC-40).
 2. With `logic.py` and `main.py` on the board, run the test from the repo folder:
 
 	```
-	mpremote run headunit/buzzer_test.py
+	mpremote reset
+	sleep 3
+	mpremote resume run headunit/buzzer_test.py
 	```
 
-The screen names each rhythm while it plays three times. Then the next one starts. Press Ctrl-C to stop.
+	Run all three each time, and keep `resume`. Without it, `mpremote run` soft-resets the board, and Pimoroni's font engine can freeze the board when it starts again without a full reset. If that happens, unplug the Pico and plug it back in.
 
-To try a different rhythm, edit its numbers in `BENCH` in `headunit/logic.py`, copy `logic.py` to the board, and run the test again. When you keep a change, copy the numbers into `RHYTHMS` in `scout/headunit.py` as well. A test fails until the two match, because the Pi sends `RHYTHMS` during a drive.
+The screen names each rhythm while it plays three times. Then the next one starts. Press Ctrl-C to stop, then run `mpremote reset` to start the head unit again.
+
+To try a different rhythm, edit its numbers in `BENCH` in `headunit/logic.py`, copy `logic.py` to the board, and run the three commands again. When you keep a change, copy the numbers into `RHYTHMS` in `scout/headunit.py` as well. A test fails until the two match, because the Pi sends `RHYTHMS` during a drive.
 
 ## Connect it to the Pi
 
@@ -181,12 +192,12 @@ Quiet and Power have their names printed on the panel, so their screen corners s
 
 The tests run on a Mac. They cover the Pi side, the firmware's logic under CPython and MicroPython 1.29.0, and `main.py` on fake hardware. These checks need the built head unit:
 
-- **Text position.** The firmware finds each font size's baseline by measuring "H" with PicoVector. Pimoroni's source doesn't say which point of the text `text(x, y)` anchors. Check that every line sits where the design pack draws it, and capture each screen for ISC-71.
-- **Fonts.** Check that the converted fonts draw `·` and `−`, and that the bitmap fallback is readable.
+- **Text position.** Checked 2026-12-19 on two proposal screens, copied back from the board: the text sits on its baselines at the design's size. Check the other screens the same way, and capture each one for ISC-71.
+- **Fonts.** The converted fonts draw `·` (checked 2026-12-19). Check `−`.
 - **Colours and night brightness.** Check that amber and red read apart on the IPS panel, and that a backlight of 0.45 is comfortable at night.
 - **Button light levels.** Check `dim`, `pulse` and night brightness on the real LEDs at 3.3 V, and in sun. Check that changing Quiet's light (GP21) doesn't flicker the backlight, which shares its PWM slice.
 - **The buzzer.** Find out whether it's active or passive, then judge the five rhythms over music (ISC-40).
 - **Buttons.** Check that every switch reads, that the 20 ms debounce holds on the real switches, and that a 3 s Power hold reports once. The Pi doesn't act on that report yet, so the shutdown itself (ISC-37, ISC-38) waits for the Pi program.
-- **Draw time.** Time a full redraw with `ANTIALIAS_BEST`. Button reading and the light animation pause while the screen draws.
+- **Draw time.** A proposal screen takes 0.21 to 0.29 s to draw with `ANTIALIAS_BEST` (measured 2026-12-19). Check that a press during a redraw still counts. Button reading and the light animation pause while the screen draws.
 - **USB serial.** Check that hello reaches the Pi, that long screen messages arrive whole, and that the buttons stay responsive while the Pi has the port open but isn't reading.
 - **Power draw.** Read the inline USB meter with the backlight full and every light lit. ISC-46 needs under 1 W.

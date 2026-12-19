@@ -450,14 +450,25 @@ class FakeDisplay:
 
 
 class FakeVector:
+    """PicoVector's text: y is the baseline, and size is in the font file's
+    own units, which the converter shrinks to fit a fixed box."""
+
     def __init__(self, display):
-        self.display, self.size = display, None
+        self.display, self.size, self.path = display, None, None
+        self.placed, self.letter_spacing, self.word_spacing = [], 95, 200   # PicoVector's defaults
+
+    def set_font_letter_spacing(self, percent):
+        self.letter_spacing = percent
+
+    def set_font_word_spacing(self, percent):
+        self.word_spacing = percent
 
     def set_antialiasing(self, mode):
         pass
 
     def set_font(self, path, size):
-        self.size = size
+        self.path, self.size = path, size
+        return True
 
     def set_font_size(self, size):
         self.size = size
@@ -467,6 +478,7 @@ class FakeVector:
 
     def text(self, text, x, y, angle=None, max_width=0, max_height=0):
         self.display.drawn.append((text, self.display.pen))
+        self.placed.append((text, x, y, self.size, "bold" in self.path.lower()))
 
 
 FAKE_HARDWARE = {
@@ -600,6 +612,29 @@ class FirmwareTest(unittest.TestCase):
         rig.run(10)
         self.assertIn("AHEAD - 12 MI", rig.texts())
         self.assertIn("SKIP - 2 more", rig.texts())
+
+    def test_text_sits_on_its_baseline_at_the_design_size_and_spacing(self):
+        rig = Rig(self.main, fonts=True)
+        vector = rig.panel.vector
+        screen = logic.parse_command(hu.encode(hu.screen_message(hu.screen_for(PROPOSAL))).strip())
+        rig.panel.draw(screen)
+        # Atkinson Hyperlegible's converted files draw a 1000-unit em this much too small
+        want = [(text, x, baseline, round(size * (1.3929 if bold else 1.3002)), bold)
+                for kind, x, baseline, text, size, _, bold in
+                (op for op in logic.layout(screen, rig.panel.measure) if op[0] == "text")]
+        self.assertEqual(vector.placed, want)
+        self.assertIn(("147.250", 84), [(text, size) for text, _, _, size, _ in vector.placed])
+        self.assertEqual((vector.letter_spacing, vector.word_spacing), (100, 100))
+
+    def test_font_files_the_board_cannot_read_fall_back_to_the_bitmap_font(self):
+        # set_font() returns False for them, and the board hangs if it then draws
+        with mock.patch.object(FakeVector, "set_font", lambda self, path, size: False), \
+                mock.patch.object(FakeVector, "text", side_effect=AssertionError("drew with no font")), \
+                mock.patch.object(FakeVector, "measure_text", side_effect=AssertionError("measured with no font")):
+            rig = Rig(self.main, fonts=True)
+            rig.send(hu.screen_message(hu.screen_for(PROPOSAL)))
+            rig.run(10)
+        self.assertIn("AHEAD - 12 MI", rig.texts())
 
     def test_the_bench_buzzer_script_plays_each_rhythm(self):
         sleeps = []
