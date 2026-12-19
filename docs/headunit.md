@@ -11,6 +11,14 @@ The head unit is a Pico 2 W with a Pimoroni Display Pack 2.0, four lit 30 mm arc
 
 The screens follow the big-text layout Jet approved on the real screen on 2026-12-19. The tests check each one word for word, and check that no text is smaller than 34 px (ISC-80).
 
+![The screen with the first layout's small text, next to a pair of reading glasses for scale](photos/head-unit-small-text.jpg)
+
+*The first layout on the real screen, next to a pair of glasses for scale. Most of it was too small to read.*
+
+![The screen with large text: Accept, 12 mi, 147.250, Grants Pass, Skip, + 136.5](photos/head-unit-big-text.jpg)
+
+*The mockup that replaced it. The finished version adds an arrow beside each button's label.*
+
 ## Wire the buttons
 
 Wire the four buttons to these slots of the pin table in [build guide step 5](build-guide.md#step-5-the-head-unit-on-the-bench). Each switch goes to its GPIO and ground. Each LED goes to its GPIO and ground. The wires go on the Pico Omnibus's free landing area. Follow the GP labels printed there, because its headers mirror the Pico's.

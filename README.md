@@ -25,6 +25,10 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 **No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still buzzes and shows the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
 
+![The head unit's 2-inch screen showing a proposal in large text: Accept, 12 mi, 147.250, Grants Pass, Skip, + 136.5](docs/photos/head-unit-big-text.jpg)
+
+*The head unit's screen on the bench, with a made-up proposal. The text is sized to read from the driver's seat without reading glasses.*
+
 ## Safety rules
 
 - **Repeater Scout never transmits.** No kerchunking, no beacons, no automatic IDs. It only changes receive settings and tones; you always key the mic.
@@ -34,6 +38,10 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 - **Stale GPS (older than 30 seconds) means no proposals.**
 
 ## Hardware
+
+![On a desk: a mag-mount antenna on a baking sheet, a NESDR SMArt receiver, a Raspberry Pi 5 in a metal case, and a Jackery power station](docs/photos/bench-sdr-and-power.jpg)
+
+*On the bench: the antenna on a baking sheet for a ground plane, the SDR, the Pi in its case, and the Jackery that powers it.*
 
 | Part | Role | Status |
 |------|------|--------|

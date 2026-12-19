@@ -259,6 +259,10 @@ tools/name-reboot-test.sh <you>@<the Pi's IP address>
 
 **Parts:** the fused 12 V plug, the PlusRoc 12 V to 5 V/5 A converter, and the Jackery.
 
+![A fused 12 V plug in the Jackery's car port, spliced under heat-shrink to the PlusRoc converter, which feeds the Pi over USB-C](photos/power-from-jackery.jpg)
+
+*The finished power chain: the fused plug, the splices under heat-shrink, the converter, and USB-C into the Pi.*
+
 ```
 Jackery 12 V car port
    |
@@ -292,6 +296,10 @@ fused plug (swap in a 5 A fuse) ---- + lead ---- splice ---- converter IN +
 **Parts:** NESDR SMArt v5, the Mini-Circuits VLM-33-S+ limiter, 6 in USB extension, GPS dongle, and the mag mount, set on a metal sheet near a window for now.
 
 **The RF chain:** antenna coax → limiter → the SDR's SMA input. The VLM-33-S+'s female end faces the antenna and its male end screws straight onto the SDR, so it needs no jumper. Finger-tight is enough for SMA.
+
+![A clear RF limiter lying between the two male SMA plugs it connects, with the NESDR receiver behind it](photos/rf-limiter.jpg)
+
+*The first limiter, which had two female ends and failed its bench test: it passed signal one way round only. Compare the signal with and without yours before you trust it.*
 
 **Software.** [`pi/sdr-gps-setup.sh`](../pi/sdr-gps-setup.sh) does the setup, and it's safe to run again:
 
