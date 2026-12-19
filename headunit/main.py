@@ -13,14 +13,12 @@ from picographics import DISPLAY_PICO_DISPLAY_2, PEN_RGB565, PicoGraphics
 
 import logic
 
-FONT_REGULAR = "/AtkinsonHyperlegible-Regular.af"
-FONT_BOLD = "/AtkinsonHyperlegible-Bold.af"
-# The converter shrinks each font until its largest glyph fits 127 units, and
-# PicoVector draws size/128 px per unit. These bring the em back to the size
-# asked for: 128/127 x the font's largest bounding box coordinate (1290 and
-# 1382) / its 1000 units per em.
-REGULAR_SCALE = 1.3002
-BOLD_SCALE = 1.3929
+FONT = "/AtkinsonHyperlegible-Bold.af"
+# The converter shrinks the font until its largest glyph fits 127 units, and
+# PicoVector draws size/128 px per unit. This brings the em back to the size
+# asked for: 128/127 x the font's largest bounding box coordinate (1382) / its
+# 1000 units per em.
+FONT_SCALE = 1.3929
 HELLO_EVERY_MS = 2000
 ERROR_EVERY_MS = 1000   # report a failing loop at most this often
 TICK_MS = 5
@@ -46,24 +44,22 @@ def _scale(size):
 
 class Panel:
     """The 320x240 screen. Text is drawn with PicoVector in Atkinson
-    Hyperlegible when both font files are on the board and readable, and with
-    PicoGraphics' bitmap font when they aren't."""
+    Hyperlegible Bold when the font file is on the board and readable, and
+    with PicoGraphics' bitmap font when it isn't."""
 
     def __init__(self):
         self.display = PicoGraphics(display=DISPLAY_PICO_DISPLAY_2, pen_type=PEN_RGB565)
         self.pens = {}
         self.vector = None
-        self.font = None
-        if _exists(FONT_REGULAR) and _exists(FONT_BOLD):
+        if _exists(FONT):
             from picovector import ANTIALIAS_BEST, PicoVector
             vector = PicoVector(self.display)
             vector.set_antialiasing(ANTIALIAS_BEST)
             vector.set_font_letter_spacing(100)   # percent; the defaults are 95 and 200
             vector.set_font_word_spacing(100)
             # set_font() returns False for a file it can't read. Any later
-            # call, even another set_font(), can then hang the board, so the
-            # first False ends PicoVector's use.
-            if vector.set_font(FONT_REGULAR, 16) and vector.set_font(FONT_BOLD, 16):
+            # call, even another set_font(), can then hang the board.
+            if vector.set_font(FONT, 16):
                 self.vector = vector
         if self.vector is None:
             self.display.set_font("bitmap8")
@@ -80,33 +76,24 @@ class Panel:
                 d.set_pen(self._pen(op[2]))
                 d.triangle(*op[1])
             else:
-                _, x, baseline, text, size, colour, bold = op
+                _, x, baseline, text, size, colour = op
                 d.set_pen(self._pen(colour))
-                self._text(text, x, baseline, size, bold)
+                self._text(text, x, baseline, size)
         d.update()
 
-    def measure(self, text, size, bold):
+    def measure(self, text, size):
         if self.vector:
-            self._font(size, bold)
+            self.vector.set_font_size(round(size * FONT_SCALE))
             return int(self.vector.measure_text(text)[2])
         return self.display.measure_text(_ascii(text), _scale(size))
 
-    def _text(self, text, x, baseline, size, bold):
+    def _text(self, text, x, baseline, size):
         if self.vector:
-            self._font(size, bold)
+            self.vector.set_font_size(round(size * FONT_SCALE))
             self.vector.text(text, x, baseline)
         else:
             scale = _scale(size)
             self.display.text(_ascii(text), x, baseline - 7 * scale, 1000, scale)
-
-    def _font(self, size, bold):
-        path = FONT_BOLD if bold else FONT_REGULAR
-        size = round(size * (BOLD_SCALE if bold else REGULAR_SCALE))
-        if path != self.font:
-            self.vector.set_font(path, size)
-            self.font = path
-        else:
-            self.vector.set_font_size(size)
 
     def _pen(self, colour):
         if colour not in self.pens:

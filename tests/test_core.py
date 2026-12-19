@@ -287,8 +287,9 @@ class StepTest(unittest.TestCase):
         self.assertEqual((what, request.output_hz, request.dcs_code), ("tune_sub", B.output_hz, "023"))
         self.assertEqual((out.state.phase, out.state.proposal.listing_id), (Phase.TUNED, B.id))
         self.assertTrue(out.state.proposal.tone_set_unconfirmed)
-        self.assertIn("DCS 023 set, unconfirmed", [s.text for line in headunit.screen_for(out.state).body
-                                                   for s in line.spans])
+        shown = [t.text for t in headunit.screen_for(out.state).texts]
+        self.assertIn("not confirmed", shown)
+        self.assertTrue(any(t.endswith("DCS 023 set") for t in shown), shown)
 
     def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):  # ISC-78, ISC-8
         core, radio = self.full_core()

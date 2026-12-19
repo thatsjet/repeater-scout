@@ -9,7 +9,7 @@ The head unit is a Pico 2 W with a Pimoroni Display Pack 2.0, four lit 30 mm arc
 | `headunit/logic.py` | Pico | Everything in the firmware that doesn't touch hardware, so the tests can run it on a Mac. Holds the pin plan. |
 | `headunit/buzzer_test.py` | Pico | Plays the five buzzer rhythms for judging by ear. |
 
-The screens follow the G1 design pack Jet approved on 2026-12-13. The tests check each one word for word.
+The screens follow the big-text layout Jet approved on the real screen on 2026-12-19. The tests check each one word for word, and check that no text is smaller than 34 px (ISC-80).
 
 ## Wire the buttons
 
@@ -39,7 +39,7 @@ Set the buzzer type in `headunit/logic.py`. Leave `BUZZER_TONE_HZ = 0` for an ac
 	pip install mpremote
 	```
 
-3. Download Atkinson Hyperlegible Regular and Bold from [Google Fonts](https://fonts.google.com/specimen/Atkinson+Hyperlegible) and unzip them.
+3. Download Atkinson Hyperlegible Bold from [Google Fonts](https://fonts.google.com/specimen/Atkinson+Hyperlegible) and unzip it.
 4. Clone the `feature/port-to-c17` branch of [lowfatcode/alright-fonts](https://github.com/lowfatcode/alright-fonts) and install the two packages it needs. The `main` branch writes an older file layout that this Pimoroni release can't read.
 
 	```
@@ -47,24 +47,23 @@ Set the buzzer type in `headunit/logic.py`. Leave `BUZZER_TONE_HZ = 0` for an ac
 	pip install freetype-py simplification
 	```
 
-	From its folder, convert both fonts with the characters the screens use. Its `--corpus` option crashes, so pass the characters themselves:
+	From its folder, convert the font with the characters the screens use. Its `--corpus` option crashes, so pass the characters themselves:
 
 	```
-	./afinate --characters "$(cat ~/repeater-scout/headunit/font-characters.txt)" --font AtkinsonHyperlegible-Regular.ttf AtkinsonHyperlegible-Regular.af
 	./afinate --characters "$(cat ~/repeater-scout/headunit/font-characters.txt)" --font AtkinsonHyperlegible-Bold.ttf AtkinsonHyperlegible-Bold.af
 	```
 
-5. With the Pico plugged into the Mac, copy the firmware and the two fonts to the board's root:
+5. With the Pico plugged into the Mac, copy the firmware and the font to the board's root:
 
 	```
 	mpremote cp headunit/logic.py headunit/main.py :
-	mpremote cp AtkinsonHyperlegible-Regular.af AtkinsonHyperlegible-Bold.af :
+	mpremote cp AtkinsonHyperlegible-Bold.af :
 	mpremote reset
 	```
 
-The screen shows "Repeater Scout" with "STARTING" at the top right. The head unit keeps that screen until the Pi sends one.
+The screen shows "Repeater Scout" with "Starting" under it. The head unit keeps that screen until the Pi sends one.
 
-Without the two `.af` files, or if it can't read them, the firmware draws with PicoGraphics' built-in bitmap font. That font has ASCII only, so `·` and `−` show as `-`. Use it for bench work only.
+Without the `.af` file, or if it can't read it, the firmware draws with PicoGraphics' built-in bitmap font. That font has ASCII only, so `−` shows as `-`. Use it for bench work only.
 
 To update the firmware, run the same `mpremote cp` and `mpremote reset` commands. Always finish with `mpremote reset`, a full reset, and not Ctrl-D, a soft one that can freeze the font engine. `mpremote` stops the running `main.py` with Ctrl-C before it copies.
 
@@ -106,7 +105,7 @@ printf '{"type":"brightness","level":0.3}\n' > /dev/serial/by-id/usb-MicroPython
 
 The backlight dims, and the hello lines stop, because the head unit has now heard from the Pi.
 
-The Pi program that opens this port and sends the state isn't written yet. `scout/headunit.py` builds every message that program sends and parses every line it reads.
+On the Pi, `scout/headunit_link.py` opens this port. It sends the messages `scout/headunit.py` builds, and reads the presses.
 
 ## Protocol reference
 
@@ -118,37 +117,35 @@ The head unit ignores any line it can't use: bad JSON, an unknown `type`, a fiel
 
 | `type` | Fields | Example |
 |--------|--------|---------|
-| `screen` | `status`: a list of spans. `corners`: an object from button name to span. `body`: a list of lines, each `{"gap": px, "spans": [...]}`. `note`: a span or `null`. | See below. |
+| `screen` | `corners`: an object from button name to label. `texts`: a list of lines of text. | See below. |
 | `lights` | One mode per button: `off`, `steady`, `dim`, `pulse` or `blink`. | `{"type":"lights","accept":"pulse","skip":"steady","quiet":"off","power":"dim"}` |
 | `buzz` | `name`, and `ms`: milliseconds on, off, on and so on. Up to 16 values, each 1 to 5000. A new rhythm replaces one that is playing. | `{"type":"buzz","name":"ahead","ms":[120,100,120]}` |
 | `brightness` | `level`, 0 to 1. It sets the backlight and scales every button light. | `{"type":"brightness","level":0.45}` |
 
-A span is `{"text", "size", "colour", "bold", "gap", "x"}`. `size` is the font size in pixels on the 320x240 screen. `colour` is `#RRGGBB`. `gap` is the space in pixels after the previous span on the same line. `x` is `null`, or a fixed column in pixels from the left margin. A span whose text is `✓` draws a check mark.
+A line of text is `{"text", "y", "size", "colour", "align"}`. `y` is its baseline, in pixels from the top of the 320x240 screen. `size` is the font size in pixels, 34 to 160. `colour` is `#RRGGBB`. `align` is `left`, `right` or `center`. A label is `{"text", "colour"}`, always drawn at 34 px.
 
-The firmware places the parts of a screen as the design pack does:
+The firmware does the parts that need the font's real widths:
 
-- The body is centred between a 30 px top bar and a 30 px bottom bar. Spans on a line share a baseline. A line of one span wraps.
-- Each corner label sits beside its button, with an arrow pointing out at it.
-- The status line takes the top right unless Quiet's corner has a label.
-- The note takes the bottom left, or the bottom right when Skip's corner has a label.
+- It shrinks a line that's too wide for the screen, down to 34 px. If the line still doesn't fit, it drops whole words from the end.
+- It puts each label in its button's corner, with an arrow pointing out at the button.
 - While a rhythm plays, a new screen waits until it ends, because a redraw would stretch a beep.
 
-The proposal screen, shortened:
+The proposal screen:
 
 ```
 {"type":"screen",
- "status":[{"text":"GPS 2s","size":9,"colour":"#8F8F8F","bold":true,"gap":8,"x":null}, ...],
- "corners":{"accept":{"text":"ACCEPT","size":12,"colour":"#FFB000","bold":true,"gap":8,"x":null}, ...},
- "body":[{"gap":0,"spans":[{"text":"AHEAD · 12 MI","size":14,"colour":"#FFB000","bold":true,"gap":8,"x":null}]},
-         {"gap":4,"spans":[{"text":"147.250","size":60, ...},{"text":"+","size":40,"colour":"#FFB000", ...}]}, ...],
- "note":null}
+ "corners":{"accept":{"text":"ACCEPT","colour":"#FFB000"},"skip":{"text":"SKIP","colour":"#FFFFFF"}},
+ "texts":[{"text":"12 mi","y":30,"size":34,"colour":"#FFB000","align":"right"},
+          {"text":"147.250","y":101,"size":78,"colour":"#FFFFFF","align":"left"},
+          {"text":"Grants Pass","y":154,"size":46,"colour":"#FFFFFF","align":"left"},
+          {"text":"+ 136.5","y":228,"size":34,"colour":"#FFFFFF","align":"right"}]}
 ```
 
 ### Head unit to Pi
 
 | `type` | When | Example |
 |--------|------|---------|
-| `hello` | At boot, then every 2 s until the first message from the Pi arrives. The Pi answers with the screen, the lights and the brightness. | `{"type": "hello", "firmware": "0.1.0"}` |
+| `hello` | At boot, then every 2 s until the first message from the Pi arrives. The Pi answers with the screen, the lights and the brightness. | `{"type": "hello", "firmware": "0.2.0"}` |
 | `press` | Once per press: when the button is released, or when it has been held 3 s. A press held past 3 s sends nothing more at release. `ms` is how long it was held. | `{"type": "press", "button": "power", "ms": 3004}` |
 | `error` | When the firmware's loop raises an exception, at most once a second. The loop keeps running. | `{"type": "error", "message": "OSError(5,)"}` |
 
@@ -167,7 +164,9 @@ The proposal screen, shortened:
 
 A Power press shorter than 3 s does nothing except during the countdown (ISC-37, ISC-38).
 
-Quiet and Power have their names printed on the panel, so their screen corners stay free for the status line and notes. Their corners show a label only during the countdown, where both say "CANCEL". The Accept and Skip corners are blank exactly when that button does nothing (ISC-71).
+A label with an arrow names the button beside it. Text in a corner with no arrow, such as the distance, is only information. Accept and Skip have no label exactly when they do nothing (ISC-71). Quiet and Power have their names printed on the panel, so they get a label only during the countdown, where every button says "CANCEL".
+
+GPS, SDR and radio trouble shows by name, worst first, and nothing shows when all is well (ISC-36).
 
 ### Lights and rhythms
 
@@ -192,12 +191,11 @@ Quiet and Power have their names printed on the panel, so their screen corners s
 
 The tests run on a Mac. They cover the Pi side, the firmware's logic under CPython and MicroPython 1.29.0, and `main.py` on fake hardware. These checks need the built head unit:
 
-- **Text position.** Checked 2026-12-19 on two proposal screens, copied back from the board: the text sits on its baselines at the design's size. Check the other screens the same way, and capture each one for ISC-71.
-- **Fonts.** The converted fonts draw `·` (checked 2026-12-19). Check `−`.
+- **Reading distance.** Read every screen from the driver's seat, by day and at night (ISC-80).
 - **Colours and night brightness.** Check that amber and red read apart on the IPS panel, and that a backlight of 0.45 is comfortable at night.
 - **Button light levels.** Check `dim`, `pulse` and night brightness on the real LEDs at 3.3 V, and in sun. Check that changing Quiet's light (GP21) doesn't flicker the backlight, which shares its PWM slice.
 - **The buzzer.** Find out whether it's active or passive, then judge the five rhythms over music (ISC-40).
 - **Buttons.** Check that every switch reads, that the 20 ms debounce holds on the real switches, and that a 3 s Power hold reports once. The Pi doesn't act on that report yet, so the shutdown itself (ISC-37, ISC-38) waits for the Pi program.
-- **Draw time.** A proposal screen takes 0.21 to 0.29 s to draw with `ANTIALIAS_BEST` (measured 2026-12-19). Check that a press during a redraw still counts. Button reading and the light animation pause while the screen draws.
+- **Draw time.** A screen takes 0.08 to 0.10 s to draw (measured 2026-12-19 on 18 screens). Check that a press during a redraw still counts. Button reading and the light animation pause while the screen draws.
 - **USB serial.** Check that hello reaches the Pi, that long screen messages arrive whole, and that the buttons stay responsive while the Pi has the port open but isn't reading.
 - **Power draw.** Read the inline USB meter with the backlight full and every light lit. ISC-46 needs under 1 W.

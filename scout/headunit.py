@@ -2,11 +2,12 @@
 buttons are lit, its buzzer rhythms, what a press means, and the
 newline-delimited JSON protocol over the one USB cable (ISC-45).
 
-Everything here is drawn from a ScoutState and follows the G1 design pack Jet
-approved on 2026-12-13 (Direction A): a black screen, white type, one amber
-accent and red for faults; Accept top left with Skip below it, Quiet top
-right with Power below it; each screen corner labels the button beside it.
-Sizes are pixels on the real 320x240 screen (the pack draws it at 2x).
+Everything here is drawn from a ScoutState and follows the big-text layout
+Jet approved on the real screen on 2026-12-19: black, bold white type, one
+amber accent and red for faults, and nothing smaller than SMALL, so it reads
+at arm's length without glasses (ISC-80). Accept is top left with Skip below
+it, Quiet top right with Power below it. A label with an arrow names the
+button beside it; corner text with no arrow is only information.
 
 A press comes out of here as an Action. What Accept, Skip and Quiet then do
 to proposals, the radio and alerts belongs to the rest of the program.
@@ -15,7 +16,6 @@ to proposals, the radio and alerts belongs to the rest of the program.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from enum import Enum
@@ -26,9 +26,7 @@ from scout.state import Health, Link, Mode, Phase, ScoutState, Sdr, Target
 WHITE = "#FFFFFF"
 AMBER = "#FFB000"
 RED = "#FF5A4F"
-GREY = "#8F8F8F"     # the status line
 SOFT = "#BDBDBD"     # secondary text
-MUTED = "#9A9A9A"    # the WATCHING headline
 
 HOLD_MS = 3000           # Power held this long shuts down (ISC-37); shorter never does (ISC-38)
 NIGHT_BRIGHTNESS = 0.45  # backlight and button lights between sunset and sunrise (ISC-47)
@@ -89,38 +87,38 @@ SHUTDOWN_REPEAT_S = 15   # the shutdown rhythm sounds again this often until the
 
 # --- The screen model --------------------------------------------------------
 
+# Font sizes: px of em height on the 320x240 screen, 0.13 mm each.
+SMALL = 34    # the smallest text allowed; its capitals are 3 mm tall (ISC-80)
+LARGE = 46
+HUGE = 78     # the proposed frequency
+
+# Baselines, px from the top.
+TOP, FREQUENCY, TOWN, SITE, BOTTOM = 30, 101, 154, 189, 228
+ROWS = (92, 148, 204)   # three LARGE lines under a TOP heading
+
+
 @dataclass(frozen=True)
-class Span:
-    """A run of text in one size, colour and weight."""
+class Text:
+    """One line of bold text. The head unit shrinks a line that's too wide,
+    down to SMALL, and then drops whole words from its end."""
     text: str
-    size: int                  # px: the font's em height on the 320x240 screen
+    y: int
+    size: int = SMALL
     colour: str = WHITE
-    bold: bool = True
-    gap: int = 8               # px after the previous span on its line
-    x: int | None = None       # or a fixed column, px from the left margin
+    align: str = "left"   # or "right", "center"
 
 
 @dataclass(frozen=True)
-class Line:
-    """Spans sharing one baseline, left to right. A line of one span wraps."""
-    spans: tuple[Span, ...]
-    gap: int = 0               # px above the line
+class Label:
+    """What a button does, drawn SMALL in its corner with an arrow to it."""
+    text: str
+    colour: str = AMBER
 
 
 @dataclass(frozen=True)
 class Screen:
-    body: tuple[Line, ...]                                        # centred between the bars
-    corners: Mapping[Button, Span] = field(default_factory=dict)  # beside each button it labels
-    status: tuple[Span, ...] = ()                                 # top right, if Quiet's corner is free
-    note: Span | None = None                                      # bottom bar text that labels no button
-
-
-def _line(*spans: Span, gap: int = 0) -> Line:
-    return Line(spans, gap)
-
-
-def _note(text: str) -> Span:
-    return Span(text, 11, SOFT, bold=False)
+    texts: tuple[Text, ...]
+    corners: Mapping[Button, Label] = field(default_factory=dict)
 
 
 # --- What each button does ---------------------------------------------------
@@ -150,20 +148,10 @@ def action_for(state: ScoutState, press: Press) -> Action | None:
     return action
 
 
-def _corner_label(action: Action | None, state: ScoutState) -> Span | None:
-    """The corner label for a button's action. Quiet and Power keep their
-    names on the panel, so their corners stay free for the status line and
-    notes; every other corner is blank exactly when its button does nothing
-    (ISC-71)."""
-    if action is Action.ACCEPT:
-        return Span("ACCEPT", 12, AMBER)
-    if action is Action.SKIP:
-        return Span(f"SKIP · {state.more_candidates} more", 11, SOFT)
-    if action is Action.CANCEL_TUNE:
-        return Span("SKIP cancels", 11, SOFT)
-    if action is Action.CANCEL_COUNTDOWN:
-        return Span("CANCEL", 11, AMBER)
-    return None
+_LABELS = {Action.ACCEPT: Label("ACCEPT"), Action.SKIP: Label("SKIP", WHITE),
+           Action.CANCEL_TUNE: Label("CANCEL"), Action.CANCEL_COUNTDOWN: Label("CANCEL")}
+# Quiet and Power aren't here: their names are printed on the panel, so their
+# corners are labelled only when they do something else (ISC-71).
 
 
 def lights_for(state: ScoutState) -> dict[Button, Light]:
@@ -196,49 +184,53 @@ def _mhz(hz: int) -> str:
     return f"{whole}.{digits}"
 
 
-def _miles(metres: float) -> int:
-    return round(metres / _METRES_PER_MILE)
+def _miles(t: Target) -> str | None:
+    return None if t.distance_m is None else f"{round(t.distance_m / _METRES_PER_MILE)} mi"
 
 
-def _tone(t: Target, capital: bool = True) -> str:
-    if t.tone is not None and t.tone.startswith("D"):
-        return f"DCS {t.tone[1:]}"
-    text = "no tone" if t.tone is None else f"tone {t.tone}"
-    return text.capitalize() if capital else text
+def _tone(t: Target) -> str:
+    if t.tone is None:
+        return "no tone"
+    return f"DCS {t.tone[1:]}" if t.tone.startswith("D") else t.tone
 
 
-def _offset(t: Target) -> str:
-    khz = abs(t.input_hz - t.output_hz) // 1000
-    if khz == 0:
-        return "simplex"
-    return f"offset {khz} kHz" if khz < 1000 else f"offset {khz / 1000:g} MHz"
+def _signed(t: Target, text: str) -> str:
+    """ "+ 136.5": the offset's direction, then text."""
+    return f"{t.offset_sign} {text}".lstrip()
 
 
-def _heard(t: Target) -> str:
-    if t.trips == 0:
-        return "first trip past it"
-    return f"heard on {t.heard_trips} of {t.trips} trip{'' if t.trips == 1 else 's'}"
+def _place(t: Target) -> tuple[str, str]:
+    """RepeaterBook's "Fernhollow - Kestrel Butte" as a town and a site."""
+    town, _, site = t.name.partition(" - ")
+    return town, site
+
+
+_ONE_LINE = 15   # characters that always fit one SMALL line
+
+
+def _places(targets: tuple[Target, ...]) -> tuple[str, str]:
+    """The town and site lines for listings that can't be told apart. Both of
+    two are named (ISC-19)."""
+    if len(targets) == 1:
+        return _place(targets[0])
+    towns = list(dict.fromkeys(_place(t)[0] for t in targets))
+    sites = list(dict.fromkeys(_place(t)[1] for t in targets if _place(t)[1]))
+    if len(towns) == 1 and len(sites) > 1:
+        joined = " or ".join(sites)
+        if len(joined) <= _ONE_LINE:
+            return towns[0], joined
+        towns = sites   # the sites tell them apart, not the town
+    if len(towns) == 1:
+        return towns[0], f"{len(targets)} listings"
+    joined = " or ".join(towns)
+    if len(joined) <= _ONE_LINE:
+        return joined, ""
+    return towns[0], f"or {towns[1]}" if len(towns) == 2 else f"or {len(towns) - 1} others"
 
 
 def _dv_route(t: Target) -> str:
     """The D-STAR repeater's callsign and module: "KX0RPT  B" -> "KX0RPT B"."""
     return " ".join((t.dv_rpt1 or t.callsign or "").split())
-
-
-def _names(state: ScoutState) -> str:
-    return " or ".join(t.name for t in (_proposal(state), *state.same_frequency))
-
-
-def _target_words(t: Target, name: str) -> str:
-    """ "147.250 + Grants Pass" """
-    return " ".join(part for part in (_mhz(t.output_hz), t.offset_sign, name) if part)
-
-
-def _frequency(t: Target, sign_colour: str, gap: int) -> Line:
-    spans = [Span(_mhz(t.output_hz), 60)]
-    if t.offset_sign:
-        spans.append(Span(t.offset_sign, 40, sign_colour))
-    return Line(tuple(spans), gap)
 
 
 def _writes_tone(state: ScoutState) -> bool:
@@ -257,161 +249,153 @@ def _proposal(state: ScoutState) -> Target:
     return state.proposal
 
 
-_SDR_STATUS = {Sdr.OK: ("SDR", GREY), Sdr.NONE: ("NO SDR", AMBER),
-               Sdr.BLINDED: ("SDR BLINDED", AMBER), Sdr.FAULT: ("SDR FAULT", RED)}
+def _what_accept_sets(s: ScoutState) -> str:
+    t = _proposal(s)
+    if t.mode == "DV":
+        return "D-STAR"
+    return _signed(t, _tone(t) if _writes_tone(s) else "no tone")
 
 
-def _status(h: Health) -> tuple[Span, ...]:
-    """GPS fix age, radio link and SDR, grey when fine (ISC-36)."""
-    age = h.gps_fix_age_s
+def _what_to_dial(s: ScoutState) -> str:
+    """Offset and tone to set by hand, with a "?" on a tone that's only listed."""
+    t = _proposal(s)
+    if t.mode == "DV":
+        return _signed(t, "D-STAR")
+    if len({x.tone for x in (t, *s.same_frequency)}) > 1:
+        return _signed(t, "tone?")
+    return _signed(t, _tone(t) + ("" if t.tone is None or t.tone_confirmed else "?"))
+
+
+NO_RADIO = ("NO RADIO", AMBER)
+_SDR_FAULTS = {Sdr.FAULT: ("SDR FAULT", RED), Sdr.NONE: ("NO SDR", AMBER), Sdr.BLINDED: ("SDR BLINDED", AMBER)}
+
+
+def _faults(h: Health) -> list[tuple[str, str]]:
+    """What's wrong, worst first; empty when all is well (ISC-36)."""
+    faults = []
+    if h.gps_fix_age_s is None or h.gps_fix_age_s > MAX_FIX_AGE_S:
+        faults.append(("NO GPS", RED))
+    if h.sdr in _SDR_FAULTS:
+        faults.append(_SDR_FAULTS[h.sdr])
+    if h.radio is not Link.OK:
+        faults.append(NO_RADIO)
     if h.gps_bench:
-        gps = Span("BENCH POS", 9, AMBER)
-    elif age is None:
-        gps = Span("NO GPS", 9, RED)
-    else:
-        gps = Span(f"GPS {round(age)}s", 9, RED if age > MAX_FIX_AGE_S else GREY)
-    radio = Span("RADIO", 9, GREY, gap=7) if h.radio is Link.OK else Span("NO RADIO", 9, AMBER, gap=7)
-    sdr_text, sdr_colour = _SDR_STATUS[h.sdr]
-    return gps, radio, Span(sdr_text, 9, sdr_colour, gap=7)
+        faults.append(("BENCH POS", AMBER))
+    return faults
+
+
+def _line(words: tuple[str, str] | None, y: int) -> tuple[Text, ...]:
+    """A (text, colour) line at y, or nothing."""
+    return (Text(words[0], y, colour=words[1]),) if words and words[0] else ()
 
 
 # --- One screen per phase ----------------------------------------------------
 
-Body = tuple[tuple[Line, ...], Span | None]   # the lines, and the bottom bar's note
-
-
-def _starting(s: ScoutState) -> Body:
+def _starting(s: ScoutState) -> tuple[Text, ...]:
     h = s.health
     sdr = {Sdr.OK: ("ready", WHITE), Sdr.NONE: ("not found", AMBER),
            Sdr.BLINDED: ("blinded", AMBER), Sdr.FAULT: ("fault", RED)}[h.sdr]
-    radio = {Link.OK: (h.radio_name or "connected", WHITE), Link.NONE: ("not connected", AMBER),
-             Link.LOST: ("not answering", AMBER)}[h.radio]
+    radio = {Link.OK: ("ready", WHITE), Link.NONE: ("none", AMBER), Link.LOST: ("lost", AMBER)}[h.radio]
     has_fix = h.gps_fix_age_s is not None and h.gps_fix_age_s <= MAX_FIX_AGE_S
-    gps = ("bench position", AMBER) if h.gps_bench else ("ready", WHITE) if has_fix else ("waiting for a fix", AMBER)
-    count = f"{s.listings_count} repeater{'' if s.listings_count == 1 else 's'}"
-    rows = (("Listings", (count, WHITE)), ("SDR", sdr), ("Radio", radio), ("GPS", gps))
-    body = (_line(Span("Repeater Scout", 22)),) + tuple(
-        _line(Span(label, 15, SOFT, bold=False), Span(value, 15, colour, x=148), gap=9 if i == 0 else 5)
-        for i, (label, (value, colour)) in enumerate(rows))
-    return body, _note("Proposals start once GPS has a fix.")
+    gps = ("bench", AMBER) if h.gps_bench else ("ready", WHITE) if has_fix else ("waiting", AMBER)
+    texts = [Text("Starting", 44, LARGE)]
+    for y, name, (value, colour) in ((105, "SDR", sdr), (155, "Radio", radio), (205, "GPS", gps)):
+        texts += [Text(name, y, colour=SOFT), Text(value, y, colour=colour, align="right")]
+    return tuple(texts)
 
 
-_LISTING_COUNT = {2: "TWO", 3: "THREE", 4: "FOUR"}
-
-
-def _proposing(s: ScoutState) -> Body:
+def _proposing(s: ScoutState) -> tuple[Text, ...]:
     t = _proposal(s)
-    full = s.mode is Mode.FULL
+    by_hand = s.mode is not Mode.FULL
     listings = (t, *s.same_frequency)
-    headline = ["AHEAD"]
-    if t.distance_m is not None:
-        headline.append(f"{_miles(t.distance_m)} MI")
-    if len(listings) > 1:
-        headline.append(f"{_LISTING_COUNT.get(len(listings), str(len(listings)))} LISTINGS")
-    elif t.mode == "DV":
-        headline.append("D-STAR")
-    body = [_line(Span(" · ".join(headline), 14, AMBER)), _frequency(t, AMBER, gap=4)]
-
-    if len(listings) > 1:   # ISC-19: show them all and set no tone
-        body += [_line(Span(other.name, 16), Span(f"· {_tone(other, capital=False)}", 16, bold=False, gap=4),
-                       gap=4 if i == 0 else 1)
-                 for i, other in enumerate(listings[:3])]
-        if len(listings) > 3:
-            body.append(_line(Span(f"and {len(listings) - 3} more", 16, SOFT, bold=False), gap=1))
-        body.append(_line(Span("Not told apart yet, so no tone is set.", 12, SOFT, bold=False), gap=4))
-        return tuple(body), _note("Accept tunes it, no tone" if full else "Dial it in by hand")
-
-    if t.mode == "DV":
-        what = _dv_route(t)
-    elif t.tone_confirmed or t.tone is None:
-        what = _tone(t)
-    else:
-        what = f"Listed {_tone(t, capital=False)}"
-    body += [_line(Span(t.name, 23), gap=4),
-             _line(Span(what, 18, bold=False),
-                   Span(_heard(t) if full else _offset(t), 12, SOFT, bold=False, gap=10), gap=4)]
-    if not full:
-        note = "Dial it in by hand"
-    elif t.mode == "DV":
-        note = "Accept sets DV and routing"
-    elif t.tone is not None and not _writes_tone(s):
-        note = "Accept tunes it, no tone"
-    else:
-        note = None
-    return tuple(body), _note(note) if note else None
+    town, site = _places(listings)
+    detail = (site, WHITE)
+    if by_hand and t.mode == "DV":
+        detail = (_dv_route(t), WHITE)
+    elif by_hand and len({x.tone for x in listings}) > 1:
+        tones = " or ".join(dict.fromkeys(_tone(x) for x in listings))
+        if site:   # the tones need its line
+            town = f"{_place(t)[0]} +{len(listings) - 1}"
+        detail = (tones, WHITE)
+    faults = _faults(s.health)
+    heading = None
+    if by_hand and NO_RADIO in faults:   # Accept's corner is free: say why
+        heading = NO_RADIO
+        faults.remove(NO_RADIO)
+    miles = _miles(t)
+    return (*_line(heading, TOP),
+            *((Text(miles, TOP, colour=AMBER, align="right"),) if miles else ()),
+            Text(_mhz(t.output_hz), FREQUENCY, HUGE),
+            Text(town, TOWN, LARGE),
+            *_line(faults[0] if faults else detail, SITE),
+            Text(_what_to_dial(s) if by_hand else _what_accept_sets(s), BOTTOM, align="right"))
 
 
-def _tuned(s: ScoutState) -> Body:
+def _tuned(s: ScoutState) -> tuple[Text, ...]:
     t = _proposal(s)
-    if t.mode == "DV":
-        done = "DV and routing set"
-    elif _writes_tone(s):
-        done = f"{_tone(t)} set" + (", unconfirmed" if t.tone_set_unconfirmed else "")
-    else:
-        done = "No tone set"
-    body = (_line(Span("✓", 15), Span("ON SUB NOW", 14, gap=6)),
-            _frequency(t, WHITE, gap=4),
-            _line(Span(_names(s), 23), gap=4),
-            _line(Span(done, 18, bold=False), gap=4))
-    return body, _note("Back to watching the road in a few seconds.")
+    town, site = _places((t, *s.same_frequency))
+    faults = _faults(s.health)
+    detail = ("not confirmed", AMBER) if t.tone_set_unconfirmed else faults[0] if faults else (site, WHITE)
+    done = _what_accept_sets(s) + (" set" if t.mode == "DV" or _writes_tone(s) else "")
+    return (Text("ON SUB NOW", TOP, colour=AMBER),
+            Text(_mhz(t.output_hz), FREQUENCY, HUGE),
+            Text(town, TOWN, LARGE),
+            *_line(detail, SITE),
+            Text(done, BOTTOM))
 
 
-_NOT_YET_REASONS = {"sub busy": "Sub is busy", "just transmitted": "You just transmitted"}
+_NOT_YET_REASONS = {"sub busy": "Sub is busy", "just transmitted": "You transmitted"}
 
 
-def _not_yet(s: ScoutState) -> Body:
-    t = _proposal(s)
-    reason = _NOT_YET_REASONS.get(s.not_yet_reason or "", "Waiting for a quiet Sub")
-    body = (_line(Span("NOT YET", 14, AMBER)),
-            _line(Span(reason, 30), gap=6),
-            _line(Span(f"Tunes to {_target_words(t, _names(s))}", 17, bold=False), gap=6),
-            _line(Span("once Sub has been quiet for 10 s and you haven't transmitted", 13, SOFT, bold=False),
-                  gap=6))
-    return body, None
+def _not_yet(s: ScoutState) -> tuple[Text, ...]:
+    faults = _faults(s.health)
+    return (Text("NOT YET", TOP, colour=AMBER),
+            Text(_NOT_YET_REASONS.get(s.not_yet_reason or "", "Waiting for Sub"), ROWS[0], LARGE),
+            Text(f"{_mhz(_proposal(s).output_hz)} waits", ROWS[1], LARGE),
+            *_line(faults[0] if faults else None, SITE))
 
 
-def _watching(s: ScoutState) -> Body:
-    body = [_line(Span("WATCHING", 14, MUTED)), _line(Span("Nothing better ahead", 28), gap=7)]
-    targets = s.targets_ahead
-    if targets:
-        distances = [t.distance_m for t in targets if t.distance_m is not None]
-        where = (f"in the next {math.ceil(max(distances) / _METRES_PER_MILE / 10) * 10} mi"
-                 if distances else "ahead")
-        plural = "" if len(targets) == 1 else "s"
-        nxt = targets[0]
-        far = f", {_miles(nxt.distance_m)} mi" if nxt.distance_m is not None else ""
-        body += [_line(Span(f"{len(targets)} candidate{plural} {where}", 15, bold=False), gap=7),
-                 _line(Span(f"Next up: {_target_words(nxt, nxt.name)}{far}", 13, SOFT, bold=False), gap=7)]
-    return tuple(body), None
+def _watching(s: ScoutState) -> tuple[Text, ...]:
+    faults = _faults(s.health)
+    heading = _line(faults[0] if faults else ("WATCHING", SOFT), TOP)
+    if not s.targets_ahead:
+        return (*heading, Text("Nothing ahead", ROWS[1], LARGE))
+    t = s.targets_ahead[0]
+    miles = _miles(t)
+    return (*heading,
+            Text(f"Next: {miles}" if miles else "Next", ROWS[0], LARGE),
+            Text(f"{_mhz(t.output_hz)} {t.offset_sign}".rstrip(), ROWS[1], LARGE),
+            Text(_place(t)[0], ROWS[2], LARGE))
 
 
-def _no_position(s: ScoutState) -> Body:
+def _no_position(s: ScoutState) -> tuple[Text, ...]:
     age = s.health.gps_fix_age_s
-    body = [_line(Span("NO POSITION", 14, RED)),
-            _line(Span(f"GPS fix is {round(age)} s old" if age is not None else "No GPS fix yet", 28), gap=7),
-            _line(Span("No proposals until it's back", 16, bold=False), gap=7)]
-    if s.mode is Mode.FULL:
-        body.append(_line(Span("Sub stays where it is.", 13, SOFT, bold=False), gap=7))
-    return tuple(body), None
+    how_long = "yet" if age is None else f"for {round(age)} s" if age < 120 else f"for {int(age // 60)} min"
+    others = [f for f in _faults(s.health) if f[0] != "NO GPS"]
+    return (Text("No GPS fix", 60, LARGE, RED),
+            Text(how_long, 116, LARGE),
+            Text("Proposals off", 190, LARGE),
+            *_line(others[0] if others else None, BOTTOM))
 
 
-def _countdown(s: ScoutState) -> Body:
+_COUNTDOWN_REASONS = {"parked": "Parked. Off in", "radio": "No radio. Off in"}   # DriveEnd.reason
+
+
+def _countdown(s: ScoutState) -> tuple[Text, ...]:
     left = s.countdown_s
     if left is None:
         raise ValueError("the countdown screen needs countdown_s")
-    reason = s.notes.get("countdown_reason", "PARKED 15 MIN")
-    return (_line(Span(reason, 14, AMBER)),
-            _line(Span("Shutting down in", 26), gap=5),
-            _line(Span(f"{left // 60}:{left % 60:02d}", 66), gap=5)), None
+    return (Text(_COUNTDOWN_REASONS.get(s.notes.get("countdown_reason"), "Off in"), 72),
+            Text(f"{left // 60}:{left % 60:02d}", 168, 112, align="center"))
 
 
-def _shutting_down(s: ScoutState) -> Body:
-    return (_line(Span("Shutting down", 30)),
-            _line(Span("Saving this drive's log", 16, SOFT, bold=False), gap=7),
-            _line(Span("The screen goes dark when it's safe to unplug.", 14, bold=False), gap=7)), None
+def _shutting_down(s: ScoutState) -> tuple[Text, ...]:
+    return (Text("Shutting down", 60, LARGE),
+            Text("Unplug when", 140, LARGE, SOFT),
+            Text("screen is dark", 192, LARGE, SOFT))
 
 
-_BODIES = {
+_TEXTS = {
     Phase.STARTING: _starting,
     Phase.WATCHING: _watching,
     Phase.PROPOSING: _proposing,
@@ -424,17 +408,9 @@ _BODIES = {
 
 
 def screen_for(state: ScoutState) -> Screen:
-    """The head unit's screen for this state, as drawn in the G1 pack."""
-    body, note = _BODIES[state.phase](state)
-    if state.phase is Phase.STARTING:
-        status: tuple[Span, ...] = (Span("STARTING", 9, GREY),)
-    elif state.phase in (Phase.COUNTDOWN, Phase.SHUTTING_DOWN):
-        status = ()
-    else:
-        status = _status(state.health)
-    corners = {button: label for button, action in actions(state).items()
-               if (label := _corner_label(action, state)) is not None}
-    return Screen(body, corners, status, note)
+    """The head unit's screen for this state."""
+    corners = {button: _LABELS[action] for button, action in actions(state).items() if action in _LABELS}
+    return Screen(_TEXTS[state.phase](state), corners)
 
 
 # --- The protocol: one JSON object per line ----------------------------------
@@ -445,10 +421,8 @@ def screen_for(state: ScoutState) -> Screen:
 def screen_message(screen: Screen) -> dict:
     return {
         "type": "screen",
-        "status": [asdict(s) for s in screen.status],
-        "corners": {button.value: asdict(s) for button, s in screen.corners.items()},
-        "body": [{"gap": line.gap, "spans": [asdict(s) for s in line.spans]} for line in screen.body],
-        "note": asdict(screen.note) if screen.note else None,
+        "corners": {button.value: asdict(label) for button, label in screen.corners.items()},
+        "texts": [asdict(text) for text in screen.texts],
     }
 
 

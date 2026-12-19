@@ -13,10 +13,10 @@ sys.path.insert(0, _HERE + "/../headunit")
 import logic  # noqa: E402
 
 
-def measure(text, size, bold):
-    """A stand-in for the font: Atkinson Hyperlegible's characters average
-    about 0.55 em, a little wider in bold."""
-    return int(len(text) * size * (0.6 if bold else 0.55))
+def measure(text, size):
+    """A stand-in for the font: Atkinson Hyperlegible Bold's characters
+    average about 0.6 em."""
+    return int(len(text) * size * 0.6)
 
 
 def run_button(readings, step=5):
@@ -117,15 +117,18 @@ class LineReaderTest(unittest.TestCase):
         self.assertEqual(reader.feed(b"next\n"), [b"next"])
 
 
-def span(**changes):
-    s = {"text": "Hi", "size": 12, "colour": "#FFFFFF", "bold": True, "gap": 8, "x": None}
+def text(words="Hi", **changes):
+    s = {"text": words, "y": 100, "size": 46, "colour": "#FFFFFF", "align": "left"}
     s.update(changes)
     return s
 
 
-def screen_with(spans):
-    return '{"type":"screen","status":[],"corners":{},"note":null,"body":[{"gap":0,"spans":%s}]}' % (
-        json.dumps(spans))
+def screen_with(*texts, **corners):
+    return {"type": "screen", "corners": corners, "texts": list(texts)}
+
+
+def line(screen):
+    return json.dumps(screen).encode()
 
 
 class ParseCommandTest(unittest.TestCase):
@@ -136,8 +139,9 @@ class ParseCommandTest(unittest.TestCase):
         lights = b'{"type":"lights","accept":"pulse","skip":"steady","quiet":"off","power":"dim"}'
         self.assertEqual(logic.parse_command(lights)["accept"], "pulse")
         self.assertEqual(logic.parse_command(json.dumps(logic.BOOT_SCREEN))["type"], "screen")
-        utf8 = screen_with([span(text="AHEAD · 12 MI"), span(text="−")]).encode()
-        self.assertEqual(logic.parse_command(utf8)["body"][0]["spans"][0]["text"], "AHEAD · 12 MI")
+        utf8 = '{"type":"screen","corners":{},"texts":[{"text":"146.840 −","y":148,"size":46,' \
+               '"colour":"#FFFFFF","align":"left"}]}'
+        self.assertEqual(logic.parse_command(utf8.encode())["texts"][0]["text"], "146.840 −")
 
     def test_rejects_malformed_lines(self):
         bad = [
@@ -147,18 +151,20 @@ class ParseCommandTest(unittest.TestCase):
             b'{"type":"buzz","ms":' + str([50] * 17).encode() + b'}',
             b'{"type":"lights","accept":"pulse","skip":"disco","quiet":"off","power":"dim"}',
             b'{"type":"lights","accept":"pulse"}',
-            screen_with([]).encode(),
-            screen_with([span(size=True)]).encode(),
-            screen_with([span(colour="amber")]).encode(),
-            screen_with([span(gap=None)]).encode(),
-            screen_with([span(x=-3)]).encode(),
-            b'{"type":"screen","status":[],"corners":{"horn":' + json.dumps(span()).encode()
-            + b'},"body":[],"note":null}',
-            b'{"type":"screen","status":[],"corners":{},"body":"text","note":null}',
+            line(screen_with(text(size=True))),
+            line(screen_with(text(size=logic.SMALL - 1))),   # too small to read (ISC-80)
+            line(screen_with(text(colour="amber"))),
+            line(screen_with(text(y=None))),
+            line(screen_with(text(y=-3))),
+            line(screen_with(text(align="middle"))),
+            line(screen_with(horn={"text": "HONK", "colour": "#FFFFFF"})),
+            line(screen_with(skip={"text": "SKIP"})),
+            b'{"type":"screen","corners":{},"texts":"words"}',
+            b'{"type":"screen","corners":{}}',
         ]
-        for line in bad:
+        for message in bad:
             with self.assertRaises(ValueError):
-                logic.parse_command(line)
+                logic.parse_command(message)
 
 
 class OutgoingTest(unittest.TestCase):
@@ -173,77 +179,44 @@ def texts(ops):
     return [op[3] for op in ops if op[0] == "text"]
 
 
-def corner_screen(corners, status=(), note=None, body=None):
-    return {"type": "screen", "status": list(status), "corners": corners,
-            "body": body or [{"gap": 0, "spans": [span(text="Body", size=20)]}], "note": note}
-
-
 class LayoutTest(unittest.TestCase):
     def test_corner_labels_sit_beside_their_buttons_with_arrows_pointing_out(self):
-        screen = corner_screen({"accept": span(text="ACCEPT"), "skip": span(text="SKIP"),
-                                "quiet": span(text="CANCEL"), "power": span(text="CANCEL")})
-        ops = logic.layout(screen, measure)
-        by_text = {}
+        def label(words):
+            return {"text": words, "colour": "#FFB000"}
+        ops = logic.layout(screen_with(accept=label("ACCEPT"), skip=label("SKIP"), quiet=label("QUIET"),
+                                       power=label("POWER")), measure)
+        at = {}
         for op in ops:
-            if op[0] == "text" and op[3] in ("ACCEPT", "SKIP"):
-                by_text[op[3]] = op
-        self.assertLess(by_text["ACCEPT"][2], logic.BAR)                 # top bar
-        self.assertGreater(by_text["SKIP"][2], logic.HEIGHT - logic.BAR)  # bottom bar
+            if op[0] == "text":
+                at[op[3]] = op
+        self.assertEqual((at["ACCEPT"][2], at["SKIP"][2]), (logic.TOP, logic.BOTTOM))
+        self.assertEqual((at["QUIET"][2], at["POWER"][2]), (logic.TOP, logic.BOTTOM))
+        self.assertLess(at["ACCEPT"][1], logic.WIDTH // 4)
+        self.assertGreater(at["QUIET"][1], logic.WIDTH // 2)
         arrows = [op[1] for op in ops if op[0] == "tri"]
-        self.assertEqual(len(arrows), 4)
-        tips = sorted((a[0], a[1]) for a in arrows)
-        self.assertEqual([x for x, _ in tips], [logic.MARGIN, logic.MARGIN,
-                                                logic.WIDTH - logic.MARGIN, logic.WIDTH - logic.MARGIN])
-        for op in ops:
-            if op[0] == "text" and op[3] == "CANCEL":
-                self.assertLessEqual(op[1] + measure("CANCEL", 12, True), logic.WIDTH - logic.MARGIN)
+        self.assertEqual(sorted(a[0] for a in arrows), [2, 2, logic.WIDTH - 2, logic.WIDTH - 2])
+        for a in arrows:   # the arrow is between the text and the screen's edge
+            if a[0] == 2:
+                self.assertLess(a[2], at["SKIP"][1])
+            else:
+                self.assertGreater(a[2], at["POWER"][1] + measure("POWER", logic.SMALL))
 
-    def test_status_line_is_right_aligned_in_the_top_bar_unless_quiet_has_a_label(self):
-        status = [span(text="GPS 2s", size=9), span(text="RADIO", size=9, gap=7)]
-        ops = logic.layout(corner_screen({}, status=status), measure)
-        last = [op for op in ops if op[0] == "text" and op[3] == "RADIO"][0]
-        self.assertEqual(last[1] + measure("RADIO", 9, True), logic.WIDTH - logic.MARGIN)
-        quiet = logic.layout(corner_screen({"quiet": span(text="CANCEL")}, status=status), measure)
-        self.assertNotIn("RADIO", texts(quiet))
+    def test_lines_align_left_right_and_center(self):
+        ops = logic.layout(screen_with(text("left"), text("right", align="right"), text("mid", align="center")), measure)
+        left, right, mid = [op[1] for op in ops]
+        self.assertEqual(left, logic.MARGIN)
+        self.assertEqual(right + measure("right", 46), logic.WIDTH - logic.MARGIN)
+        self.assertTrue(abs(2 * mid + measure("mid", 46) - logic.WIDTH) <= 1)
 
-    def test_a_note_takes_the_first_free_bottom_corner(self):
-        note = span(text="Dial it in by hand", size=11, bold=False)
-        alone = [op for op in logic.layout(corner_screen({}, note=note), measure) if op[0] == "text"]
-        self.assertEqual([op[1] for op in alone if op[3] == note["text"]], [logic.MARGIN])
-        beside_skip = logic.layout(corner_screen({"skip": span(text="SKIP")}, note=note), measure)
-        x = [op[1] for op in beside_skip if op[0] == "text" and op[3] == note["text"]][0]
-        self.assertEqual(x + measure(note["text"], 11, False), logic.WIDTH - logic.MARGIN)
+    def test_a_wide_line_shrinks_only_as_far_as_it_must(self):
+        words, size = logic.fit("Merlin or Hugo", 46, 304, measure)
+        self.assertEqual(words, "Merlin or Hugo")
+        self.assertTrue(logic.SMALL < size < 46)
+        self.assertTrue(measure(words, size) <= 304 < measure(words, size + 1))
+        self.assertEqual(logic.fit("Bend", 46, 304, measure), ("Bend", 46))
 
-    def test_spans_share_a_baseline_and_honour_columns(self):
-        body = [{"gap": 0, "spans": [span(text="147.250", size=60), span(text="+", size=40)]},
-                {"gap": 5, "spans": [span(text="SDR", size=15), span(text="ready", size=15, x=148)]}]
-        ops = [op for op in logic.layout(corner_screen({}, body=body), measure) if op[0] == "text"]
-        freq, sign, label, value = ops
-        self.assertEqual(freq[2], sign[2])
-        self.assertEqual(sign[1], logic.MARGIN + measure("147.250", 60, True) + 8)
-        self.assertEqual(value[1], logic.MARGIN + 148)
-        self.assertEqual(label[2], value[2])
-
-    def test_the_body_is_centred_between_the_bars(self):
-        body = [{"gap": 0, "spans": [span(text="Shutting down", size=30)]}]
-        ops = [op for op in logic.layout(corner_screen({}, body=body), measure) if op[0] == "text"]
-        top = ops[0][2] - int(30 * logic.ASCENT + 0.5)
-        self.assertEqual(top, logic.BAR + (logic.HEIGHT - 2 * logic.BAR - 30) // 2)
-
-    def test_a_long_line_wraps_inside_the_margins(self):
-        text = "once Sub has been quiet for 10 s and you haven't transmitted"
-        body = [{"gap": 0, "spans": [span(text=text, size=13, bold=False)]}]
-        ops = [op for op in logic.layout(corner_screen({}, body=body), measure) if op[0] == "text"]
-        self.assertGreater(len(ops), 1)
-        self.assertEqual(" ".join(op[3] for op in ops), text)
-        for op in ops:
-            self.assertLessEqual(op[1] + measure(op[3], 13, False), logic.WIDTH - logic.MARGIN)
-
-    def test_the_check_mark_is_drawn_as_shapes(self):
-        body = [{"gap": 0, "spans": [span(text="✓", size=15), span(text="ON SUB NOW", size=14, gap=6)]}]
-        ops = logic.layout(corner_screen({}, body=body), measure)
-        self.assertEqual(texts(ops), ["ON SUB NOW"])
-        self.assertEqual(len([op for op in ops if op[0] == "tri"]), 4)
+    def test_a_line_too_wide_at_the_smallest_size_loses_whole_words(self):
+        self.assertEqual(logic.fit("Rocky Gate / Country Club", 46, 304, measure), ("Rocky Gate", logic.SMALL))
 
 
 class PinPlanTest(unittest.TestCase):
@@ -267,12 +240,12 @@ class PinPlanTest(unittest.TestCase):
 
 class LocalScreensTest(unittest.TestCase):
     def test_boot_and_bench_screens_are_valid_messages_that_fit(self):
-        screens = [logic.BOOT_SCREEN] + [logic.bench_screen(i, 3) for i in range(len(logic.BENCH))]
-        for screen in screens:
+        for screen in [logic.BOOT_SCREEN] + [logic.bench_screen(i, 3) for i in range(len(logic.BENCH))]:
             logic.parse_command(json.dumps(screen))
-            self.assertLessEqual(logic.body_height(screen, measure), logic.HEIGHT - 2 * logic.BAR)
-        self.assertIn("Repeater Scout", texts(logic.layout(logic.BOOT_SCREEN, measure)))
-        self.assertIn("Look at the screen", texts(logic.layout(logic.bench_screen(3, 3), measure)))
+            for _, x, _, words, size, _ in logic.layout(screen, measure):
+                self.assertTrue(x + measure(words, size) <= logic.WIDTH - logic.MARGIN)
+        self.assertEqual(texts(logic.layout(logic.BOOT_SCREEN, measure)), ["Repeater Scout", "Starting"])
+        self.assertIn("5 of 5", texts(logic.layout(logic.bench_screen(4, 3), measure)))
 
 
 if __name__ == "__main__":

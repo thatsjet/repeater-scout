@@ -1,7 +1,8 @@
-"""Tests for scout/headunit.py against the approved G1 design pack (ISC-27,
-ISC-35, ISC-36, ISC-41, ISC-47, ISC-55, ISC-70, ISC-71), the Power hold rule
-(ISC-37, ISC-38), and the protocol end to end through the real firmware
-(headunit/main.py) on fake hardware. Every repeater here is made up."""
+"""Tests for scout/headunit.py against the big-text screens Jet approved on
+2026-12-19 (ISC-27, ISC-35, ISC-36, ISC-41, ISC-47, ISC-55, ISC-70, ISC-71,
+ISC-80), the Power hold rule (ISC-37, ISC-38), and the protocol end to end
+through the real firmware (headunit/main.py) on fake hardware. Every repeater
+here is made up."""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ sys.path.insert(0, str(ROOT / "headunit"))
 
 import logic  # noqa: E402
 from scout import headunit as hu  # noqa: E402
-from scout.headunit import (AMBER, GREY, RED, SOFT, WHITE, Action, Button, Buzz, HeadUnitError,  # noqa: E402
+from scout.headunit import (AMBER, RED, SOFT, WHITE, Action, Button, Buzz, HeadUnitError,  # noqa: E402
                             Hello, Light, Press, ProtocolError)
 from scout.state import Health, Link, Mode, Phase, ScoutState, Sdr, Target  # noqa: E402
 
@@ -44,6 +45,7 @@ ASHLAND = target("Ashland", 443.950, 448.950, 22, tone=None, mode="DV", heard=1,
 
 HEALTHY = Health(gps_fix_age_s=2.0, radio=Link.OK, sdr=Sdr.OK, radio_name="ID-5100A")
 NO_RADIO = Health(gps_fix_age_s=2.0, radio=Link.NONE, sdr=Sdr.OK)
+BAD_SDR = replace(HEALTHY, sdr=Sdr.FAULT)
 
 
 def state(phase, mode=Mode.FULL, health=HEALTHY, **kw):
@@ -62,7 +64,11 @@ COLLECT = state(Phase.PROPOSING, mode=Mode.COLLECT, health=NO_RADIO, proposal=GR
 TWO_LISTINGS = state(Phase.PROPOSING, proposal=MERLIN, same_frequency=(HUGO,), more_candidates=1)
 DSTAR = state(Phase.PROPOSING, proposal=ASHLAND, more_candidates=2)
 NO_POSITION = state(Phase.NO_POSITION, health=replace(HEALTHY, gps_fix_age_s=45.0))
-COUNTDOWN = state(Phase.COUNTDOWN, countdown_s=42)
+COUNTDOWN = state(Phase.COUNTDOWN, countdown_s=42, notes={"countdown_reason": "parked"})
+# Most listed names are "Town - Site", and some are longer than the screen.
+RIDGE = replace(GRANTS_PASS, name="Fernhollow - Kestrel Butte")
+LONG = replace(GRANTS_PASS, name="Crooked Canyon Ranch - Rocky Gate Country Club", output_hz=446_006_250,
+               input_hz=441_006_250, tone="D023", distance_m=103 * MILE)
 SHUTTING_DOWN = state(Phase.SHUTTING_DOWN)
 NIGHT = replace(PROPOSAL, night=True)
 
@@ -79,205 +85,240 @@ EVERY_STATE = {
     "tuned, d-star": replace(DSTAR, phase=Phase.TUNED),
     "not yet, just transmitted": replace(NOT_YET, not_yet_reason="just transmitted"),
     "watching, nothing ahead": replace(WATCHING, targets_ahead=()),
+    "long names": replace(PROPOSAL, proposal=LONG),
+    "long names, collect": replace(COLLECT, proposal=LONG),
+    "long names, tuned": replace(TUNED, proposal=LONG),
+    "long names, not yet": replace(NOT_YET, proposal=LONG, not_yet_reason=None),
+    "long names, watching": replace(WATCHING, targets_ahead=(LONG,)),
+    "two sites in one town": replace(TWO_LISTINGS, proposal=replace(MERLIN, name="Merlin - Rattlesnake Butte"),
+                                     same_frequency=(replace(HUGO, name="Merlin - Highland Tower"),)),
+    "collect, two listings": replace(TWO_LISTINGS, mode=Mode.COLLECT, health=NO_RADIO, proposal=RIDGE,
+                                     same_frequency=(HUGO,)),
+    "proposal, SDR fault": replace(PROPOSAL, proposal=RIDGE, health=BAD_SDR),
+    "not yet, SDR fault": replace(NOT_YET, health=BAD_SDR),
+    "watching, SDR fault": replace(WATCHING, health=BAD_SDR),
+    "countdown, radio lost": replace(COUNTDOWN, notes={"countdown_reason": "radio"}),
     "starting, nothing ready": state(Phase.STARTING, health=Health(None, Link.NONE, Sdr.NONE), listings_count=1),
 }
 
 
 def lines(screen):
-    """Each body line's spans as plain text, joined by a space."""
-    return [" ".join(s.text for s in line.spans) for line in screen.body]
+    """The screen's text from top to bottom, without the corner labels."""
+    rows = {}
+    for t in screen.texts:
+        rows.setdefault(t.y, []).append(t.text)
+    return [" | ".join(rows[y]) for y in sorted(rows)]
 
 
 def corners(screen):
-    return {button: s.text for button, s in screen.corners.items()}
+    return {button: label.text for button, label in screen.corners.items()}
 
 
 def find(screen, text):
-    for line in screen.body:
-        for s in line.spans:
-            if s.text == text:
-                return s
+    for t in screen.texts:
+        if t.text == text:
+            return t
     raise AssertionError(f"{text!r} not on the screen: {lines(screen)}")
 
 
 _WIDTHS = json.loads((ROOT / "tests" / "fixtures" / "atkinson_widths.json").read_text())
 
 
-def measure(text, size, bold):
-    """Width in px from Atkinson Hyperlegible's advance widths (written by
-    tools/font_widths.py), the widths the board's converted font keeps. A
+def measure(text, size):
+    """Width in px from Atkinson Hyperlegible Bold's advance widths (written
+    by tools/font_widths.py), the widths the board's converted font keeps. A
     character outside headunit/font-characters.txt raises KeyError: the
     board's font wouldn't have it either."""
-    table = _WIDTHS["bold" if bold else "regular"]
-    return round(sum(table[ch] for ch in text) * size / _WIDTHS["units_per_em"])
+    return round(sum(_WIDTHS["bold"][ch] for ch in text) * size / _WIDTHS["units_per_em"])
+
+
+def drawn(st):
+    """The text operations the head unit draws for a state: (x, baseline, text, size)."""
+    msg = logic.parse_command(hu.encode(hu.screen_message(hu.screen_for(st))))
+    return [op[1:5] for op in logic.layout(msg, measure) if op[0] == "text"]
 
 
 class ApprovedScreensTest(unittest.TestCase):
-    """Each screen of the approved pack, word for word. The pack's corner
-    arrows (◀, ▶) are drawn by the firmware beside every corner label."""
+    """Each screen Jet approved, word for word. The firmware draws the arrow
+    beside every corner label."""
 
     def test_proposal(self):
         s = hu.screen_for(PROPOSAL)
-        self.assertEqual(lines(s), ["AHEAD · 12 MI", "147.250 +", "Grants Pass", "Tone 136.5 heard on 2 of 2 trips"])
-        self.assertEqual(find(s, "AHEAD · 12 MI").colour, AMBER)
-        self.assertEqual((find(s, "147.250").size, find(s, "+").colour), (60, AMBER))
-        self.assertEqual(find(s, "heard on 2 of 2 trips").colour, SOFT)
-        self.assertEqual(corners(s), {Button.ACCEPT: "ACCEPT", Button.SKIP: "SKIP · 2 more"})
-        self.assertEqual(s.corners[Button.ACCEPT].colour, AMBER)
-        self.assertEqual([x.text for x in s.status], ["GPS 2s", "RADIO", "SDR"])
-        self.assertEqual({x.colour for x in s.status}, {GREY})
-        self.assertIsNone(s.note)
-
-    def test_a_bench_position_shows_as_one(self):
-        bench = replace(PROPOSAL, health=replace(HEALTHY, gps_fix_age_s=0.0, gps_bench=True))
-        self.assertEqual((hu.screen_for(bench).status[0].text, hu.screen_for(bench).status[0].colour),
-                         ("BENCH POS", AMBER))
-        starting = replace(STARTING, health=replace(STARTING.health, gps_fix_age_s=0.0, gps_bench=True))
-        self.assertEqual(find(hu.screen_for(starting), "bench position").colour, AMBER)
+        self.assertEqual(lines(s), ["12 mi", "147.250", "Grants Pass", "+ 136.5"])
+        self.assertEqual((find(s, "12 mi").colour, find(s, "147.250").size), (AMBER, 78))
+        self.assertEqual(corners(s), {Button.ACCEPT: "ACCEPT", Button.SKIP: "SKIP"})
+        self.assertEqual((s.corners[Button.ACCEPT].colour, s.corners[Button.SKIP].colour), (AMBER, WHITE))
 
     def test_starting(self):
         s = hu.screen_for(STARTING)
-        self.assertEqual(lines(s), ["Repeater Scout", "Listings 348 repeaters", "SDR ready", "Radio ID-5100A",
-                                    "GPS waiting for a fix"])
-        self.assertEqual(find(s, "waiting for a fix").colour, AMBER)
-        self.assertEqual({line.spans[1].x for line in s.body[1:]}, {148})
-        self.assertEqual([x.text for x in s.status], ["STARTING"])
-        self.assertEqual(s.note.text, "Proposals start once GPS has a fix.")
+        self.assertEqual(lines(s), ["Starting", "SDR | ready", "Radio | ready", "GPS | waiting"])
+        self.assertEqual(find(s, "waiting").colour, AMBER)
         self.assertEqual(corners(s), {})
 
     def test_tuned(self):
         s = hu.screen_for(TUNED)
-        self.assertEqual(lines(s), ["✓ ON SUB NOW", "147.250 +", "Grants Pass", "Tone 136.5 set"])
-        self.assertEqual(find(s, "+").colour, WHITE)
-        self.assertEqual(s.note.text, "Back to watching the road in a few seconds.")
+        self.assertEqual(lines(s), ["ON SUB NOW", "147.250", "Grants Pass", "+ 136.5 set"])
         self.assertEqual(corners(s), {})
 
     def test_watching(self):
         s = hu.screen_for(WATCHING)
-        self.assertEqual(lines(s), ["WATCHING", "Nothing better ahead", "3 candidates in the next 40 mi",
-                                    "Next up: 146.840 − Wolf Creek, 31 mi"])
-        self.assertEqual([x.text for x in s.status], ["GPS 1s", "RADIO", "SDR"])
+        self.assertEqual(lines(s), ["WATCHING", "Next: 31 mi", "146.840 −", "Wolf Creek"])
         self.assertEqual(corners(s), {})
 
     def test_not_yet(self):
         s = hu.screen_for(NOT_YET)
-        self.assertEqual(lines(s), ["NOT YET", "Sub is busy", "Tunes to 147.250 + Grants Pass",
-                                    "once Sub has been quiet for 10 s and you haven't transmitted"])
-        self.assertEqual(corners(s), {Button.SKIP: "SKIP cancels"})
+        self.assertEqual(lines(s), ["NOT YET", "Sub is busy", "147.250 waits"])
+        self.assertEqual(corners(s), {Button.SKIP: "CANCEL"})
 
     def test_no_radio(self):
         s = hu.screen_for(COLLECT)
-        self.assertEqual(lines(s), ["AHEAD · 12 MI", "147.250 +", "Grants Pass", "Tone 136.5 offset 600 kHz"])
-        self.assertEqual([(x.text, x.colour) for x in s.status],
-                         [("GPS 2s", GREY), ("NO RADIO", AMBER), ("SDR", GREY)])
-        self.assertEqual(corners(s), {Button.SKIP: "SKIP · 2 more"})   # Accept's corner is empty
-        self.assertEqual(s.note.text, "Dial it in by hand")
+        self.assertEqual(lines(s), ["NO RADIO | 12 mi", "147.250", "Grants Pass", "+ 136.5"])
+        self.assertEqual(find(s, "NO RADIO").colour, AMBER)
+        self.assertEqual(corners(s), {Button.SKIP: "SKIP"})   # Accept's corner has no label
 
-    def test_two_listings(self):
+    def test_two_listings(self):   # ISC-19
         s = hu.screen_for(TWO_LISTINGS)
-        self.assertEqual(lines(s), ["AHEAD · 9 MI · TWO LISTINGS", "147.300 +", "Merlin · tone 100.0",
-                                    "Hugo · tone 131.8", "Not told apart yet, so no tone is set."])
-        self.assertTrue(find(s, "Merlin").bold)
-        self.assertFalse(find(s, "· tone 100.0").bold)
-        self.assertEqual(corners(s), {Button.ACCEPT: "ACCEPT", Button.SKIP: "SKIP · 1 more"})
-        self.assertEqual(s.note.text, "Accept tunes it, no tone")
+        self.assertEqual(lines(s), ["9 mi", "147.300", "Merlin or Hugo", "+ no tone"])
+        self.assertEqual(corners(s), {Button.ACCEPT: "ACCEPT", Button.SKIP: "SKIP"})
 
     def test_d_star(self):
-        s = hu.screen_for(DSTAR)
-        self.assertEqual(lines(s), ["AHEAD · 22 MI · D-STAR", "443.950 +", "Ashland", "KX0RPT B heard on 1 of 2 trips"])
-        self.assertEqual(corners(s), {Button.ACCEPT: "ACCEPT", Button.SKIP: "SKIP · 2 more"})
-        self.assertEqual(s.note.text, "Accept sets DV and routing")
+        self.assertEqual(lines(hu.screen_for(DSTAR)), ["22 mi", "443.950", "Ashland", "D-STAR"])
 
     def test_no_position(self):
         s = hu.screen_for(NO_POSITION)
-        self.assertEqual(lines(s), ["NO POSITION", "GPS fix is 45 s old", "No proposals until it's back",
-                                    "Sub stays where it is."])
-        self.assertEqual(find(s, "NO POSITION").colour, RED)
-        self.assertEqual((s.status[0].text, s.status[0].colour), ("GPS 45s", RED))
+        self.assertEqual(lines(s), ["No GPS fix", "for 45 s", "Proposals off"])
+        self.assertEqual(find(s, "No GPS fix").colour, RED)
         self.assertEqual(corners(s), {})
 
     def test_countdown(self):
         s = hu.screen_for(COUNTDOWN)
-        self.assertEqual(lines(s), ["PARKED 15 MIN", "Shutting down in", "0:42"])
+        self.assertEqual(lines(s), ["Parked. Off in", "0:42"])
         self.assertEqual(corners(s), dict.fromkeys(Button, "CANCEL"))
-        self.assertEqual({x.colour for x in s.corners.values()}, {AMBER})
-        self.assertEqual(s.status, ())
 
     def test_shutting_down(self):
         s = hu.screen_for(SHUTTING_DOWN)
-        self.assertEqual(lines(s), ["Shutting down", "Saving this drive's log",
-                                    "The screen goes dark when it's safe to unplug."])
-        self.assertEqual((corners(s), s.status, s.note), ({}, (), None))
+        self.assertEqual(lines(s), ["Shutting down", "Unplug when", "screen is dark"])
+        self.assertEqual(corners(s), {})
 
     def test_night_is_the_same_screen_dimmed(self):
         self.assertEqual(hu.screen_for(NIGHT), hu.screen_for(PROPOSAL))
         self.assertEqual(hu.brightness_for(NIGHT), hu.NIGHT_BRIGHTNESS)
         self.assertEqual(hu.brightness_for(PROPOSAL), 1.0)
 
-    def test_every_screen_fits_the_panel(self):
+
+class LegibilityTest(unittest.TestCase):
+    """ISC-80, as the firmware lays each screen out."""
+
+    def test_no_text_is_smaller_than_the_size_read_without_glasses(self):
+        self.assertEqual((hu.SMALL, logic.SMALL), (34, 34))
         for name, st in EVERY_STATE.items():
             with self.subTest(name):
-                msg = json.loads(hu.encode(hu.screen_message(hu.screen_for(st))))
-                self.assertLessEqual(logic.body_height(msg, measure), logic.HEIGHT - 2 * logic.BAR)
-                for op in logic.layout(msg, measure):
-                    if op[0] == "text":
-                        _, x, baseline, text, size, _, bold = op
-                        self.assertGreaterEqual(x, logic.MARGIN, text)
-                        self.assertLessEqual(x + measure(text, size, bold), logic.WIDTH - logic.MARGIN, text)
-                        self.assertTrue(0 < baseline <= logic.HEIGHT, text)
+                self.assertGreaterEqual(min(size for _, _, _, size in drawn(st)), 34)
+
+    def test_every_screen_fits_the_panel_with_nothing_overlapping(self):
+        for name, st in EVERY_STATE.items():
+            with self.subTest(name):
+                boxes = []
+                for x, baseline, text, size in drawn(st):
+                    box = (x, baseline - 0.67 * size, x + measure(text, size), baseline + 0.2 * size, text)
+                    self.assertTrue(0 <= box[0] and box[2] <= logic.WIDTH, box)
+                    self.assertTrue(0 <= box[1] and box[3] <= logic.HEIGHT, box)
+                    for other in boxes:
+                        apart = box[2] <= other[0] or other[2] <= box[0] or box[3] <= other[1] or other[3] <= box[1]
+                        self.assertTrue(apart, (text, other[4]))
+                    boxes.append(box)
+
+
+class NamesTest(unittest.TestCase):
+    def names(self, *names, **kw):
+        first, *others = (replace(MERLIN, name=n) for n in names)
+        return lines(hu.screen_for(replace(TWO_LISTINGS, proposal=first, same_frequency=tuple(others), **kw)))[2:-1]
+
+    def test_the_town_is_big_and_the_site_goes_under_it(self):
+        s = hu.screen_for(replace(PROPOSAL, proposal=RIDGE))
+        self.assertEqual(lines(s)[2:], ["Fernhollow", "Kestrel Butte", "+ 136.5"])
+        self.assertGreater(find(s, "Fernhollow").size, find(s, "Kestrel Butte").size)
+        self.assertEqual(self.names("Fernhollow - Twin Tanks - East Peak"), ["Fernhollow", "Twin Tanks - East Peak"])
+
+    def test_a_name_too_long_at_the_smallest_size_loses_its_last_words(self):
+        texts = [text for _, _, text, _ in drawn(EVERY_STATE["long names"])]
+        self.assertIn("Crooked Canyon", texts)
+        self.assertIn("Rocky Gate", texts)
+
+    def test_both_of_two_listings_are_named_however_long(self):   # ISC-19
+        self.assertEqual(self.names("Fernhollow - Kestrel Butte", "Scottsdale"), ["Fernhollow", "or Scottsdale"])
+        self.assertEqual(self.names("Merlin - Mt A", "Merlin - Mt B"), ["Merlin", "Mt A or Mt B"])
+        self.assertEqual(self.names("Merlin - Rattlesnake Butte", "Merlin - Highland Tower"),
+                         ["Rattlesnake Butte", "or Highland Tower"])
+        self.assertEqual(self.names("Merlin", "Merlin"), ["Merlin", "2 listings"])
+
+    def test_three_or_more_listings_are_counted(self):
+        self.assertEqual(self.names("Fernhollow", "Scottsdale", "Hugo"), ["Fernhollow", "or 2 others"])
 
 
 class OtherStatesTest(unittest.TestCase):
-    """States the pack didn't draw, built from its rules."""
+    """States Jet didn't see drawn, built from the same rules."""
 
-    def test_status_line_faults(self):
-        s = hu.screen_for(state(Phase.WATCHING, health=Health(None, Link.LOST, Sdr.FAULT)))
-        self.assertEqual([(x.text, x.colour) for x in s.status],
-                         [("NO GPS", RED), ("NO RADIO", AMBER), ("SDR FAULT", RED)])
-        s = hu.screen_for(state(Phase.WATCHING, health=replace(HEALTHY, sdr=Sdr.BLINDED)))
-        self.assertEqual((s.status[2].text, s.status[2].colour), ("SDR BLINDED", AMBER))
+    def test_the_worst_fault_shows_and_nothing_shows_when_all_is_well(self):   # ISC-36
+        def heading(**health):
+            s = hu.screen_for(replace(WATCHING, health=replace(HEALTHY, **health)))
+            return s.texts[0].text, s.texts[0].colour
+        self.assertEqual(heading(), ("WATCHING", SOFT))
+        self.assertEqual(heading(radio=Link.LOST), ("NO RADIO", AMBER))
+        self.assertEqual(heading(radio=Link.LOST, sdr=Sdr.BLINDED), ("SDR BLINDED", AMBER))
+        self.assertEqual(heading(radio=Link.LOST, sdr=Sdr.NONE), ("NO SDR", AMBER))
+        self.assertEqual(heading(radio=Link.LOST, sdr=Sdr.FAULT), ("SDR FAULT", RED))
+        self.assertEqual(heading(gps_fix_age_s=None, sdr=Sdr.FAULT), ("NO GPS", RED))
+        self.assertEqual(heading(gps_fix_age_s=0.0, gps_bench=True), ("BENCH POS", AMBER))
 
-    def test_an_unconfirmed_tone_is_shown_as_listed_and_not_set(self):
-        s = hu.screen_for(replace(PROPOSAL, proposal=replace(GRANTS_PASS, tone_confirmed=False)))
-        self.assertEqual(lines(s)[3], "Listed tone 136.5 heard on 2 of 2 trips")
-        self.assertEqual(s.note.text, "Accept tunes it, no tone")
-        tuned = hu.screen_for(replace(TUNED, proposal=replace(GRANTS_PASS, tone_confirmed=False)))
-        self.assertEqual(lines(tuned)[3], "No tone set")
+    def test_a_fault_takes_the_site_line(self):
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["proposal, SDR fault"])),
+                         ["12 mi", "147.250", "Fernhollow", "SDR FAULT", "+ 136.5"])
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["not yet, SDR fault"]))[-1], "SDR FAULT")
+        both = replace(COLLECT, proposal=RIDGE, health=replace(NO_RADIO, sdr=Sdr.BLINDED))
+        self.assertEqual(lines(hu.screen_for(both)),
+                         ["NO RADIO | 12 mi", "147.250", "Fernhollow", "SDR BLINDED", "+ 136.5"])
+
+    def test_an_unconfirmed_tone_is_not_set(self):   # ISC-32
+        unconfirmed = replace(GRANTS_PASS, tone_confirmed=False)
+        self.assertEqual(lines(hu.screen_for(replace(PROPOSAL, proposal=unconfirmed)))[-1], "+ no tone")
+        self.assertEqual(lines(hu.screen_for(replace(TUNED, proposal=unconfirmed)))[-1], "+ no tone")
+        self.assertEqual(lines(hu.screen_for(replace(COLLECT, proposal=unconfirmed)))[-1], "+ 136.5?")   # by hand
+        picked = replace(unconfirmed, tone_set_unconfirmed=True)   # ISC-78
+        s = hu.screen_for(replace(TUNED, proposal=picked))
+        self.assertEqual(lines(s)[-2:], ["not confirmed", "+ 136.5 set"])
 
     def test_tuned_on_a_shared_frequency_or_d_star(self):
-        self.assertEqual(lines(hu.screen_for(EVERY_STATE["tuned, two listings"]))[2:], ["Merlin or Hugo", "No tone set"])
-        self.assertEqual(lines(hu.screen_for(EVERY_STATE["tuned, d-star"]))[3], "DV and routing set")
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["tuned, two listings"]))[2:], ["Merlin or Hugo", "+ no tone"])
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["tuned, d-star"]))[-1], "D-STAR set")
 
-    def test_collect_mode_d_star_and_no_position(self):
-        s = hu.screen_for(EVERY_STATE["collect, d-star"])
-        self.assertEqual(lines(s)[3], "KX0RPT B offset 5 MHz")
-        self.assertEqual(s.note.text, "Dial it in by hand")
-        self.assertNotIn("Sub stays where it is.", lines(hu.screen_for(EVERY_STATE["collect, no position"])))
+    def test_by_hand_shows_what_has_to_be_dialed(self):   # ISC-55
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["collect, d-star"])),
+                         ["NO RADIO | 22 mi", "443.950", "Ashland", "KX0RPT B", "+ D-STAR"])
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["collect, two listings"]))[2:],
+                         ["Fernhollow +1", "136.5 or 131.8", "+ tone?"])
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["collect, no position"]))[-1], "NO RADIO")
 
     def test_words_for_odd_values(self):
         simplex = target("KX0 Simplex", 146.520, 146.520, 0.4, tone=None, trips=1, heard=1)
-        s = hu.screen_for(replace(COLLECT, proposal=simplex))
-        self.assertEqual(lines(s)[:2], ["AHEAD · 0 MI", "146.520"])
-        self.assertEqual(lines(s)[3], "No tone simplex")
+        self.assertEqual(lines(hu.screen_for(replace(COLLECT, proposal=simplex))),
+                         ["NO RADIO | 0 mi", "146.520", "KX0 Simplex", "no tone"])
         dcs = hu.screen_for(replace(PROPOSAL, proposal=replace(GRANTS_PASS, tone="D023", output_hz=446_006_250,
-                                                                          input_hz=451_006_250)))
-        self.assertEqual(lines(dcs)[1:4:2], ["446.00625 +", "DCS 023 heard on 2 of 2 trips"])
-        once = hu.screen_for(replace(PROPOSAL, proposal=replace(GRANTS_PASS, heard_trips=1, trips=1)))
-        self.assertEqual(lines(once)[3], "Tone 136.5 heard on 1 of 1 trip")
-        self.assertEqual(lines(hu.screen_for(EVERY_STATE["not yet, just transmitted"]))[1], "You just transmitted")
-        self.assertEqual(lines(hu.screen_for(EVERY_STATE["watching, nothing ahead"])), ["WATCHING", "Nothing better ahead"])
-        self.assertEqual(lines(hu.screen_for(replace(COUNTDOWN, countdown_s=60)))[2], "1:00")
+                                                               input_hz=451_006_250)))
+        self.assertEqual(lines(dcs)[1::2], ["446.00625", "+ DCS 023"])
+        nowhere = hu.screen_for(replace(PROPOSAL, proposal=replace(GRANTS_PASS, distance_m=None)))
+        self.assertEqual(lines(nowhere)[0], "147.250")
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["not yet, just transmitted"]))[1], "You transmitted")
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["watching, nothing ahead"])), ["WATCHING", "Nothing ahead"])
+        self.assertEqual(lines(hu.screen_for(replace(COUNTDOWN, countdown_s=60)))[1], "1:00")
+        self.assertEqual(lines(hu.screen_for(EVERY_STATE["countdown, radio lost"]))[0], "No radio. Off in")
         start = hu.screen_for(EVERY_STATE["starting, nothing ready"])
-        self.assertEqual(lines(start)[1:], ["Listings 1 repeater", "SDR not found", "Radio not connected",
-                                            "GPS waiting for a fix"])
-
-    def test_three_or_more_listings_on_one_frequency(self):
-        third = replace(HUGO, name="KX0 Third", tone="88.5")
-        fourth = replace(HUGO, name="KX0 Fourth", tone=None)
-        s = hu.screen_for(replace(TWO_LISTINGS, same_frequency=(HUGO, third, fourth)))
-        self.assertEqual(lines(s)[0], "AHEAD · 9 MI · FOUR LISTINGS")
-        self.assertEqual(lines(s)[2:6], ["Merlin · tone 100.0", "Hugo · tone 131.8", "KX0 Third · tone 88.5",
-                                         "and 1 more"])
+        self.assertEqual(lines(start)[1:], ["SDR | not found", "Radio | none", "GPS | waiting"])
+        bench = hu.screen_for(replace(STARTING, health=replace(HEALTHY, gps_fix_age_s=0.0, gps_bench=True)))
+        self.assertEqual(lines(bench)[-1], "GPS | bench")
+        for age, words in ((None, "yet"), (119.0, "for 119 s"), (150.0, "for 2 min")):
+            gone = replace(NO_POSITION, health=replace(HEALTHY, gps_fix_age_s=age))
+            self.assertEqual(lines(hu.screen_for(gone))[1], words)
 
     def test_a_proposal_screen_without_a_proposal_is_refused(self):
         with self.assertRaises(ValueError):
@@ -285,8 +326,8 @@ class OtherStatesTest(unittest.TestCase):
 
 
 class CornerRuleTest(unittest.TestCase):
-    """ISC-71: a corner names what its button does, and an empty corner means
-    the button does nothing. Quiet and Power carry their names on the panel,
+    """ISC-71: a corner's label names what its button does, and a corner with
+    no label means the button does nothing. Quiet and Power carry their names on the panel,
     so their corners are labelled only when they do something else."""
 
     def test_every_state(self):
@@ -454,7 +495,7 @@ class FakeVector:
     own units, which the converter shrinks to fit a fixed box."""
 
     def __init__(self, display):
-        self.display, self.size, self.path = display, None, None
+        self.display, self.size = display, None
         self.placed, self.letter_spacing, self.word_spacing = [], 95, 200   # PicoVector's defaults
 
     def set_font_letter_spacing(self, percent):
@@ -467,18 +508,18 @@ class FakeVector:
         pass
 
     def set_font(self, path, size):
-        self.path, self.size = path, size
+        self.size = size
         return True
 
     def set_font_size(self, size):
         self.size = size
 
     def measure_text(self, text, x=0, y=0, angle=None):
-        return 0, -0.7 * self.size, len(text) * 0.55 * self.size, 0.7 * self.size
+        return 0, 0, len(text) * 0.38 * self.size, 0.5 * self.size
 
     def text(self, text, x, y, angle=None, max_width=0, max_height=0):
         self.display.drawn.append((text, self.display.pen))
-        self.placed.append((text, x, y, self.size, "bold" in self.path.lower()))
+        self.placed.append((text, x, y, self.size))
 
 
 FAKE_HARDWARE = {
@@ -500,11 +541,10 @@ class Rig:
 
     def __init__(self, main, fonts):
         with tempfile.TemporaryDirectory() as tmp:
-            regular, bold = Path(tmp, "regular.af"), Path(tmp, "bold.af")
+            font = Path(tmp, "bold.af")
             if fonts:
-                regular.touch()
-                bold.touch()
-            with mock.patch.multiple(main, FONT_REGULAR=str(regular), FONT_BOLD=str(bold)), \
+                font.touch()
+            with mock.patch.object(main, "FONT", str(font)), \
                     mock.patch.dict(sys.modules, FAKE_HARDWARE):
                 self.panel = main.Panel()
         self.lights = main.Lights()
@@ -545,7 +585,7 @@ class FirmwareTest(unittest.TestCase):
         rig = Rig(self.main, fonts=True)
         rig.run(4500)
         self.assertEqual(rig.received(), [Hello(logic.VERSION)] * 3)
-        self.assertCountEqual(rig.texts(), ["Repeater Scout", "STARTING"])
+        self.assertCountEqual(rig.texts(), ["Repeater Scout", "Starting"])
         rig.send(hu.brightness_message(1.0))
         rig.run(5000)
         self.assertEqual(len(rig.sent), 3)
@@ -606,35 +646,33 @@ class FirmwareTest(unittest.TestCase):
         self.assertEqual(rig.texts().count("CANCEL"), 4)
         self.assertEqual([p.duty for p in rig.lights.pwms], [0, 0, 0, 0])
 
-    def test_without_the_font_files_the_bitmap_font_draws_ascii(self):
+    def test_without_the_font_file_the_bitmap_font_draws_ascii(self):
         rig = Rig(self.main, fonts=False)
-        rig.send(hu.screen_message(hu.screen_for(PROPOSAL)))
+        rig.send(hu.screen_message(hu.screen_for(WATCHING)))
         rig.run(10)
-        self.assertIn("AHEAD - 12 MI", rig.texts())
-        self.assertIn("SKIP - 2 more", rig.texts())
+        self.assertIn("146.840 -", rig.texts())
 
     def test_text_sits_on_its_baseline_at_the_design_size_and_spacing(self):
         rig = Rig(self.main, fonts=True)
         vector = rig.panel.vector
         screen = logic.parse_command(hu.encode(hu.screen_message(hu.screen_for(PROPOSAL))).strip())
         rig.panel.draw(screen)
-        # Atkinson Hyperlegible's converted files draw a 1000-unit em this much too small
-        want = [(text, x, baseline, round(size * (1.3929 if bold else 1.3002)), bold)
-                for kind, x, baseline, text, size, _, bold in
+        # the converted font file draws a 1000-unit em 1.3929 times too small
+        want = [(text, x, baseline, round(size * 1.3929)) for _, x, baseline, text, size, _ in
                 (op for op in logic.layout(screen, rig.panel.measure) if op[0] == "text")]
         self.assertEqual(vector.placed, want)
-        self.assertIn(("147.250", 84), [(text, size) for text, _, _, size, _ in vector.placed])
+        self.assertIn(("147.250", hu.FREQUENCY, 109), [(text, y, size) for text, _, y, size in vector.placed])
         self.assertEqual((vector.letter_spacing, vector.word_spacing), (100, 100))
 
-    def test_font_files_the_board_cannot_read_fall_back_to_the_bitmap_font(self):
-        # set_font() returns False for them, and the board hangs if it then draws
+    def test_a_font_file_the_board_cannot_read_falls_back_to_the_bitmap_font(self):
+        # set_font() returns False for it, and the board hangs if it then draws
         with mock.patch.object(FakeVector, "set_font", lambda self, path, size: False), \
                 mock.patch.object(FakeVector, "text", side_effect=AssertionError("drew with no font")), \
                 mock.patch.object(FakeVector, "measure_text", side_effect=AssertionError("measured with no font")):
             rig = Rig(self.main, fonts=True)
             rig.send(hu.screen_message(hu.screen_for(PROPOSAL)))
             rig.run(10)
-        self.assertIn("AHEAD - 12 MI", rig.texts())
+        self.assertIn("147.250", rig.texts())
 
     def test_the_bench_buzzer_script_plays_each_rhythm(self):
         sleeps = []

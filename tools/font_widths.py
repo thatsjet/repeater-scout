@@ -1,11 +1,11 @@
 """Writes tests/fixtures/atkinson_widths.json: the advance width of each
-character in headunit/font-characters.txt (the characters the board's fonts
-carry) in Atkinson Hyperlegible Regular and Bold. tests/test_headunit.py
+character in headunit/font-characters.txt (the characters the board's font
+carries) in Atkinson Hyperlegible Bold. tests/test_headunit.py
 measures text with it to check that every screen fits the 320x240 panel.
 
-Usage: python3 tools/font_widths.py AtkinsonHyperlegible-Regular.ttf AtkinsonHyperlegible-Bold.ttf
+Usage: python3 tools/font_widths.py AtkinsonHyperlegible-Bold.ttf
 
-The fonts are on Google Fonts (OFL). Standard library only: this reads just
+The font is on Google Fonts (OFL). Standard library only: this reads just
 the TrueType tables it needs (head, hhea, hmtx and a format 4 cmap).
 """
 
@@ -65,15 +65,10 @@ def widths(path: Path) -> tuple[int, dict[str, int]]:
 
 
 def main() -> None:
-    regular, bold = (Path(p) for p in sys.argv[1:3])
-    upem, regular_widths = widths(regular)
-    bold_upem, bold_widths = widths(bold)
-    if upem != bold_upem:
-        raise ValueError("the two fonts have different units per em")
+    upem, bold = widths(Path(sys.argv[1]))
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps({"font": "Atkinson Hyperlegible 1.006", "units_per_em": upem,
-                               "regular": regular_widths, "bold": bold_widths},
-                              ensure_ascii=False, indent=1) + "\n")
+                               "bold": bold}, ensure_ascii=False, indent=1) + "\n")
     print(f"wrote {OUT} ({len(CHARS)} characters)")
 
 

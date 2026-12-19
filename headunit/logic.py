@@ -9,18 +9,19 @@ Plain Python that MicroPython also runs: no dataclasses, enums or typing.
 import json
 import math
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 WIDTH = 320
 HEIGHT = 240
-MARGIN = 12       # px, left and right
-BAR = 30          # px, the top and bottom bars that hold the corner labels
-ASCENT = 0.8      # a line's baseline sits this far down its height
-CAP = 0.7         # capital letters' height, as a fraction of the font size
+MARGIN = 8        # px, left and right
+SMALL = 34        # the smallest font size allowed; scout/headunit.py's SMALL (ISC-80)
+TOP = 30          # the baselines of the corner labels
+BOTTOM = 228
+CAP = 0.67        # capital letters' height, as a fraction of the font size
 
 HOLD_MS = 3000    # a press still down this long is reported then; scout/headunit.py acts on it (ISC-37)
 DEBOUNCE_MS = 20
-MAX_LINE = 8192   # bytes; a screen message is about 2 KB
+MAX_LINE = 8192   # bytes; a screen message is under 1 KB
 
 # The four arcade buttons: name, switch GPIO (pulled up, so a press reads
 # low), LED GPIO, and the screen corner beside it. These are slots 1, 2, 4 and
@@ -161,11 +162,14 @@ def _is_colour(c):
             and all(ch in "0123456789abcdefABCDEF" for ch in c[1:]))
 
 
-def _check_span(s):
-    _check(type(s) is dict and type(s.get("text")) is str and _is_int(s.get("size"), 4, 160)
-           and _is_colour(s.get("colour")) and type(s.get("bold")) is bool
-           and _is_int(s.get("gap"), 0, WIDTH) and (s.get("x") is None or _is_int(s.get("x"), 0, WIDTH)),
-           "span")
+def _check_label(s):
+    _check(type(s) is dict and type(s.get("text")) is str and _is_colour(s.get("colour")), "label")
+
+
+def _check_text(s):
+    _check_label(s)
+    _check(_is_int(s.get("size"), SMALL, 160) and _is_int(s.get("y"), 0, HEIGHT)
+           and s.get("align") in ("left", "right", "center"), "text")
 
 
 def parse_command(line):
@@ -176,20 +180,12 @@ def parse_command(line):
     _check(type(msg) is dict, "message")
     kind = msg.get("type")
     if kind == "screen":
-        _check(type(msg.get("status")) is list and type(msg.get("corners")) is dict
-               and type(msg.get("body")) is list, "screen")
-        for span in msg["status"]:
-            _check_span(span)
+        _check(type(msg.get("corners")) is dict and type(msg.get("texts")) is list, "screen")
         for name in msg["corners"]:
             _check(name in BUTTON_NAMES, "corner")
-            _check_span(msg["corners"][name])
-        for line_ in msg["body"]:
-            _check(type(line_) is dict and _is_int(line_.get("gap"), 0, HEIGHT)
-                   and type(line_.get("spans")) is list and len(line_["spans"]) > 0, "line")
-            for span in line_["spans"]:
-                _check_span(span)
-        if msg.get("note") is not None:
-            _check_span(msg["note"])
+            _check_label(msg["corners"][name])
+        for text in msg["texts"]:
+            _check_text(text)
     elif kind == "lights":
         for name in BUTTON_NAMES:
             _check(msg.get(name) in LIGHT_MODES, "light")
@@ -230,184 +226,73 @@ def rgb(colour):
 # --- Layout ------------------------------------------------------------------
 #
 # layout() turns a screen message into draw operations:
-#   ("text", x, baseline, text, size, colour, bold)
+#   ("text", x, baseline, text, size, colour)
 #   ("tri", (x1, y1, x2, y2, x3, y3), colour)
-# measure(text, size, bold) gives a text's width in px; on the Pico it's the
-# font's own measurement.
+# measure(text, size) gives a text's width in px; on the Pico it's the font's
+# own measurement.
 
-ICONS = ("✓",)   # drawn as shapes, since the font may not have them
-
-
-def _width(span, measure):
-    if span["text"] in ICONS:
-        return span["size"]
-    return measure(span["text"], span["size"], span["bold"])
+ARROW_W = 12      # px
+ARROW_H = 18
+ARROW_EDGE = 2    # px from the screen's edge to the arrow's tip
+LABEL_X = 18      # px from the screen's edge to a label's text
 
 
-def _emit(ops, span, x, baseline):
-    if span["text"] == "✓":
-        _check_mark(ops, x, baseline, span["size"], span["colour"])
-    else:
-        ops.append(("text", x, baseline, span["text"], span["size"], span["colour"], span["bold"]))
+def fit(text, size, width, measure):
+    """(text, size) to draw so it's no wider than width: smaller, down to
+    SMALL, and then without its last words."""
+    w = measure(text, size)
+    if w > width:
+        size = max(SMALL, size * width // w)
+        while size > SMALL and measure(text, size) > width:
+            size -= 1
+        while " " in text and measure(text, size) > width:
+            text = text[:text.rindex(" ")].rstrip(" -/")
+    return text, size
 
 
-def _stroke(ops, a, b, half, colour):
-    """A thick line from a to b, as two triangles."""
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.sqrt(dx * dx + dy * dy)
-    nx, ny = -dy / length * half, dx / length * half
-    p1 = (int(a[0] + nx), int(a[1] + ny))
-    p2 = (int(b[0] + nx), int(b[1] + ny))
-    p3 = (int(b[0] - nx), int(b[1] - ny))
-    p4 = (int(a[0] - nx), int(a[1] - ny))
-    ops.append(("tri", p1 + p2 + p3, colour))
-    ops.append(("tri", p1 + p3 + p4, colour))
-
-
-def _check_mark(ops, x, baseline, size, colour):
-    """The pack's check: M5 16 L12 23 L25 8 in a 30-unit box, stroke 4."""
-    k = size / 30
-    top = baseline - size * 0.85
-
-    def at(px, py):
-        return (x + px * k, top + py * k)
-
-    half = max(1.0, 2 * k)
-    _stroke(ops, at(5, 16), at(12, 23), half, colour)
-    _stroke(ops, at(12, 23), at(25, 8), half, colour)
-
-
-def _corner(ops, span, side, middle, measure):
-    """A corner label with an arrow pointing out at its button."""
-    size = span["size"]
-    aw, ah = size * 6 // 10, size * 8 // 10
-    baseline = middle + int(size * CAP / 2 + 0.5)
+def _corner(ops, label, place, measure):
+    """A button's label, with an arrow pointing out at the button."""
+    vertical, side = place.split(" ")
+    baseline = TOP if vertical == "top" else BOTTOM
+    middle = baseline - int(SMALL * CAP / 2 + 0.5)
     if side == "left":
-        ax = MARGIN
-        ops.append(("tri", (ax, middle, ax + aw, middle - ah // 2, ax + aw, middle + ah // 2), span["colour"]))
-        x = ax + aw + size // 3
+        tip, base, x = ARROW_EDGE, ARROW_EDGE + ARROW_W, LABEL_X
     else:
-        ax = WIDTH - MARGIN
-        ops.append(("tri", (ax, middle, ax - aw, middle - ah // 2, ax - aw, middle + ah // 2), span["colour"]))
-        x = ax - aw - size // 3 - measure(span["text"], size, span["bold"])
-    ops.append(("text", x, baseline, span["text"], size, span["colour"], span["bold"]))
-
-
-def _run(ops, spans, x, middle, measure):
-    """Spans in a row from x, centred on the bar's middle."""
-    size = max(s["size"] for s in spans)
-    baseline = middle + int(size * CAP / 2 + 0.5)
-    for i, s in enumerate(spans):
-        if i:
-            x += s["gap"]
-        _emit(ops, s, x, baseline)
-        x += _width(s, measure)
-
-
-def _run_width(spans, measure):
-    return sum(_width(s, measure) for s in spans) + sum(s["gap"] for s in spans[1:])
-
-
-def _wrap(text, size, bold, width, measure):
-    lines = []
-    current = ""
-    for word in text.split(" "):
-        trial = word if not current else current + " " + word
-        if current and measure(trial, size, bold) > width:
-            lines.append(current)
-            current = word
-        else:
-            current = trial
-    lines.append(current)
-    return lines
-
-
-def _rows(body, measure):
-    """Each body line as rows of (gap above, height, [(x, span)]); a line of
-    one span wraps onto as many rows as it needs."""
-    rows = []
-    for line in body:
-        spans = line["spans"]
-        if len(spans) == 1 and spans[0].get("x") is None and spans[0]["text"] not in ICONS:
-            s = spans[0]
-            pieces = _wrap(s["text"], s["size"], s["bold"], WIDTH - 2 * MARGIN, measure)
-            for i, text in enumerate(pieces):
-                piece = dict(s)
-                piece["text"] = text
-                rows.append((line["gap"] if i == 0 else s["size"] // 6, s["size"], [(MARGIN, piece)]))
-            continue
-        placed = []
-        x = MARGIN
-        for i, s in enumerate(spans):
-            if s.get("x") is not None:
-                x = MARGIN + s["x"]
-            elif i:
-                x += s["gap"]
-            placed.append((x, s))
-            x += _width(s, measure)
-        rows.append((line["gap"], max(s["size"] for s in spans), placed))
-    return rows
-
-
-def body_height(screen, measure):
-    rows = _rows(screen["body"], measure)
-    return sum(gap + height for gap, height, _ in rows) - (rows[0][0] if rows else 0)
+        tip, base = WIDTH - ARROW_EDGE, WIDTH - ARROW_EDGE - ARROW_W
+        x = WIDTH - LABEL_X - measure(label["text"], SMALL)
+    ops.append(("tri", (tip, middle, base, middle - ARROW_H // 2, base, middle + ARROW_H // 2), label["colour"]))
+    ops.append(("text", x, baseline, label["text"], SMALL, label["colour"]))
 
 
 def layout(screen, measure):
-    """The draw operations for a screen message. Accept and Quiet label the
-    top corners, Skip and Power the bottom ones. The status line takes the top
-    right when Quiet's corner is blank, and the note takes the first free
-    bottom corner."""
+    """The draw operations for a screen message."""
     ops = []
-    corner = {}
     for name, _, _, place in BUTTONS:
         if name in screen["corners"]:
-            corner[place] = screen["corners"][name]
-
-    top, bottom = BAR // 2, HEIGHT - BAR // 2
-    if "top left" in corner:
-        _corner(ops, corner["top left"], "left", top, measure)
-    if "top right" in corner:
-        _corner(ops, corner["top right"], "right", top, measure)
-    elif screen["status"]:
-        _run(ops, screen["status"], WIDTH - MARGIN - _run_width(screen["status"], measure), top, measure)
-    if "bottom left" in corner:
-        _corner(ops, corner["bottom left"], "left", bottom, measure)
-    if "bottom right" in corner:
-        _corner(ops, corner["bottom right"], "right", bottom, measure)
-    note = screen.get("note")
-    if note and "bottom left" not in corner:
-        _run(ops, [note], MARGIN, bottom, measure)
-    elif note and "bottom right" not in corner:
-        _run(ops, [note], WIDTH - MARGIN - _width(note, measure), bottom, measure)
-
-    rows = _rows(screen["body"], measure)
-    y = BAR + (HEIGHT - 2 * BAR - body_height(screen, measure)) // 2
-    for i, (gap, height, placed) in enumerate(rows):
-        if i:
-            y += gap
-        baseline = y + int(height * ASCENT + 0.5)
-        for x, s in placed:
-            _emit(ops, s, x, baseline)
-        y += height
+            _corner(ops, screen["corners"][name], place, measure)
+    for s in screen["texts"]:
+        text, size = fit(s["text"], s["size"], WIDTH - 2 * MARGIN, measure)
+        x = MARGIN
+        if s["align"] != "left":
+            x = WIDTH - MARGIN - measure(text, size)
+            if s["align"] == "center":
+                x = (x + MARGIN) // 2
+        ops.append(("text", x, s["y"], text, size, s["colour"]))
     return ops
 
 
 # --- Screens the head unit draws on its own ----------------------------------
 
-def span(text, size, colour="#FFFFFF", bold=True, gap=8, x=None):
-    return {"text": text, "size": size, "colour": colour, "bold": bold, "gap": gap, "x": x}
+def _text(text, y, size=SMALL, colour="#FFFFFF"):
+    return {"text": text, "y": y, "size": size, "colour": colour, "align": "left"}
 
 
-def screen(body, status=(), note=None):
-    """A screen message with no corner labels; body is [(gap, [span, ...])]."""
-    return {"type": "screen", "status": list(status), "corners": {},
-            "body": [{"gap": gap, "spans": spans} for gap, spans in body], "note": note}
+def _screen(*texts):
+    return {"type": "screen", "corners": {}, "texts": list(texts)}
 
 
-# Until the Pi first speaks: the starting screen's title.
-BOOT_SCREEN = screen([(0, [span("Repeater Scout", 22)])], status=[span("STARTING", 9, "#8F8F8F")])
+# Until the Pi first speaks.
+BOOT_SCREEN = _screen(_text("Repeater Scout", 105, 46), _text("Starting", 160, 46, "#BDBDBD"))
 
 # The five buzzer rhythms, for headunit/buzzer_test.py: name, rhythm, meaning,
 # ms on, off, on... A test keeps them equal to scout/headunit.py's RHYTHMS,
@@ -423,10 +308,7 @@ BENCH = (
 
 def bench_screen(i, plays):
     """The buzzer test's screen for rhythm i."""
-    _, rhythm, meaning, segments = BENCH[i]
-    return screen(
-        [(0, [span(rhythm.upper(), 14, "#FFB000")]),
-         (6, [span(meaning, 26)]),
-         (6, [span(" ".join(str(ms) for ms in segments) + " ms", 15, "#BDBDBD", bold=False)])],
-        status=[span("BUZZER TEST " + str(i + 1) + " OF " + str(len(BENCH)), 9, "#8F8F8F")],
-        note=span("Plays " + str(plays) + " times, then the next", 11, "#BDBDBD", bold=False))
+    _, rhythm, meaning, _ = BENCH[i]
+    return _screen(_text(rhythm, 60, 46, "#FFB000"), _text(meaning, 115, 46),
+                   _text("Plays " + str(plays) + " times", 180, colour="#BDBDBD"),
+                   _text(str(i + 1) + " of " + str(len(BENCH)), BOTTOM, colour="#BDBDBD"))
