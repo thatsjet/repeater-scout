@@ -201,9 +201,9 @@ The tests run on a Mac. They cover the Pi side, the firmware's logic under CPyth
 
 - **Reading distance.** Read every screen from the driver's seat, by day and at night (ISC-80).
 - **Colours and night brightness.** Check that amber and red read apart on the IPS panel, and that a backlight of 0.45 is comfortable at night.
-- **Button light levels.** Check `dim`, `pulse` and night brightness on the real LEDs at 3.3 V, and in sun. Check that changing Quiet's light (GP21) doesn't flicker the backlight, which shares its PWM slice.
+- **Button light levels.** All four LEDs light and pulse at 3.3 V (checked 2026-12-19). Check `dim` and night brightness by eye, and every light in sun. Check that changing Quiet's light (GP21) doesn't flicker the backlight, which shares its PWM slice.
 - **The buzzer.** Find out whether it's active or passive, then judge the five rhythms over music (ISC-40).
-- **Buttons.** Check that every switch reads, that the 20 ms debounce holds on the real switches, and that a 3 s Power hold reports once. The Pi doesn't act on that report yet, so the shutdown itself (ISC-37, ISC-38) waits for the Pi program.
+- **Buttons.** Checked 2026-12-19 on the Pico with jumper wires: all four switches read, 14 presses made exactly 14 reports, and Power held 2.4 s was a short press while 3 s was reported as a hold, once. Check the shutdown itself with the head unit on the Pi (ISC-37, ISC-38).
 - **Draw time.** A screen takes 0.08 to 0.10 s to draw (measured 2026-12-19 on 18 screens). Check that a press during a redraw still counts. Button reading and the light animation pause while the screen draws.
 - **USB serial.** Check that hello reaches the Pi, that long screen messages arrive whole, and that the buttons stay responsive while the Pi has the port open but isn't reading.
 - **Power draw.** Read the inline USB meter with the backlight full and every light lit. ISC-46 needs under 1 W.

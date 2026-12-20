@@ -412,6 +412,8 @@ GPIO (e.g. GP9) ---- LED +   (check the + mark on the button; an LED only lights
 GND ---------------- LED -
 ```
 
+On the back of the button, hold it so the maker's name on the grey switch reads upright. The two contacts above the name are the switch. The two below it are the LED: − on the left, + on the right, as the marks on the switch body show.
+
 PWM on that GPIO dims the LED at night. Six lit buttons add only about 40 mW.
 
 **Full-brightness option.** At 3.3 V the LEDs are dimmer than their 5 V rating (10 mA), and they may wash out in direct sun. If they do, power each LED from VBUS and switch it with a transistor. The same circuit is required for the red and yellow buttons, whose LEDs are in series and won't light at 3.3 V.
