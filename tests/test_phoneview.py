@@ -439,14 +439,16 @@ class PageRenderTest(unittest.TestCase):
             served = Served(Path(tmp) / "missing.pmtiles", static_root=static)
             served.state = state
             try:
-                out = subprocess.run(
-                    [find_chrome(), "--headless=new", "--no-first-run", "--no-default-browser-check",
-                     f"--user-data-dir={tmp}/profile", "--window-size=500,1000", "--virtual-time-budget=5000", "--dump-dom",
-                     f"http://127.0.0.1:{served.port}/"],
-                    capture_output=True, text=True, timeout=60, check=True)
+                return self.dump(tmp, served)
             finally:
                 served.close()
-        return out.stdout
+
+    def dump(self, tmp: str, served: Served) -> str:
+        return subprocess.run(
+            [find_chrome(), "--headless=new", "--no-first-run", "--no-default-browser-check",
+             f"--user-data-dir={tmp}/profile", "--window-size=500,1000", "--virtual-time-budget=5000", "--dump-dom",
+             f"http://127.0.0.1:{served.port}/"],
+            capture_output=True, text=True, timeout=60, check=True).stdout
 
     def test_a_proposal(self):
         dom = self.render(proposing())
@@ -465,6 +467,53 @@ class PageRenderTest(unittest.TestCase):
             self.assertIn(f">Tune {band}</button>", self.render(proposing() if band == "Sub" else tuned, tapped=11))
             self.assertIn(f">On {band} now · no tone set<", self.render(tuned, tapped=11))
             self.assertIn(f">Waiting: {band} is busy<", self.render(waiting, tapped=11))
+
+    def press_tune(self, ends: ScoutState | None, **waits) -> str:
+        """The page 5 s after Tune is pressed on an open card. `ends` is the
+        scout's state once it has the request, or None when it stays as it was.
+        waits: the page's own times to change, in ms."""
+        with tempfile.TemporaryDirectory() as tmp:
+            static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
+            script = (static / "app.js").read_text()
+            for name, ms in waits.items():
+                script, found = re.subn(rf"const {name} = \d+;", f"const {name} = {ms};", script)
+                self.assertEqual(found, 1, name)
+            (static / "app.js").write_text(script + """
+                localStorage.setItem(CODE_KEY, "123456");
+                const opened = setInterval(() => {
+                  if (!latest) return;
+                  clearInterval(opened);
+                  selectedId = 11;
+                  render();
+                  $("tune").click();
+                }, 50);
+            """)
+
+            def tune(listing_id):
+                served.state = ends or served.state
+                return 202, "Tuning."
+            served = Served(Path(tmp) / "missing.pmtiles", static_root=static, tuner=tune, pairing=Pairing("123456"))
+            try:
+                return self.dump(tmp, served)
+            finally:
+                served.close()
+
+    def test_a_finished_tune_says_so_then_closes_the_card(self):  # ISC-78
+        tuned = replace(proposing(), phase=Phase.TUNED)
+        shown = self.press_tune(tuned, TUNED_SHOW_MS=60_000)
+        self.assertIn(">✓ On Sub now</button>", shown)
+        self.assertRegex(shown, r'id="tune" class="tune done"')
+        self.assertNotRegex(shown, r'id="detail" class="detail" hidden')
+        closed = self.press_tune(tuned, TUNED_SHOW_MS=500)
+        self.assertRegex(closed, r'id="detail" class="detail" hidden')
+
+    def test_an_unfinished_tune_keeps_the_card_open_and_gives_up_in_time(self):  # ISC-78
+        self.assertIn(">Tuning…</button>", self.press_tune(None))
+        self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
+        waiting = replace(proposing(), phase=Phase.NOT_YET, not_yet_reason="band busy")
+        held = self.press_tune(waiting, TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
+        self.assertIn(">Waiting: Sub is busy<", held)
+        self.assertIn(">Tuning…</button>", held)
 
     def test_a_town_and_its_site_get_a_line_each(self):
         dom = self.render(replace(proposing(), targets_ahead=(replace(TARGETS[0], name="Testville - Sample Butte"),)))

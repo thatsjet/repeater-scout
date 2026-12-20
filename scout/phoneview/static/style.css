@@ -169,6 +169,8 @@ footer { font-size: 12px; font-weight: 400; color: var(--secondary); }
 .detail-close { position: absolute; top: 2px; right: 4px; width: 60px; height: 60px; border: 0; background: none; color: #ffffff; font-size: 44px; line-height: 1; }
 .tune, .pair button { border: 0; border-radius: 12px; background: var(--amber); color: #000000; }
 .tune { width: 100%; margin-top: 12px; padding: 16px; font-size: 32px; }
+.tune:disabled { background: var(--rule); color: #ffffff; opacity: 1; }
+.tune.done { background: var(--heard); color: #000000; }
 .pair { display: flex; gap: 10px; margin-top: 12px; }
 .pair input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--bg); color: #ffffff; }
 .pair button { padding: 12px 22px; }

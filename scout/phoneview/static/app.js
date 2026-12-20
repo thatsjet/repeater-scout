@@ -3,6 +3,9 @@
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;
+const TUNING_POLL_MS = 500;      // while a tune is under way, so its end shows promptly
+const TUNED_SHOW_MS = 2000;      // how long the card says it's tuned before it closes
+const TUNE_GIVE_UP_MS = 15000;   // a tune takes about 2 s, so by then something is wrong
 const LINK_LOST_MS = 10000;
 const MAX_ZOOM = 12;  // the offline map's most detailed zoom
 const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and fit() agree
@@ -34,6 +37,7 @@ let camera = null;      // { x, y, scale }: the last view, in web mercator world
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let selectedId = null;  // the repeater whose details are showing
 let tuneNote = null;    // { id, text }: what the last Tune press on that repeater came to
+let tuning = null;      // { id, since, doneAt }: the Tune press the card is still following
 let askingCode = false; // the card is asking for the pairing code
 let jumpedTo = null;
 
@@ -55,7 +59,9 @@ function current(now) {
 }
 
 function render() {
-  const v = current(performance.now());
+  const now = performance.now();
+  const v = current(now);
+  followTune(v, now);
   renderStatus(v);
   renderMap(v);
   renderDetail(v);
@@ -393,7 +399,7 @@ async function poll() {
     // Out of reach: render() says so once LINK_LOST_MS passes, and the next poll tries again.
   }
   render();
-  setTimeout(poll, POLL_MS);
+  setTimeout(poll, tuning ? TUNING_POLL_MS : POLL_MS);
 }
 
 // Pinch to zoom and drag to pan, by touch or mouse, and the wheel zooms. Once
@@ -490,9 +496,33 @@ function renderDetail(v) {
   const heard = (near?.heard_now ? "heard since scout started" : heardText(t.last_heard)) + times;
   $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
   $("detail-sub").textContent = subText(v, t.listing_id);
-  $("tune").textContent = `Tune ${v.band}`;
+  const mine = tuning !== null && tuning.id === t.listing_id;
+  const done = mine && tuning.doneAt !== null;
+  $("tune").textContent = done ? `✓ On ${v.band} now` : mine ? "Tuning…" : `Tune ${v.band}`;
+  $("tune").disabled = mine;
+  $("tune").classList.toggle("done", done);
   $("tune").hidden = v.radio !== "full" || askingCode;
   $("pair").hidden = !askingCode;
+}
+
+// Follows a Tune press to its end: says so when the band is on the repeater, then closes the card.
+// Waiting for the band to be quiet can take any time; hearing nothing at all can't.
+function followTune(v, now) {
+  if (!tuning) return;
+  const state = v.sub && v.sub.listing_id === tuning.id ? v.sub.state : null;
+  if (tuning.doneAt !== null) {
+    if (now - tuning.doneAt < TUNED_SHOW_MS) return;
+    if (selectedId === tuning.id) selectedId = null;
+    tuning = null;
+  } else if (state === "tuned") {
+    tuning.doneAt = now;
+    tuneNote = null;
+  } else if (state === "waiting") {
+    tuning.since = now;
+  } else if (now - tuning.since > TUNE_GIVE_UP_MS) {
+    tuneNote = { id: tuning.id, text: "Can't tell if it tuned. Check the radio, then try again." };
+    tuning = null;
+  }
 }
 
 // What the card says about the band Accept tunes: tuned or waiting for this repeater, or what the
@@ -531,7 +561,8 @@ function pressPair() {
 }
 
 async function sendTune(id, code) {
-  tuneNote = { id, text: "Tuning…" };
+  tuneNote = null;
+  tuning = { id, since: performance.now(), doneAt: null };
   render();
   try {
     const res = await fetch("api/tune", {
@@ -545,8 +576,12 @@ async function sendTune(id, code) {
       localStorage.removeItem(CODE_KEY);  // a wrong code isn't kept
       askingCode = true;
     }
-    tuneNote = { id, text: res.status === 403 ? "Wrong code. Try again." : message };
+    if (!res.ok) {
+      tuning = null;
+      tuneNote = { id, text: res.status === 403 ? "Wrong code. Try again." : message };
+    }
   } catch {
+    tuning = null;
     tuneNote = { id, text: "Scout didn't answer. Try again." };
   }
   render();
