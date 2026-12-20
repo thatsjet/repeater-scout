@@ -10,24 +10,27 @@ only if the last fix showed the truck slower than 5 mph, so losing the sky
 while driving never starts a countdown.
 
 A drive must have happened first: neither trigger applies until GPS fixes have
-shown the truck faster than 5 mph for 10 s running this session, so a Pi on
-the bench with its GPS attached never shuts itself down. A parked GPS's speed
-jitters (in a window the scout's read up to 4.1 mph in 3 minutes), so one
-reading over 5 mph isn't a drive. Any reading over 5 mph still cancels a
-countdown and restarts the parked time.
+shown the truck faster than 5 mph for a minute running, and 300 m from where
+that minute began. A GPS indoors can look like it's driving for a few seconds:
+on 2026-12-20 a jump of 73 m in a window passed the old test, 10 s over 5 mph,
+and the scout shut itself down on the bench 16 minutes later. Any reading over
+5 mph still cancels a countdown and restarts the parked time.
+
+With a bench position in the config, scout/core.py never asks this at all.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from scout.geo import MPS_PER_MPH
+from scout.geo import MPS_PER_MPH, distance_m
 from scout.position import Fix
 
 PARKED_S = 15 * 60
 COUNTDOWN_S = 60
 MOVING_MPS = 5 * MPS_PER_MPH
-DRIVE_S = 10
+DRIVE_S = 60
+DRIVE_M = 300
 
 
 @dataclass
@@ -39,7 +42,7 @@ class DriveEnd:
     _last_speed: float | None = None
     _countdown_ends: float | None = None
     _radio_dropped: bool = False
-    _fast_since: float | None = None  # first of the fixes running over 5 mph
+    _run_from: tuple[float, Fix] | None = None   # when and where the fixes running over 5 mph began
     _moved: bool = False              # has the truck driven this session?
     reason: str | None = None
 
@@ -64,11 +67,10 @@ class DriveEnd:
         if fix is not None and fix.speed_mps is not None:
             self._last_speed = fix.speed_mps
             if fix.speed_mps < self.moving_mps:
-                self._fast_since = None
+                self._run_from = None
             else:
-                if self._fast_since is None:
-                    self._fast_since = now
-                if now - self._fast_since >= DRIVE_S:
+                began, start = self._run_from = self._run_from or (now, fix)
+                if now - began >= DRIVE_S and distance_m(start.lat, start.lon, fix.lat, fix.lon) >= DRIVE_M:
                     self._moved = True
         moving = self._last_speed is not None and self._last_speed >= self.moving_mps
         if moving:

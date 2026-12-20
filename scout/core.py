@@ -80,6 +80,7 @@ class ScoutCore:
         self.proposer = Proposer(profile, listings, ProposerConfig(
             lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,
             propose_unconfirmed=p.propose_unconfirmed), coverage_m=coverage_m)
+        self._on_bench = bool(cfg.gps.bench_position)      # then no drive ever ends, whatever the GPS says
         self.drive_end = DriveEnd(parked_s=cfg.drive_end.parked_min * 60, countdown_s=cfg.drive_end.countdown_s)
         self.live = liveness(log.path)
         self.times_heard = TimesHeard(listings, coverage_m)
@@ -194,7 +195,7 @@ class ScoutCore:
             self._no_fix_announced = True
             buzz.append(Buzz.LOOK)                   # no fix at all since start (ISC-12)
 
-        event = self.drive_end.update(now, inp.fix)
+        event = None if self._on_bench else self.drive_end.update(now, inp.fix)
         if event == "countdown":
             buzz.append(Buzz.SHUTDOWN)
             self._countdown_buzz_at = now

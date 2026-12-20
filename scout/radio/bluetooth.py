@@ -7,10 +7,10 @@ radio is restarted. Linux's own serial device for Bluetooth, /dev/rfcomm0, was
 unreliable too. So this module holds the link, keeps it while rigctld comes and
 goes, and waits longer after each failed try.
 
-For an Icom, or another maker's radio that speaks CI-V, it also reads every CI-V frame on the way to the radio and passes
-only those on an allowed list. Anything else gets the radio's own "no good"
-from here, so no mistake in Scout or in Hamlib can key the transmitter
-(ISC-30). Other radios' bytes pass unread, and the fixed commands of
+For an Icom, or another maker's radio that speaks CI-V, it also reads every
+frame on the way to the radio and passes only those on an allowed list.
+Anything else gets the radio's own "no good" from here, so no mistake in Scout
+or in Hamlib can key the transmitter (ISC-30). Other radios' bytes pass unread, and the fixed commands of
 scout/radio/rigctld.py are the guard.
 """
 

@@ -21,7 +21,8 @@
 [gps]
 # For bench runs indoors, where the GPS may never get a fix: this position stands
 # in until the GPS's first fix of the session, and then never again. Observations
-# made there are logged with fix_time "bench". Leave it unset in the truck.
+# made there are logged with fix_time "bench". While it's set, the Pi never shuts
+# itself down at the end of a drive, so leave it unset in the truck.
 # bench_position = [40.0, -105.0]
 
 [sdr]

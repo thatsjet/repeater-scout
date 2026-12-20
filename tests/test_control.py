@@ -210,15 +210,20 @@ class SupervisorTest(unittest.TestCase):
         self.assertEqual((sup.mode, announced), (Mode.COLLECT, [10]))
 
 
-def fix(speed_mph):
-    return Fix(45.0, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0, 3)
+def fix(speed_mph, north_m=0.0):
+    return Fix(45.0 + north_m / 111_195, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0, 3)
+
+
+def driving(d, seconds, speed_mph=30, start=0):
+    """Feeds d one fix a second, moving north at that speed, through start + seconds."""
+    for t in range(seconds + 1):
+        d.update(start + t, fix(speed_mph, t * speed_mph * 0.44704))
 
 
 def driven():
-    """A DriveEnd that has seen the truck drive at 30 mph for the 12 s just past."""
+    """A DriveEnd that has seen the truck drive at 30 mph for the 2 minutes just past."""
     d = DriveEnd()
-    for t in range(-12, 0):
-        d.update(t, fix(30))
+    driving(d, 119, start=-120)
     return d
 
 
@@ -249,18 +254,43 @@ class DriveEndTest(unittest.TestCase):
 
     def test_a_parked_gps_jittering_past_5_mph_never_counts_down(self):
         # Parked in a window, the scout's GPS read up to 4.1 mph. Single readings
-        # and bursts under 10 s over 5 mph, all night, aren't a drive.
+        # and bursts over 5 mph, all night, aren't a drive.
         d = DriveEnd()
         noisy = lambda t: fix(8) if t == 60 or 4000 <= t < 4009 else fix(0)
         self.assertFalse([t for t in range(8 * 3600) if d.update(t, noisy(t))])
 
-    def test_ten_seconds_over_5_mph_is_a_drive(self):
-        for seconds, ends in ((9, False), (10, True)):
+    def counts_down_once_parked(self, d, start):
+        return "countdown" in [d.update(t, fix(0)) for t in range(start, start + 15 * 60 + 1)]
+
+    def test_a_minute_over_5_mph_is_a_drive(self):
+        for seconds, ends in ((59, False), (60, True)):
             d = DriveEnd()
-            for t in range(seconds + 1):
-                d.update(t, fix(30))
-            parked = [d.update(t, fix(0)) for t in range(seconds + 1, seconds + 1 + 15 * 60 + 1)]
-            self.assertEqual("countdown" in parked, ends, seconds)
+            driving(d, seconds)
+            self.assertEqual(self.counts_down_once_parked(d, seconds + 1), ends, seconds)
+
+    def test_a_drive_also_goes_somewhere(self):
+        # 60 s at 11 mph covers 295 m, and at 12 mph 322 m.
+        for mph, ends in ((11, False), (12, True)):
+            d = DriveEnd()
+            driving(d, 60, speed_mph=mph)
+            self.assertEqual(self.counts_down_once_parked(d, 61), ends, mph)
+        d = DriveEnd()
+        for t in range(600):                         # "moving" for 10 minutes without leaving the spot
+            d.update(t, fix(8, 40 * (t % 2)))
+        self.assertFalse(self.counts_down_once_parked(d, 600))
+
+    def test_a_gps_jump_on_the_bench_is_not_a_drive(self):
+        # 2026-12-20, 18:46 UTC: a GPS in a window jumped 73 m and was 51 m off 11 s later. Scout powered off at 19:02.
+        d = DriveEnd()
+        for t in range(40):
+            d.update(t, fix(0) if t < 10 or t >= 30 else fix(15, 73 - abs(t - 14) * 3))
+        self.assertFalse(self.counts_down_once_parked(d, 40))
+
+    def test_a_weak_first_fix_settling_is_not_a_drive(self):
+        d = DriveEnd()                               # the same morning's first fix was 435 m off
+        for t in range(20):
+            d.update(t, fix(40, 435 - t * 22))
+        self.assertFalse(self.counts_down_once_parked(d, 20))
 
     def test_a_spike_then_no_fix_is_not_a_drive(self):
         d = DriveEnd()

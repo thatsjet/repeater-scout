@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import geo  # noqa: E402
-from scout.config import Config  # noqa: E402
+from scout.config import Config, GpsConfig  # noqa: E402
 from scout.core import Inputs, ScoutCore  # noqa: E402
 from scout import headunit  # noqa: E402
 from scout.headunit import Action, Buzz, TuneTo  # noqa: E402
@@ -162,9 +162,9 @@ class StepTest(unittest.TestCase):
         return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None, 3)
 
     def drive_first(self):
-        """12 s at 30 mph up to t=0: a drive, so the drive-end shutdown applies."""
-        for t in range(-12, 0):
-            self.step(t, Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0, 3))
+        """90 s at 30 mph up to t=0: a drive, so the drive-end shutdown applies."""
+        for t in range(-90, 0):
+            self.step(t, Fix(44.6 + t * 13.4 / 111_195, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0, 3))
 
     def test_starting_then_no_position(self):  # ISC-12
         self.assertIs(self.step(0).state.phase, Phase.STARTING)
@@ -184,6 +184,15 @@ class StepTest(unittest.TestCase):
         self.assertIn(Buzz.SHUTDOWN, out.buzz)
         out = self.step(15 * 60 + 2, self.parked(0), self.press(out, headunit.Button.SKIP))
         self.assertIsNot(out.state.phase, Phase.COUNTDOWN)
+
+    def test_never_shuts_itself_down_with_a_bench_position_set(self):
+        at_bench = Config(gps=GpsConfig(bench_position=(44.6, -122.0)))
+        self.core = ScoutCore(at_bench, [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
+        self.drive_first()
+        outs = [self.step(t, self.parked(t)) for t in range(20 * 60)]
+        self.assertFalse([o for o in outs if o.halt or o.state.phase is Phase.COUNTDOWN])
+        shown = outs[-1]                             # holding Power still works
+        self.assertTrue(self.step(20 * 60, self.parked(20 * 60), self.press(shown, headunit.Button.POWER, 3000)).halt)
 
     def test_power_needs_a_3_s_hold(self):  # ISC-37, ISC-38
         shown = self.step(0, self.parked(0))
