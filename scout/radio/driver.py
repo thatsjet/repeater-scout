@@ -1,15 +1,17 @@
 """The interface every radio driver implements (ISC-67), and the one request
-Repeater Scout ever sends a radio: tune the Sub band to a repeater.
+Repeater Scout ever sends a radio: put a band on a repeater.
 
-There is deliberately no way to key the transmitter (ISC-30) and no way to
-touch the Main band (ISC-31): neither exists in this interface, so no caller
-can ask for it.
+There is deliberately no way to key the transmitter (ISC-30), and no way for a
+caller to pick the band: the operator's config does that once, when the driver
+is made (ISC-84). Unless they chose "main" there, the band they talk on is
+never written (ISC-31).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import Enum
 from typing import Protocol
 
 from scout.radio.profile import ListingLike, RadioProfile
@@ -18,9 +20,15 @@ _CTCSS = re.compile(r"\d{2,3}\.\d")
 _DCS = re.compile(r"D([0-7]{3})")
 
 
+class Tunes(Enum):
+    """Which of the radio's bands Accept puts on a repeater (ISC-84)."""
+    SECOND = "second"   # the one you aren't talking on; yours is given back unchanged
+    MAIN = "main"       # the one you talk on: your choice, or the only band the radio has
+
+
 @dataclass(frozen=True)
 class TuneRequest:
-    """Everything a radio needs to put its Sub band on one repeater."""
+    """Everything a radio needs to put one band on one repeater."""
     output_hz: int
     input_hz: int
     mode: str                        # FM, FM-N or DV (others as drivers add them)
@@ -76,23 +84,29 @@ class RadioState:
     """What a driver last learned from its radio. None means the radio
     doesn't report it, or hasn't yet."""
     link_up: bool
-    sub_hz: int | None = None
-    main_hz: int | None = None
-    sub_squelch_open: bool | None = None
+    tuned_hz: int | None = None          # the band Accept tunes, as last read
+    main_hz: int | None = None           # the band you talk on
+    squelch_open: bool | None = None     # on the band Accept tunes
     transmitting: bool | None = None
 
 
 class RadioDriver(Protocol):
-    """One supported radio. Methods are async: a driver talks to real hardware."""
+    """One supported radio. Methods are async: a driver talks to real hardware.
+
+    A driver lives as long as the service. It opens its own link, and opens it
+    again after a loss, so poll() is the only thing a caller needs to repeat."""
 
     profile: RadioProfile
+    tunes: Tunes
+    checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know (ISC-8)
+    reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 
     async def poll(self) -> RadioState:
         """Reads the radio's current state; link_up is False when it doesn't answer."""
         ...
 
-    async def tune_sub(self, request: TuneRequest) -> None:
-        """Puts the Sub band on the request's repeater. Raises RadioError on failure."""
+    async def tune(self, request: TuneRequest) -> None:
+        """Puts the band the operator chose on the request's repeater. Raises RadioError on failure."""
         ...
 
     async def close(self) -> None:
@@ -103,10 +117,18 @@ class RadioError(Exception):
     """The radio didn't do what was asked: no reply, a NAK, or a lost link."""
 
 
+class NoReply(RadioError):
+    """The radio didn't answer in time, or the link to it failed."""
+
+
+class Rejected(RadioError):
+    """The radio refused the command, or doesn't have it."""
+
+
 class RadioBusy(RadioError):
-    """The radio refused for now: it's transmitting, or Sub is receiving a
+    """The radio refused for now: it's transmitting, or the band is receiving a
     signal. The same request can be tried again once that passes."""
 
-    def __init__(self, message: str, reason: str = "sub busy"):
+    def __init__(self, message: str, reason: str = "band busy"):
         super().__init__(message)
-        self.reason = reason          # "transmitting" or "sub busy"
+        self.reason = reason          # "transmitting" or "band busy"

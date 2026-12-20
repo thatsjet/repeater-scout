@@ -116,6 +116,8 @@ class ScoutCore:
                 buzz.append(Buzz.LOOK)
             if event == "radio_lost":
                 self.drive_end.radio_dropped()
+            elif event == "radio_connected":
+                self.subband.link_returned()
 
         confirmed_ids = set()
         for c in inp.confirmations:
@@ -165,9 +167,13 @@ class ScoutCore:
             elif isinstance(action, TuneTo):
                 buzz += await self._tune_to(now, inp, action.listing_id)
 
-        if await self.subband.tick(now) is Outcome.TUNED:
+        outcome = await self.subband.tick(now)
+        if outcome is Outcome.TUNED:
             buzz.append(Buzz.TUNED)
             self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
+        elif outcome is Outcome.FAILED:
+            buzz.append(Buzz.LOOK)
+            self._pending = None
 
         proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, skip=skip, no_tone=self.tone_blocked)
         if proposal.changed and proposal.proposal is not None:
@@ -293,12 +299,12 @@ class ScoutCore:
         return ScoutState(
             phase=phase, mode=inp.mode,
             health=Health(gps_fix_age_s=inp.fix_age_s, radio=inp.link, sdr=inp.sdr,
-                          radio_name=self.profile.name.split()[-1] if inp.link is Link.OK else None,
+                          radio_name=self.profile.model if inp.link is Link.OK else None,
                           gps_bench=inp.fix is not None and inp.fix.bench),
             proposal=shown, same_frequency=proposal.same_frequency if phase is Phase.PROPOSING else (),
             more_candidates=proposal.more_candidates, targets_ahead=proposal.targets_ahead,
             position=None if fix is None else Position(fix.lat, fix.lon, fix.speed_mps, fix.track_deg),
-            countdown_s=self.drive_end.remaining(now), quiet=self.quiet, night=inp.night,
+            band=self.subband.band, countdown_s=self.drive_end.remaining(now), quiet=self.quiet, night=inp.night,
             not_yet_reason=self.subband.blocked(now) if phase is Phase.NOT_YET else None,
             listings_count=len(self.listings),
             nearby=() if fix is None else self._nearby(),

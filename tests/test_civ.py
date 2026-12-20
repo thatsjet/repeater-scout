@@ -1,7 +1,8 @@
 """Tests for the ID-5100A's CI-V driver: the frame codec against the Full
 Manual's byte layouts, the driver end to end against the CI-V simulator over a
 pseudo-terminal, link loss (ISC-7), and the anti-probes for transmit commands
-(ISC-30), Main-band writes (ISC-31) and UR call signs (ISC-65)."""
+(ISC-30), Main-band writes (ISC-31) and UR call signs (ISC-65), and tuning
+MAIN when the operator chose it (ISC-84)."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio import civ  # noqa: E402
 from scout.radio.civ_sim import SELECT, WRITE, Band, CivSimulator  # noqa: E402
-from scout.radio.driver import RadioError, TuneRequest  # noqa: E402
+from scout.radio.driver import RadioBusy, RadioError, TuneRequest, Tunes  # noqa: E402
 from scout.radio.id5100 import Cmd, ID5100Driver, dstar_field  # noqa: E402
 from scout.radio.serial_port import SerialPort  # noqa: E402
 
@@ -52,12 +53,12 @@ def writes_while_main(sim: CivSimulator, band: str) -> list[bytes]:
     return [r.payload for r in sim.log if r.kind == WRITE and r.main == band]
 
 
-def drive(scenario, **sim_settings) -> tuple[object, CivSimulator]:
+def drive(scenario, tunes=Tunes.SECOND, **sim_settings) -> tuple[object, CivSimulator]:
     """Runs scenario(sim, driver) against a fresh simulator over a
     pseudo-terminal, and returns its result and the simulator."""
     async def run():
         async with CivSimulator(**sim_settings) as sim:
-            driver = ID5100Driver(sim.path, reply_timeout=0.3)
+            driver = ID5100Driver(sim.path, reply_timeout=0.3, tunes=tunes)
             try:
                 return await scenario(sim, driver), sim
             finally:
@@ -68,18 +69,18 @@ def drive(scenario, **sim_settings) -> tuple[object, CivSimulator]:
 def tune(*requests):
     async def scenario(sim, driver):
         for request in requests:
-            await driver.tune_sub(request)
+            await driver.tune(request)
     return scenario
 
 
 def refused(request):
-    """A scenario that expects tune_sub to raise RadioError, and returns the error."""
+    """A scenario that expects tune to raise RadioError, and returns the error."""
     async def scenario(sim, driver):
         try:
-            await driver.tune_sub(request)
+            await driver.tune(request)
         except RadioError as e:
             return e
-        raise AssertionError("tune_sub didn't refuse")
+        raise AssertionError("tune didn't refuse")
     return scenario
 
 
@@ -241,25 +242,72 @@ class TuneTest(unittest.TestCase):
                             TuneRequest(146_000_000, 446_000_000, "FM"),
                             TuneRequest(440_100_000, 445_100_000, "DV", dv_rpt1="KX0-CCC B")):
                 with self.assertRaises(ValueError):
-                    await driver.tune_sub(request)
+                    await driver.tune(request)
 
         _, sim = drive(scenario)
         self.assertEqual(sim.log, [])
+
+
+class MainTest(unittest.TestCase):
+    """accept_tunes = "main": the band you talk on is the one tuned (ISC-84)."""
+
+    def test_every_kind_of_request_lands_on_main_and_sub_is_never_touched(self):
+        for main, other in (("A", "B"), ("B", "A")):
+            for request in EVERY_KIND:
+                bands = {"A": Band(146_520_000), "B": Band(446_000_000)}
+                _, sim = drive(tune(request), Tunes.MAIN, main=main, bands=copy.deepcopy(bands))
+                self.assertEqual((sim.main, sim.bands[main].hz, sim.bands[main].mode),
+                                 (main, request.output_hz, request.mode))
+                self.assertEqual(sim.bands[other], bands[other])
+                self.assertEqual([r for r in sim.log if r.kind == SELECT], [])
+                for r in sim.log:
+                    self.assertIsNone(forbidden(r.payload))
+
+    def test_it_sets_the_offset_and_tone_too(self):
+        _, sim = drive(tune(FM_TONE), Tunes.MAIN)
+        a = sim.bands["A"]
+        self.assertEqual((a.duplex, a.offset_hz, a.tone, a.ctcss_hz), ("DUP+", 600_000, 1, 136.5))
+
+    def test_single_watch_is_fine(self):
+        _, sim = drive(tune(FM_TONE), Tunes.MAIN, dualwatch=False)
+        self.assertEqual(sim.bands["A"].hz, 147_250_000)
+
+    def test_it_waits_for_mains_squelch_not_subs(self):  # ISC-8
+        def bands(busy):
+            return {"A": Band(146_520_000, squelch_open=busy == "A"), "B": Band(446_000_000, squelch_open=busy == "B")}
+        error, sim = drive(refused(FM_TONE), Tunes.MAIN, bands=bands("A"))
+        self.assertIsInstance(error, RadioBusy)
+        self.assertEqual([r for r in sim.log if r.kind == WRITE], [])
+        _, sim = drive(tune(FM_TONE), Tunes.MAIN, bands=bands("B"))
+        self.assertEqual(sim.bands["A"].hz, 147_250_000)
+
+    def test_it_waits_for_a_transmission_to_end(self):  # ISC-9
+        error, sim = drive(refused(FM_TONE), Tunes.MAIN, transmitting=True)
+        self.assertEqual(error.reason, "transmitting")
+        self.assertEqual([r for r in sim.log if r.kind == WRITE], [])
+
+    def test_poll_reads_the_band_itself(self):
+        async def scenario(sim, driver):
+            await driver.tune(FM_TONE)
+            sim.bands["A"].hz, sim.bands["A"].squelch_open = 146_460_000, True
+            return await driver.poll()
+        state, _ = drive(scenario, Tunes.MAIN)
+        self.assertEqual((state.main_hz, state.tuned_hz, state.squelch_open), (146_460_000, 146_460_000, True))
 
 
 class PollTest(unittest.TestCase):
     def test_reports_main_the_last_tuned_sub_and_transmit_state(self):
         async def scenario(sim, driver):
             before = await driver.poll()
-            await driver.tune_sub(FM_TONE)
+            await driver.tune(FM_TONE)
             after = await driver.poll()
             sim.transmitting = True
             return before, after, await driver.poll()
 
         (before, after, keyed), _ = drive(scenario)
-        self.assertEqual((before.link_up, before.main_hz, before.sub_hz, before.transmitting),
+        self.assertEqual((before.link_up, before.main_hz, before.tuned_hz, before.transmitting),
                          (True, 146_520_000, None, False))
-        self.assertEqual((after.main_hz, after.sub_hz, after.sub_squelch_open), (146_520_000, 147_250_000, None))
+        self.assertEqual((after.main_hz, after.tuned_hz, after.squelch_open), (146_520_000, 147_250_000, None))
         self.assertTrue(keyed.transmitting)
 
 
@@ -323,7 +371,7 @@ class LinkTest(unittest.TestCase):
         async def scenario(sim, driver):
             sim.answering = False
             with self.assertRaises(RadioError):
-                await driver.tune_sub(FM_TONE)
+                await driver.tune(FM_TONE)
 
         _, sim = drive(scenario)
         self.assertEqual(sim.log, [])
@@ -334,7 +382,7 @@ class LinkTest(unittest.TestCase):
             sim.unplug()
             state = await driver.poll()
             with self.assertRaises(RadioError):
-                await driver.tune_sub(FM_TONE)
+                await driver.tune(FM_TONE)
             return state
 
         state, _ = drive(scenario)
@@ -343,6 +391,34 @@ class LinkTest(unittest.TestCase):
     def test_a_link_lost_mid_tune_raises_and_leaves_your_band_alone(self):
         _, sim = drive(refused(FM_TONE), silent_from=b"\x05")
         self.assertEqual(sim.bands["A"], Band(146_520_000))
+        self.assertEqual(writes_while_main(sim, "A"), [])
+
+    def test_the_next_tune_after_that_gives_main_back_first(self):
+        """SUB is still MAIN when the link returns. Taking it for yours would write your band (ISC-31)."""
+        async def scenario(sim, driver):
+            with self.assertRaises(RadioError):
+                await driver.tune(FM_TONE)
+            stuck = sim.main
+            sim.silent_from, sim.answering = None, True
+            await driver.tune(FM_TONE)
+            return stuck
+
+        for silent_from in (b"\x05", b"\x0f\x12", b"\x16\x5d\x01"):
+            stuck, sim = drive(scenario, silent_from=silent_from)
+            self.assertEqual((stuck, sim.main, sim.bands["A"]), ("B", "A", Band(146_520_000)))
+            self.assertEqual((sim.bands["B"].hz, sim.bands["B"].tone), (147_250_000, 1))
+            self.assertEqual(writes_while_main(sim, "A"), [])
+
+    def test_a_link_lost_while_finding_your_band_is_sorted_out_too(self):
+        async def scenario(sim, driver):
+            with self.assertRaises(RadioError):
+                await driver.tune(FM_TONE)
+            sim.silent_from, sim.answering = None, True
+            sim.main = "B"                            # the band it was moving to when the link dropped
+            await driver.tune(FM_TONE)
+
+        _, sim = drive(scenario, silent_from=b"\x07\xd1")
+        self.assertEqual((sim.main, sim.bands["A"], sim.bands["B"].hz), ("A", Band(146_520_000), 147_250_000))
         self.assertEqual(writes_while_main(sim, "A"), [])
 
 
@@ -366,7 +442,7 @@ def run_scenarios() -> dict[str, tuple[str, Band, CivSimulator]]:
     async def scenario(sim, driver, requests):
         for request in requests:
             try:
-                await driver.tune_sub(request)
+                await driver.tune(request)
             except RadioError:
                 pass
             await driver.poll()

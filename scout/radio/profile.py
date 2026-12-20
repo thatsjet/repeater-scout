@@ -43,6 +43,11 @@ class RadioProfile:
     bands_hz: tuple[tuple[int, int], ...]   # (lowest, highest) output frequency it can receive and use
     modes: tuple[str, ...]                  # in order of preference when a listing offers several
 
+    @property
+    def model(self) -> str:
+        """The name without its maker: "ID-5100A"."""
+        return self.name.split(maxsplit=1)[-1]
+
     def covers(self, hz: int) -> bool:
         return any(lo <= hz <= hi for lo, hi in self.bands_hz)
 
@@ -62,5 +67,3 @@ ID_5100A = RadioProfile(
     bands_hz=((144_000_000, 148_000_000), (430_000_000, 450_000_000)),
     modes=("FM", "FM-N", "DV"),
 )
-
-PROFILES = {"id-5100a": ID_5100A}

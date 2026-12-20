@@ -43,9 +43,9 @@ class Button(Enum):
 
 class Action(Enum):
     """What a press asks the rest of Repeater Scout to do."""
-    ACCEPT = "accept"                      # put Sub on the proposal (full mode only)
+    ACCEPT = "accept"                      # put the radio on the proposal (full mode only)
     SKIP = "skip"                          # show the next best candidate, just this once (ISC-69)
-    CANCEL_TUNE = "cancel_tune"            # drop the accepted repeater still waiting for a quiet Sub
+    CANCEL_TUNE = "cancel_tune"            # drop the accepted repeater still waiting for a quiet band
     TOGGLE_QUIET = "toggle_quiet"          # silence alerts, or bring them back (ISC-70)
     SHUT_DOWN = "shut_down"                # Power held HOLD_MS or longer (ISC-37)
     CANCEL_COUNTDOWN = "cancel_countdown"  # any press during the drive-end countdown (ISC-41)
@@ -53,7 +53,7 @@ class Action(Enum):
 
 @dataclass(frozen=True)
 class TuneTo:
-    """A repeater the operator picked on the phone view's map, to put Sub on (ISC-78)."""
+    """A repeater the operator picked on the phone view's map, to tune (ISC-78)."""
     listing_id: int
 
 
@@ -67,8 +67,8 @@ class Light(Enum):
 
 class Buzz(Enum):
     AHEAD = "ahead"         # two short: a repeater ahead is proposed
-    TUNED = "tuned"         # one short: Sub is on the repeater you accepted
-    NOT_YET = "not_yet"     # one long: it tunes once Sub is quiet
+    TUNED = "tuned"         # one short: the radio is on the repeater you accepted
+    NOT_YET = "not_yet"     # one long: it tunes once the band is quiet
     LOOK = "look"           # four quick: GPS, the radio or the SDR dropped out
     SHUTDOWN = "shutdown"   # long, short, long: the drive-end countdown is running
 
@@ -155,7 +155,7 @@ _LABELS = {Action.ACCEPT: Label("ACCEPT"), Action.SKIP: Label("SKIP", WHITE),
 
 
 def lights_for(state: ScoutState) -> dict[Button, Light]:
-    """Accept pulses while it can put a proposal on Sub, Skip is lit while it
+    """Accept pulses while it can tune a proposal, Skip is lit while it
     can step on or cancel, Quiet while alerts are silenced, and Power glows
     while Repeater Scout runs and blinks during the countdown."""
     now = actions(state)
@@ -337,20 +337,18 @@ def _tuned(s: ScoutState) -> tuple[Text, ...]:
     faults = _faults(s.health)
     detail = ("not confirmed", AMBER) if t.tone_set_unconfirmed else faults[0] if faults else (site, WHITE)
     done = _what_accept_sets(s) + (" set" if t.mode == "DV" or _writes_tone(s) else "")
-    return (Text("ON SUB NOW", TOP, colour=AMBER),
+    return (Text(f"ON {s.band.upper()} NOW", TOP, colour=AMBER),
             Text(_mhz(t.output_hz), FREQUENCY, HUGE),
             Text(town, TOWN, LARGE),
             *_line(detail, SITE),
             Text(done, BOTTOM))
 
 
-_NOT_YET_REASONS = {"sub busy": "Sub is busy", "just transmitted": "You transmitted"}
-
-
 def _not_yet(s: ScoutState) -> tuple[Text, ...]:
+    why = {"band busy": f"{s.band} is busy", "just transmitted": "You transmitted"}
     faults = _faults(s.health)
     return (Text("NOT YET", TOP, colour=AMBER),
-            Text(_NOT_YET_REASONS.get(s.not_yet_reason or "", "Waiting for Sub"), ROWS[0], LARGE),
+            Text(why.get(s.not_yet_reason or "", f"Waiting for {s.band}"), ROWS[0], LARGE),
             Text(f"{_mhz(_proposal(s).output_hz)} waits", ROWS[1], LARGE),
             *_line(faults[0] if faults else None, SITE))
 

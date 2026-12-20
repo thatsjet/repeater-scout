@@ -49,7 +49,7 @@ async def main_async(args) -> int:
     await asyncio.sleep(2.0)            # let the stand-ins start listening
     demo_log = ROOT / "data" / "demo-observations.sqlite"
     cfg = replace(cfg,
-                  radio=replace(cfg.radio, civ_device=""),
+                  radio=replace(cfg.radio, device=""),
                   gps=replace(cfg.gps, host="127.0.0.1", port=gps_port),
                   sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1", rtl_tcp_port=rtl_port, dwell_s=0.5),
                   phoneview=replace(cfg.phoneview, enabled=True, port=args.port),

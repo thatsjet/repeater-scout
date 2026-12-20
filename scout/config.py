@@ -4,20 +4,23 @@ the operator might want to change lives in that one file they own."""
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+BLUETOOTH = re.compile(r"bluetooth:((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})")
 DEFAULT_PATH = Path.home() / ".config" / "repeater-scout" / "config.toml"
 
 
 @dataclass(frozen=True)
 class RadioConfig:
-    profile: str = "id-5100a"
-    civ_device: str = ""            # e.g. /dev/serial/by-id/usb-...; empty means collect mode only
-    civ_address: int = 0x8C
-    civ_baud: int = 19200
+    model: str = "id-5100a"         # Scout's own driver, or a name or number from Hamlib's `rigctl -l`
+    device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
+    baud: int | None = None         # None: the model's usual rate
+    civ_address: int | None = None  # Icom only. None: the model's usual address
+    accept_tunes: str = "second"    # or "main", the band you talk on (ISC-84)
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ class Paths:
     observations_db: str = str(REPO / "data" / "observations.sqlite")
     map_pmtiles: str = str(REPO / "data" / "map.pmtiles")
     pair_code: str = str(REPO / "data" / "pair_code")   # the phone view's tuning code (scout/pairing.py)
+    hamlib_bin: str = str(Path.home() / "hamlib" / "4.7.2" / "bin")   # from pi/hamlib-setup.sh; else the PATH
     whisper_cli: str = str(Path.home() / "whisper.cpp" / "build" / "bin" / "whisper-cli")
     whisper_model: str = str(Path.home() / "whisper.cpp" / "models" / "ggml-tiny.en.bin")
 
@@ -126,7 +130,28 @@ def load(path: Path = DEFAULT_PATH) -> Config:
                 or not (-90 <= bench[0] <= 90 and -180 <= bench[1] <= 180)):
             raise ConfigError(f"{path}: [gps] bench_position must be [latitude, longitude], such as [40.0, -105.0]")
         cfg = replace(cfg, gps=replace(cfg.gps, bench_position=(float(bench[0]), float(bench[1]))))
-    from scout.radio.profile import PROFILES
-    if cfg.radio.profile not in PROFILES:
-        raise ConfigError(f"{path}: [radio] profile {cfg.radio.profile!r} isn't one of {', '.join(sorted(PROFILES))}")
+    if isinstance(cfg.radio.model, int) and not isinstance(cfg.radio.model, bool):
+        cfg = replace(cfg, radio=replace(cfg.radio, model=str(cfg.radio.model)))   # a Hamlib number without quotes
+    if problem := _radio_problem(cfg.radio):
+        raise ConfigError(f"{path}: [radio] {problem}")
     return cfg
+
+
+def _radio_problem(radio: RadioConfig) -> str | None:
+    """What's wrong with the radio's settings, as far as the file alone tells.
+    Whether the model exists is up to scout.radio.choose."""
+    def whole(value: object) -> bool:
+        return value is None or isinstance(value, int) and not isinstance(value, bool)
+
+    if not isinstance(radio.model, str) or not radio.model.strip():
+        return 'model must be the name of a radio, such as "id-5100a" or "TM-V71(A)"'
+    if not isinstance(radio.device, str) or (
+            radio.device.startswith("bluetooth:") and not BLUETOOTH.fullmatch(radio.device)):
+        return f'device must be a serial path or "bluetooth:AA:BB:CC:DD:EE:FF", not {radio.device!r}'
+    if not whole(radio.baud) or (radio.baud is not None and radio.baud <= 0):
+        return f"baud must be a speed such as 19200, not {radio.baud!r}"
+    if not whole(radio.civ_address) or not (radio.civ_address is None or 0x01 <= radio.civ_address <= 0xDF):
+        return f"civ_address must be 0x01 to 0xDF, not {radio.civ_address!r}"
+    if radio.accept_tunes not in ("second", "main"):
+        return f'accept_tunes must be "second" or "main", not {radio.accept_tunes!r}'
+    return None

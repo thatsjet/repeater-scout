@@ -7,13 +7,10 @@ them is MAIN, the band you transmit on, and the other is SUB. Every CI-V read
 and write acts on MAIN. The only way to reach SUB is command 07 D0 or 07 D1,
 which makes A or B the MAIN band. So to tune SUB, the driver makes SUB the
 MAIN band for the length of the tune. Then it gives MAIN back to your band and
-checks that your band reads exactly as it did before. It writes nothing while
-your band is MAIN (ISC-31), and it has no command that keys the transmitter
-(ISC-30).
-
-The radio doesn't report which band is MAIN, so the driver finds out by
-selecting. Selecting the band that is already MAIN changes nothing, so the
-first selection that changes what MAIN reads has just moved MAIN off your band.
+checks that your band reads exactly as it did before (scout/radio/bands.py).
+It writes nothing while your band is MAIN (ISC-31), unless you set
+accept_tunes = "main", which tunes your band and never selects the other
+(ISC-84). It has no command that keys the transmitter (ISC-30).
 """
 
 from __future__ import annotations
@@ -24,8 +21,8 @@ from dataclasses import dataclass
 from enum import Enum
 
 from scout.radio import civ
-from scout.radio.civ import NoReply, Rejected
-from scout.radio.driver import RadioBusy, RadioError, RadioState, TuneRequest
+from scout.radio.bands import SecondBand
+from scout.radio.driver import NoReply, RadioBusy, RadioError, RadioState, Rejected, TuneRequest, Tunes
 from scout.radio.profile import ID_5100A
 from scout.radio.serial_port import SerialPort
 
@@ -52,8 +49,12 @@ class Cmd(Enum):
     DV_CALLS = b"\x1f\x01"      # UR, RPT1 and RPT2, 8 characters each
 
 
-A_BAND, B_BAND = b"\xd0", b"\xd1"
-BAND_NAMES = {A_BAND: "A", B_BAND: "B"}
+class Band(Enum):
+    """The data that makes SELECT choose a band."""
+    A = b"\xd0"
+    B = b"\xd1"
+
+
 DUALWATCH = b"\x01"
 OPEN = b"\x01"
 MODES = {"FM": b"\x05\x01", "FM-N": b"\x05\x02", "DV": b"\x17\x01"}
@@ -67,12 +68,11 @@ MAX_OFFSET_HZ = 59_995_000
 # your band came back unchanged.
 FINGERPRINT = (Cmd.READ_FREQ, Cmd.READ_MODE, Cmd.DUPLEX, Cmd.READ_OFFSET, Cmd.TONE,
                Cmd.REPEATER_TONE, Cmd.DTCS_CODE, Cmd.DV_CALLS)
-Reading = tuple[bytes | None, ...]   # one reply per FINGERPRINT command; None where the radio said NG
 
 
 @dataclass(frozen=True)
 class Setting:
-    """One value the driver writes to SUB, and the command that reads it back."""
+    """One value a tune writes, and the command that reads it back."""
     write: Cmd
     read: Cmd
     value: bytes
@@ -92,7 +92,7 @@ def dstar_field(callsign: str | None) -> bytes:
 
 
 def plan(request: TuneRequest) -> tuple[Setting, ...]:
-    """What SUB must hold for the request, in the order to write it. The
+    """What the band must hold for the request, in the order to write it. The
     frequency goes first because the radio's Auto Repeater function resets
     duplex when the frequency changes. A tone value goes before the tone mode
     that sends it, so the radio never sends a stale tone."""
@@ -123,7 +123,7 @@ def plan(request: TuneRequest) -> tuple[Setting, ...]:
     return tuple(settings)
 
 
-class ID5100Driver:
+class ID5100Driver(SecondBand[Band, Cmd]):
     """RadioDriver for the ID-5100A on the CI-V serial device at `path`.
 
     poll() bails out at the first unanswered read, so it reports a lost link
@@ -133,9 +133,13 @@ class ID5100Driver:
     """
 
     profile = ID_5100A
-    checks_sub_squelch = True   # SUB can only be read during a tune; tune_sub refuses while it receives (ISC-8)
+    checks_squelch = True   # SUB can only be read during a tune; tune() refuses while it receives (ISC-8)
+    reports_tx = True
+    bands = (Band.A, Band.B)
+    fingerprint = FINGERPRINT
 
-    def __init__(self, path: str, baud: int = 19200, address: int = 0x8C, reply_timeout: float = 0.5):
+    def __init__(self, path: str, baud: int = 19200, address: int = 0x8C, reply_timeout: float = 0.5,
+                 tunes: Tunes = Tunes.SECOND):
         if baud not in BAUD_RATES:
             raise ValueError(f"the ID-5100A's CI-V runs at {BAUD_RATES} bps, not {baud}")
         if not 0x01 <= address <= 0xDF:
@@ -144,88 +148,71 @@ class ID5100Driver:
         self.baud = baud
         self.address = address
         self.reply_timeout = reply_timeout
+        self.tunes = tunes
         self._port: SerialPort | None = None
         self._lock = asyncio.Lock()
         self._sub_hz: int | None = None
 
     async def poll(self) -> RadioState:
         """MAIN's frequency and whether the radio is transmitting. Reading SUB
-        would take MAIN off your band, so sub_hz is what SUB read back at the
-        last tune, and SUB's squelch is unknown (tune_sub checks it)."""
+        would take MAIN off your band, so when SUB is the band Accept tunes,
+        tuned_hz is what SUB read back at the last tune, and its squelch is
+        unknown (tune() checks it)."""
+        squelch = None
         async with self._lock:
             try:
-                main = await self._ask(Cmd.READ_FREQ)
+                main = civ.freq_from(await self._ask(Cmd.READ_FREQ))
                 meter = await self._read_or_none(Cmd.RF_METER)
+                if self.tunes is Tunes.MAIN:
+                    squelch = await self._read_or_none(Cmd.SQUELCH)
             except NoReply:
                 return RadioState(link_up=False)
-        return RadioState(True, sub_hz=self._sub_hz, main_hz=civ.freq_from(main),
+        return RadioState(True, tuned_hz=main if self.tunes is Tunes.MAIN else self._sub_hz, main_hz=main,
+                          squelch_open=None if squelch is None else squelch == OPEN,
                           transmitting=None if meter is None else civ.from_bcd(meter) > 0)
 
-    async def tune_sub(self, request: TuneRequest) -> None:
-        """Puts SUB on the request's repeater, or raises RadioError. Refuses
-        while the radio transmits, while SUB receives a signal, and when MAIN
-        is already on the repeater. A failure after the first write to SUB can
-        leave SUB partly tuned; your band is given back either way."""
+    async def tune(self, request: TuneRequest) -> None:
+        """Puts SUB, or MAIN when that's what Accept tunes, on the request's
+        repeater, or raises RadioError. Refuses while the radio transmits,
+        while the band receives a signal, and, tuning SUB, when MAIN is
+        already on the repeater. A failure after the first write can leave the
+        band partly tuned; tuning SUB, your band is given back either way."""
         if not self.profile.covers(request.output_hz):
             raise ValueError(f"{request.output_hz} Hz is outside the ID-5100A's bands")
         settings = plan(request)
-        target = (civ.freq_bytes(request.output_hz), MODES[request.mode])
         async with self._lock:
-            if await self._ask(Cmd.WATCH) != DUALWATCH:
+            if self.tunes is Tunes.SECOND and await self._ask(Cmd.WATCH) != DUALWATCH:
                 raise RadioError("the radio is in single watch, so it has no SUB band")
             if civ.from_bcd(await self._ask(Cmd.RF_METER)):
                 raise RadioBusy("the radio is transmitting", reason="transmitting")
-            yours = tuple([await self._read_or_none(cmd) for cmd in FINGERPRINT])
-            if yours[:2] == target:
+            if self.tunes is Tunes.MAIN:
+                await self._put(settings)
+                return
+            await self._return_owed()
+            yours = await self._read_yours()
+            if yours[:2] == (civ.freq_bytes(request.output_hz), MODES[request.mode]):
                 raise RadioError("MAIN is already on this repeater")
-            your_band = await self._take_sub(yours)
-            try:
-                if await self._ask(Cmd.SQUELCH) == OPEN:
-                    raise RadioBusy("SUB is receiving a signal")
-                self._sub_hz = None
-                await self._ask(Cmd.SELECT)
-                for s in settings:
-                    await self._ask(s.write, s.value)
-                for s in settings:
-                    if (got := await self._ask(s.read)) != s.value:
-                        raise RadioError(f"SUB read back {s.read.name} as {got.hex(' ')}, not {s.value.hex(' ')}")
-            finally:
-                await self._give_back(your_band, yours)
+            async with self._second_band(yours):
+                await self._put(settings)
             self._sub_hz = request.output_hz
 
     async def close(self) -> None:
         self._drop_port()
 
-    async def _take_sub(self, yours: Reading) -> bytes:
-        """Makes SUB the MAIN band, and returns the 07 subcommand that gives
-        MAIN back to your band."""
-        try:
-            for band, other in ((B_BAND, A_BAND), (A_BAND, B_BAND)):
-                await self._ask(Cmd.SELECT, band)
-                if not await self._reads_as(yours):
-                    return other
-        except RadioError as e:
-            raise RadioError("failed while finding your band, so MAIN may have moved: check it") from e
-        raise RadioError("both bands read the same, so the driver can't tell which one is yours. "
-                         "The A band is now MAIN: check it")
+    async def _put(self, settings: tuple[Setting, ...]) -> None:
+        """Writes the settings to the band that's MAIN now, and reads each one back."""
+        if await self._ask(Cmd.SQUELCH) == OPEN:
+            raise RadioBusy("the band is receiving a signal")
+        self._sub_hz = None
+        await self._ask(Cmd.SELECT)
+        for s in settings:
+            await self._ask(s.write, s.value)
+        for s in settings:
+            if (got := await self._ask(s.read)) != s.value:
+                raise RadioError(f"{s.read.name} read back as {got.hex(' ')}, not {s.value.hex(' ')}")
 
-    async def _give_back(self, band: bytes, yours: Reading) -> None:
-        """Makes your band MAIN again and checks that it reads as it did before the tune."""
-        name = BAND_NAMES[band]
-        try:
-            await self._ask(Cmd.SELECT, band)
-            same = await self._reads_as(yours)
-        except RadioError as e:
-            raise RadioError(f"couldn't make the {name} band MAIN again: check which band is MAIN") from e
-        if not same:
-            raise RadioError(f"the {name} band, your MAIN, doesn't read as it did before the tune: check it")
-
-    async def _reads_as(self, reading: Reading) -> bool:
-        """Whether MAIN reads like `reading`, stopping at the first difference."""
-        for cmd, value in zip(FINGERPRINT, reading):
-            if await self._read_or_none(cmd) != value:
-                return False
-        return True
+    async def _select(self, band: Band) -> None:
+        await self._ask(Cmd.SELECT, band.value)
 
     async def _read_or_none(self, cmd: Cmd) -> bytes | None:
         try:

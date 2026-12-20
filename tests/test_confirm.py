@@ -59,26 +59,14 @@ class ExplodingRadio:
 
 class SupervisorSafetyTest(unittest.TestCase):  # review finding 8
     def test_a_driver_that_raises_is_a_lost_link_not_a_crash(self):
-        async def opener():
-            return ExplodingRadio()
-
         async def go():
-            sup = ModeSupervisor(open_driver=opener)
-            return [await sup.tick(t) for t in range(5)], sup
+            sup = ModeSupervisor(ExplodingRadio())
+            events = [await sup.tick(t) for t in range(15)]
+            await sup.close()
+            return events, sup
         events, sup = asyncio.run(go())
         self.assertEqual((sup.mode, sup.link), (Mode.COLLECT, Link.NONE))
         self.assertEqual(sum(e.count("no_radio") for e in events), 1)
-
-    def test_an_opener_that_raises_is_no_radio(self):
-        async def opener():
-            raise RuntimeError("driver bug")
-
-        async def go():
-            sup = ModeSupervisor(open_driver=opener)
-            await sup.tick(0)
-            return sup
-        with self.assertLogs("scout.supervisor", level="WARNING"):
-            self.assertEqual(asyncio.run(go()).mode, Mode.COLLECT)
 
 
 if __name__ == "__main__":

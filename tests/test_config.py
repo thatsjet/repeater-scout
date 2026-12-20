@@ -31,14 +31,33 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(load(EXAMPLE), Config())
 
     def test_every_setting_in_the_example_is_a_real_one(self):
-        uncommented = re.sub(r"^# (\w+ = .*?)(\s+#.*)?$", r"\1", EXAMPLE.read_text(), flags=re.M)
+        uncommented = re.sub(r"^# (\w+ = .*?)([ \t]+#.*)?$", r"\1", EXAMPLE.read_text(), flags=re.M)
         cfg = load(self.write(uncommented))
-        self.assertEqual(cfg.radio.civ_address, 0x8C)
-        self.assertTrue(cfg.radio.civ_device.startswith("/dev/serial/by-id/"))
+        self.assertEqual((cfg.radio.model, cfg.radio.civ_address, cfg.radio.accept_tunes), ("id-5100a", 0x8C, "second"))
+        self.assertTrue(cfg.radio.device.startswith("/dev/serial/by-id/"))
 
     def test_values_override_defaults(self):
         cfg = load(self.write("[sdr]\ngain_db = 30.0\n[proposer]\nhold_s = 10.0\n"))
         self.assertEqual((cfg.sdr.gain_db, cfg.proposer.hold_s, cfg.sdr.dwell_s), (30.0, 10.0, 1.0))
+
+    def test_the_radio_by_model_device_and_band(self):  # ISC-83, ISC-84
+        cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'
+                              'accept_tunes = "main"\n'))
+        self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.accept_tunes, cfg.radio.baud),
+                         ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", "main", None))
+        self.assertEqual(load(self.write("[radio]\nmodel = 3093\n")).radio.model, "3093")
+
+    def test_the_second_band_is_the_default(self):  # ISC-84
+        self.assertEqual(Config().radio.accept_tunes, "second")
+
+    def test_mistakes_about_the_radio_are_named(self):
+        for text, word in (('accept_tunes = "sub"', "accept_tunes"), ("accept_tunes = true", "accept_tunes"),
+                           ('device = "bluetooth:AA:BB"', "device"), ('device = "bluetooth:"', "device"),
+                           ("device = 3", "device"), ('model = ""', "model"), ("model = true", "model"),
+                           ('baud = "fast"', "baud"), ("baud = 0", "baud"), ("civ_address = 0xE0", "civ_address"),
+                           ('profile = "id-5100a"', "profile"), ('civ_device = "/dev/x"', "civ_device")):
+            with self.assertRaisesRegex(ConfigError, word):
+                load(self.write(f"[radio]\n{text}\n"))
 
     def test_the_sdr_listens_at_44_5_db_unless_told_otherwise(self):
         self.assertEqual(Config().sdr.gain_db, 44.5)

@@ -13,8 +13,8 @@ class Phase(Enum):
     STARTING = "starting"            # listings, SDR, radio and GPS coming up
     WATCHING = "watching"            # nothing better ahead
     PROPOSING = "proposing"          # a repeater ahead is proposed (Accept pulses)
-    NOT_YET = "not_yet"              # accepted, waiting for Sub to be quiet (ISC-8, ISC-9)
-    TUNED = "tuned"                  # Sub just went to the accepted repeater (a few seconds)
+    NOT_YET = "not_yet"              # accepted, waiting for the band to be quiet (ISC-8, ISC-9)
+    TUNED = "tuned"                  # the band just went to the accepted repeater (a few seconds)
     NO_POSITION = "no_position"      # GPS fix older than 30 s (ISC-12)
     COUNTDOWN = "countdown"          # drive-end countdown; any button cancels (ISC-29, ISC-41)
     SHUTTING_DOWN = "shutting_down"  # halting; the screen goes dark when it's safe
@@ -22,7 +22,7 @@ class Phase(Enum):
 
 class Mode(Enum):
     COLLECT = "collect"              # no radio: listen, confirm, log, propose for hand tuning
-    FULL = "full"                    # radio answering on CI-V: Accept tunes Sub
+    FULL = "full"                    # radio answering: Accept tunes it
 
 
 class Link(Enum):
@@ -117,7 +117,8 @@ class ScoutState:
     countdown_s: int | None = None
     quiet: bool = False                       # Quiet is on (ISC-70)
     night: bool = False                       # between sunset and sunrise (ISC-47)
-    not_yet_reason: str | None = None         # "sub busy" or "just transmitted"
+    not_yet_reason: str | None = None         # "band busy" or "just transmitted"
+    band: str = "Sub"                         # the band Accept tunes: "Main" if the operator chose it, or has only one
     listings_count: int = 0
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
     notes: dict = field(default_factory=dict) # anything else a screen may show, by name

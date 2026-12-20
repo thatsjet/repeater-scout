@@ -1,4 +1,4 @@
-"""Pairing (ISC-78): the code a phone needs before the phone view will tune Sub.
+"""Pairing (ISC-78): the code a phone needs before the phone view will tune the radio.
 
 The hotspot is open, so anyone who joins can look; only a phone that knows the
 code can tune. The code is made once, six digits, and kept on the Pi in

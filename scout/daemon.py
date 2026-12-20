@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-import os
 import signal
 import subprocess
 import sys
@@ -32,8 +31,7 @@ from scout.core import Inputs, Output, ScoutCore
 from scout.headunit import Action, TuneTo
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
-from scout.radio.driver import RadioDriver
-from scout.radio.profile import PROFILES
+from scout.radio import choose
 from scout.state import Mode, Sdr
 from scout.subband import SubBandController
 from scout.supervisor import ModeSupervisor
@@ -57,12 +55,12 @@ class Gathered:
 class Scout:
     def __init__(self, cfg: config_module.Config):
         self.cfg = cfg
-        self.profile = PROFILES[cfg.radio.profile]
+        self.profile, driver = choose.radio(cfg)
         self.listings = listings_module.load(Path(cfg.paths.listings_db))
         self.log = ObservationLog(Path(cfg.paths.observations_db))
         self.position = PositionService(bench=tuple(cfg.gps.bench_position) or None)
-        self.supervisor = ModeSupervisor(open_driver=self._open_radio)
-        self.subband = SubBandController(None)
+        self.supervisor = ModeSupervisor(driver)
+        self.subband = SubBandController(driver)
         self.core = ScoutCore(cfg, self.listings, self.log, self.profile, self.subband, now=time.monotonic())
         self.gathered = Gathered()
         self.stop = asyncio.Event()
@@ -73,17 +71,6 @@ class Scout:
         self.headunit = None       # set by start_headunit() when its module is present
         self.phoneview = None
         self._loop: asyncio.AbstractEventLoop | None = None   # for the phone view's thread (request_tune)
-
-    async def _open_radio(self) -> RadioDriver | None:
-        path = self.cfg.radio.civ_device
-        if not path or not os.path.exists(path):
-            return None
-        try:
-            from scout.radio.id5100 import ID5100Driver
-            return ID5100Driver(path, address=self.cfg.radio.civ_address, baud=self.cfg.radio.civ_baud)
-        except (ImportError, OSError, ValueError) as e:
-            log.warning("CI-V radio at %s not usable: %s", path, e)
-            return None
 
     async def run(self) -> int:
         self.log.start_session(self.cfg.coverage.min_silent_dwell_s)
@@ -105,6 +92,7 @@ class Scout:
             for t in tasks:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            await self.supervisor.close()
             self.core.tracker.close_all(self.supervisor.mode.value)
             self.log.end_session()
             self.log.close()
@@ -151,7 +139,6 @@ class Scout:
 
     async def _step(self, now: float) -> Output:
         events = await self.supervisor.tick(now)
-        self.subband.radio = self.supervisor.driver if self.supervisor.mode is Mode.FULL else None
         got, self.gathered = self.gathered, Gathered()
         radio_state = self.supervisor.last_state
         if self._tx_seen and radio_state.link_up:
@@ -277,7 +264,7 @@ class Scout:
         if self.profile.mode_for(listing) is None:
             return 422, f"The {self.profile.name} can't use that repeater."
         self._loop.call_soon_threadsafe(self.act, TuneTo(listing_id))
-        return 202, f"Tuning Sub to {listing.output_hz / 1e6:.3f}."
+        return 202, f"Tuning {self.subband.band} to {listing.output_hz / 1e6:.3f}."
 
     def start_headunit(self, tasks: list) -> None:
         from scout import headunit_link
@@ -299,10 +286,10 @@ def main(argv: list[str] | None = None) -> int:
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
     try:
         cfg = config_module.load(args.config)
+        scout = Scout(cfg)
     except config_module.ConfigError as e:
         print(f"Config problem: {e}", file=sys.stderr)
         return 2
-    scout = Scout(cfg)
     if not scout.listings:
         log.warning("no listings in %s: import a route first (docs/data-setup.md)", cfg.paths.listings_db)
     return asyncio.run(scout.run())

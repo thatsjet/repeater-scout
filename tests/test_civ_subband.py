@@ -51,7 +51,7 @@ class CivSubBandTest(unittest.TestCase):
             later = await sub.tick(2.5)
             return first, blocked, still, later, sim.main, sim.bands["B"].hz
         first, blocked, still, later, main, hz = run(scenario)
-        self.assertEqual((first, blocked, still), (Outcome.NOT_YET, "sub busy", None))
+        self.assertEqual((first, blocked, still), (Outcome.NOT_YET, "band busy", None))
         self.assertEqual((later, main, hz), (Outcome.TUNED, "A", 147_250_000))
 
     def test_transmitting_waits_10_s_after_it_ends(self):  # ISC-9

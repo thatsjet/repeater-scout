@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
-from scout.radio.driver import RadioError
+from scout.radio.driver import NoReply, RadioError, Rejected
 
 PREAMBLE = b"\xfe\xfe"
 END = b"\xfd"
@@ -102,14 +102,6 @@ def dtcs_bytes(code: str, tx_reversed: bool = False, rx_reversed: bool = False) 
     if len(code) != 3 or not set(code) <= set("01234567"):
         raise ValueError(f"a DTCS code is three octal digits, not {code!r}")
     return bytes.fromhex(f"{int(tx_reversed)}{int(rx_reversed)}0{code}")
-
-
-class NoReply(RadioError):
-    """The radio didn't answer in time, or the serial port failed."""
-
-
-class Rejected(RadioError):
-    """The radio answered NG: it refused the command or doesn't have it."""
 
 
 class Port(Protocol):

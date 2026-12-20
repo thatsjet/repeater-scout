@@ -334,6 +334,9 @@ class TuneTest(unittest.TestCase):
                                                                "tone": "unconfirmed"}))
         self.assertIsNone(state_json(proposing())["sub"])
 
+    def test_the_state_names_the_band_accept_tunes(self):  # ISC-84
+        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="Main"))], ["Sub", "Main"])
+
 
 class VendoredFilesTest(unittest.TestCase):
     VENDORED = {
@@ -423,9 +426,17 @@ class LegibilityTest(unittest.TestCase):
 class PageRenderTest(unittest.TestCase):
     """Loads the page in headless Chrome, with no map file, and reads back what it drew."""
 
-    def render(self, state: ScoutState) -> str:
+    def render(self, state: ScoutState, tapped: int | None = None) -> str:
+        """The page's DOM. tapped: the repeater whose card is open."""
         with tempfile.TemporaryDirectory() as tmp:
-            served = Served(Path(tmp) / "missing.pmtiles")
+            static = STATIC_ROOT
+            if tapped is not None:         # --dump-dom can't tap, so serve a copy that starts with the card open
+                static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
+                opens = "function renderDetail(v) {"
+                script = (static / "app.js").read_text()
+                self.assertIn(opens, script)
+                (static / "app.js").write_text(script.replace(opens, f"{opens} selectedId = {tapped};"))
+            served = Served(Path(tmp) / "missing.pmtiles", static_root=static)
             served.state = state
             try:
                 out = subprocess.run(
@@ -446,6 +457,14 @@ class PageRenderTest(unittest.TestCase):
         self.assertEqual(dom.count('class="row"'), 3)   # the proposal has its own place above the rows
         # .detail is the pop-up card, placed over the page: a row using it lands on the card's spot
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
+
+    def test_the_card_names_the_band_accept_tunes(self):  # ISC-78, ISC-84
+        for band in ("Sub", "Main"):
+            tuned = replace(proposing(), phase=Phase.TUNED, band=band)
+            waiting = replace(tuned, phase=Phase.NOT_YET, not_yet_reason="band busy")
+            self.assertIn(f">Tune {band}</button>", self.render(proposing() if band == "Sub" else tuned, tapped=11))
+            self.assertIn(f">On {band} now · no tone set<", self.render(tuned, tapped=11))
+            self.assertIn(f">Waiting: {band} is busy<", self.render(waiting, tapped=11))
 
     def test_a_town_and_its_site_get_a_line_each(self):
         dom = self.render(replace(proposing(), targets_ahead=(replace(TARGETS[0], name="Testville - Sample Butte"),)))

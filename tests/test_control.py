@@ -1,6 +1,6 @@
 """Tests for scout/subband.py, scout/supervisor.py and scout/driveend.py
 (ISC-7 to ISC-9, ISC-29, ISC-30, ISC-31, ISC-41, ISC-42, ISC-51, ISC-52,
-ISC-55)."""
+ISC-55, ISC-84, ISC-85)."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
-from scout.radio.driver import RadioState, TuneRequest  # noqa: E402
+from scout.radio.driver import RadioState, TuneRequest, Tunes  # noqa: E402
 from scout.radio.sim import SimulatedRadio  # noqa: E402
 from scout.state import Link, Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 
 REQ = TuneRequest(147_250_000, 147_850_000, "FM", ctcss_hz=136.5, label="147.250+ Testville")
-QUIET = RadioState(True, 446_000_000, 146_520_000, sub_squelch_open=False, transmitting=False)
+QUIET = RadioState(True, 446_000_000, 146_520_000, squelch_open=False, transmitting=False)
 
 
 def run(coro):
@@ -35,12 +35,12 @@ class SubBandTest(unittest.TestCase):
     def test_accept_tunes_at_once_when_quiet(self):
         self.sub.observe(QUIET, 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
-        self.assertEqual(self.radio.sub, REQ)
+        self.assertEqual(self.radio.tuned, REQ)
 
     def test_never_while_squelch_is_open(self):  # ISC-8
-        self.sub.observe(RadioState(True, 1, 1, sub_squelch_open=True, transmitting=False), 0)
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
-        self.assertEqual(self.sub.blocked(0), "sub busy")
+        self.assertEqual(self.sub.blocked(0), "band busy")
         for t in range(1, 30):
             self.assertIsNone(run(self.sub.tick(t)))
         self.assertEqual(self.radio.commands, [])
@@ -48,7 +48,7 @@ class SubBandTest(unittest.TestCase):
         self.assertEqual(run(self.sub.tick(30)), Outcome.TUNED)
 
     def test_never_within_10_s_after_transmitting(self):  # ISC-9
-        self.sub.observe(RadioState(True, 1, 1, sub_squelch_open=False, transmitting=True), 0)
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=True), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.assertEqual(self.sub.blocked(0), "transmitting")
         self.sub.observe(QUIET, 5)
@@ -57,12 +57,12 @@ class SubBandTest(unittest.TestCase):
         self.assertEqual(run(self.sub.tick(15.0)), Outcome.TUNED)
 
     def test_unknown_radio_state_never_tunes(self):
-        self.sub.observe(RadioState(True, 1, 1, sub_squelch_open=None, transmitting=False), 0)
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=None, transmitting=False), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.assertEqual(self.radio.commands, [])
 
     def test_skip_cancels_a_waiting_retune(self):
-        self.sub.observe(RadioState(True, 1, 1, sub_squelch_open=True, transmitting=False), 0)
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         run(self.sub.accept(REQ, 0))
         self.sub.cancel()
         self.sub.observe(QUIET, 1)
@@ -81,16 +81,100 @@ class SubBandTest(unittest.TestCase):
         self.radio.link_up = False
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.FAILED)
 
-    def test_only_sub_band_tunes_ever_reach_the_radio(self):  # ISC-30, ISC-31
+    def test_a_radio_that_cant_report_transmitting_still_tunes(self):
+        self.radio.reports_tx = False
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=None), 0)
+        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
+
+    def test_the_guards_hold_for_the_main_band_too(self):  # ISC-84, ISC-8, ISC-9
+        self.radio.tunes = Tunes.MAIN
+        self.assertEqual(self.sub.band, "Main")
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
+        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=True), 1)
+        self.sub.observe(QUIET, 2)
+        self.assertIsNone(run(self.sub.tick(11.9)))
+        self.assertEqual(self.radio.commands, [])
+        self.assertEqual(run(self.sub.tick(12)), Outcome.TUNED)
+
+    def test_only_tunes_ever_reach_the_radio(self):  # ISC-30, ISC-31
         self.sub.observe(QUIET, 0)
         run(self.sub.accept(REQ, 0))
-        self.assertEqual({name for name, _ in self.radio.commands}, {"tune_sub"})
+        self.assertEqual({name for name, _ in self.radio.commands}, {"tune"})
+
+
+class LinkReturnedTest(unittest.TestCase):
+    """The last repeater is put back in full after a lost link (ISC-85)."""
+
+    def setUp(self):
+        self.radio = SimulatedRadio()
+        self.sub = SubBandController(self.radio)
+        self.sub.observe(QUIET, 0)
+        run(self.sub.accept(REQ, 0))
+        self.sub.observe(RadioState(link_up=False), 10)
+        self.sub.link_returned()
+
+    def tunes(self):
+        return [request for _, request in self.radio.commands]
+
+    def test_it_is_tuned_again_once(self):
+        for t in (20, 21, 22):
+            self.sub.observe(QUIET, t)
+            self.assertIsNone(run(self.sub.tick(t)))      # no buzz: the operator did nothing
+        self.assertEqual(self.tunes(), [REQ, REQ])
+
+    def test_it_waits_for_the_same_guards(self):
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 20)
+        run(self.sub.tick(20))
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=True), 21)
+        run(self.sub.tick(21))
+        self.sub.observe(QUIET, 22)
+        run(self.sub.tick(31.9))
+        self.assertEqual(self.tunes(), [REQ])
+        run(self.sub.tick(32))
+        self.assertEqual(self.tunes(), [REQ, REQ])
+
+    def test_a_repeater_accepted_meanwhile_wins(self):
+        other = TuneRequest(146_940_000, 146_340_000, "FM")
+        self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 20)
+        run(self.sub.accept(other, 20))
+        self.sub.observe(QUIET, 21)
+        for t in (21, 22):
+            run(self.sub.tick(t))
+        self.assertEqual(self.tunes(), [REQ, other])
+
+    def test_on_main_it_isnt_put_back_once_youve_moved_off_it(self):  # ISC-84
+        self.radio.tunes = Tunes.MAIN
+        self.sub.observe(QUIET, 20)           # main is on 146.520, not the repeater
+        run(self.sub.tick(20))
+        self.assertEqual(self.tunes(), [REQ])
+        self.sub.link_returned()
+        self.sub.observe(RadioState(True, REQ.output_hz, REQ.output_hz, squelch_open=False, transmitting=False), 21)
+        run(self.sub.tick(21))
+        self.assertEqual(self.tunes(), [REQ, REQ])
+
+    def test_a_radio_that_keeps_refusing_is_given_up_on_and_said(self):
+        self.radio.link_up = False
+        outcomes = []
+        for t in range(20, 40):
+            self.sub.observe(QUIET, t)
+            outcomes.append(run(self.sub.tick(t)))
+        self.assertEqual(outcomes.count(Outcome.FAILED), 1)
+        self.assertEqual(set(outcomes[:3]), {None})
+
+    def test_nothing_tuned_yet_means_nothing_to_put_back(self):
+        radio = SimulatedRadio()
+        sub = SubBandController(radio)
+        sub.link_returned()
+        sub.observe(QUIET, 0)
+        run(sub.tick(0))
+        self.assertEqual(radio.commands, [])
 
 
 class SupervisorTest(unittest.TestCase):
     def test_no_radio_is_collect_mode_announced_once(self):  # ISC-51
         async def go():
-            sup = ModeSupervisor(open_driver=lambda: _none())
+            sup = ModeSupervisor(None)
             events = [await sup.tick(t) for t in range(10)]
             return sup, events
         sup, events = run(go())
@@ -98,20 +182,14 @@ class SupervisorTest(unittest.TestCase):
         self.assertEqual(sum(e.count("no_radio") for e in events), 1)
 
     def test_radio_appearing_and_dropping_switches_modes_without_restart(self):  # ISC-52, ISC-7
-        radio = SimulatedRadio()
-        plugged = {"in": False}
-
-        async def opener():
-            return radio if plugged["in"] else None
+        radio = SimulatedRadio(link_up=False)
 
         async def go():
-            sup = ModeSupervisor(open_driver=opener)
+            sup = ModeSupervisor(radio)
             log = []
-            for t in range(40):
-                if t == 5:
-                    plugged["in"] = True
-                if t == 20:
-                    radio.link_up = False
+            for t in range(60):
+                if t in (5, 20, 45):
+                    radio.link_up = not radio.link_up
                 log.append((t, sup.mode, await sup.tick(t)))
             return log
         log = run(go())
@@ -120,25 +198,16 @@ class SupervisorTest(unittest.TestCase):
         self.assertLessEqual(connected - 5, 10)      # full mode within 10 s of the radio answering
         self.assertLessEqual(lost - 20, 5)           # loss detected within 5 s
         self.assertEqual(sum("radio_lost" in ev for _, _, ev in log), 1)
-        self.assertEqual(log[-1][1], Mode.COLLECT)
+        self.assertEqual(log[44][1], Mode.COLLECT)
+        self.assertEqual(log[-1][1], Mode.FULL)
+        self.assertEqual(radio.commands, [])         # the driver is never closed and opened again
 
-    def test_a_driver_that_opens_but_never_answers_stays_collect(self):
-        radio = SimulatedRadio(link_up=False)
-
+    def test_a_radio_that_never_answers_is_announced_once_after_its_grace(self):  # ISC-51
         async def go():
-            sup = ModeSupervisor(open_driver=lambda: _value(radio))
-            for t in range(10):
-                await sup.tick(t)
-            return sup
-        self.assertEqual(run(go()).mode, Mode.COLLECT)
-
-
-async def _none():
-    return None
-
-
-async def _value(v):
-    return v
+            sup = ModeSupervisor(SimulatedRadio(link_up=False))
+            return sup, [t for t in range(30) if "no_radio" in await sup.tick(t)]
+        sup, announced = run(go())
+        self.assertEqual((sup.mode, announced), (Mode.COLLECT, [10]))
 
 
 def fix(speed_mph):

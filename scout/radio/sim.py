@@ -5,32 +5,37 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from scout.radio.driver import RadioError, RadioState, TuneRequest
+from scout.radio.driver import RadioError, RadioState, TuneRequest, Tunes
 from scout.radio.profile import ID_5100A, RadioProfile
 
 
 @dataclass
 class SimulatedRadio:
     profile: RadioProfile = ID_5100A
+    tunes: Tunes = Tunes.SECOND
+    checks_squelch: bool = False
+    reports_tx: bool = True
     link_up: bool = True
     main_hz: int = 146_520_000
-    sub_hz: int = 446_000_000
-    sub_squelch_open: bool = False
+    tuned_hz: int = 446_000_000
+    squelch_open: bool = False
     transmitting: bool = False
     commands: list[tuple[str, object]] = field(default_factory=list)
-    sub: TuneRequest | None = None
+    tuned: TuneRequest | None = None
 
     async def poll(self) -> RadioState:
         if not self.link_up:
             return RadioState(link_up=False)
-        return RadioState(True, self.sub_hz, self.main_hz, self.sub_squelch_open, self.transmitting)
+        return RadioState(True, self.tuned_hz, self.main_hz, self.squelch_open, self.transmitting)
 
-    async def tune_sub(self, request: TuneRequest) -> None:
+    async def tune(self, request: TuneRequest) -> None:
         if not self.link_up:
             raise RadioError("no reply from the radio")
-        self.commands.append(("tune_sub", request))
-        self.sub = request
-        self.sub_hz = request.output_hz
+        self.commands.append(("tune", request))
+        self.tuned = request
+        self.tuned_hz = request.output_hz
+        if self.tunes is Tunes.MAIN:
+            self.main_hz = request.output_hz
 
     async def close(self) -> None:
         self.commands.append(("close", None))

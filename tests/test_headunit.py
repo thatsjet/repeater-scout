@@ -59,7 +59,7 @@ TUNED = state(Phase.TUNED, proposal=GRANTS_PASS)
 WATCHING = state(Phase.WATCHING, health=replace(HEALTHY, gps_fix_age_s=1.0),
                  targets_ahead=(WOLF_CREEK, target("KX0 Ridge", 145.130, 144.530, 35),
                                 target("KX0 Butte", 442.100, 447.100, 38)))
-NOT_YET = state(Phase.NOT_YET, proposal=GRANTS_PASS, not_yet_reason="sub busy", more_candidates=2)
+NOT_YET = state(Phase.NOT_YET, proposal=GRANTS_PASS, not_yet_reason="band busy", more_candidates=2)
 COLLECT = state(Phase.PROPOSING, mode=Mode.COLLECT, health=NO_RADIO, proposal=GRANTS_PASS, more_candidates=2)
 TWO_LISTINGS = state(Phase.PROPOSING, proposal=MERLIN, same_frequency=(HUGO,), more_candidates=1)
 DSTAR = state(Phase.PROPOSING, proposal=ASHLAND, more_candidates=2)
@@ -83,6 +83,9 @@ EVERY_STATE = {
     "quiet, countdown": replace(COUNTDOWN, quiet=True),
     "tuned, two listings": replace(TWO_LISTINGS, phase=Phase.TUNED),
     "tuned, d-star": replace(DSTAR, phase=Phase.TUNED),
+    "tuned, on main": replace(TUNED, band="Main"),
+    "not yet, on main": replace(NOT_YET, band="Main"),
+    "not yet, on main, no reason": replace(NOT_YET, band="Main", not_yet_reason=None),
     "not yet, just transmitted": replace(NOT_YET, not_yet_reason="just transmitted"),
     "watching, nothing ahead": replace(WATCHING, targets_ahead=()),
     "long names": replace(PROPOSAL, proposal=LONG),
@@ -169,6 +172,11 @@ class ApprovedScreensTest(unittest.TestCase):
         s = hu.screen_for(NOT_YET)
         self.assertEqual(lines(s), ["NOT YET", "Sub is busy", "147.250 waits"])
         self.assertEqual(corners(s), {Button.SKIP: "CANCEL"})
+
+    def test_main_is_named_when_that_is_the_band_accept_tunes(self):  # ISC-84
+        self.assertEqual(lines(hu.screen_for(replace(TUNED, band="Main")))[0], "ON MAIN NOW")
+        self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band="Main")))[1], "Main is busy")
+        self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band="Main", not_yet_reason=None)))[1], "Waiting for Main")
 
     def test_no_radio(self):
         s = hu.screen_for(COLLECT)

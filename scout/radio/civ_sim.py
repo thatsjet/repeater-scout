@@ -8,7 +8,9 @@ the echo of every frame on the one-wire bus, and the USA version's Auto
 Repeater function, which sets duplex when the frequency changes (on for
 duplex by default). Where the manual is silent it guesses, and docs/civ.md
 lists the guesses: it refuses writes while transmitting, and reports an RF
-power meter reading above 0 only while transmitting.
+power meter reading above 0 only while transmitting. It also answers the older
+tone switches (16 42, 16 43, 16 4B) and the ID read that Hamlib uses, so a
+real rigctld can drive it as another Icom at that radio's address.
 
 It logs every frame it receives with the band that was MAIN when the frame
 arrived, so a test can prove what reached which band (ISC-30, ISC-31, ISC-65).
@@ -33,6 +35,7 @@ RX_HZ = ((118_000_000, 174_000_000), (375_000_000, 550_000_000))
 AUTO_REPEATER = ((145_200_000, 145_495_000, "DUP-"), (146_610_000, 146_995_000, "DUP-"),
                  (147_000_000, 147_395_000, "DUP+"), (442_000_000, 444_995_000, "DUP+"),
                  (447_000_000, 449_995_000, "DUP-"))
+TONE_SWITCHES = {0x42: 1, 0x43: 2, 0x4B: 3}     # 16 42, 16 43 and 16 4B: one on-off switch per tone setting
 
 READ, WRITE, SELECT, REFUSED = "read", "write", "select", "refused"
 
@@ -43,7 +46,7 @@ class Band:
     mode: str = "FM"
     duplex: str = "simplex"
     offset_hz: int = 600_000
-    tone: int = 0                 # the 16 5D tone setting: 0 off, 1 TONE, 3 DTCS, 6 DTCS(T)...
+    tone: int = 0                 # the 16 5D tone setting: 0 off, 1 TONE, 2 TSQL, 3 DTCS, 6 DTCS(T)...
     ctcss_hz: float = 88.5
     dtcs: str = "023"
     dtcs_polarity: int = 0        # the first byte of 1B 02: transmit and receive polarity
@@ -76,15 +79,22 @@ class CivSimulator:
     bands: dict[str, Band] = field(default_factory=lambda: {"A": Band(146_520_000), "B": Band(446_000_000)})
     log: list[Received] = field(default_factory=list)
     path: str = ""
+    _task: asyncio.Task | None = None
 
     async def __aenter__(self) -> CivSimulator:
         master, self._slave = os.openpty()
         tty.setraw(self._slave)
         os.set_blocking(master, False)
         self.path = os.ttyname(self._slave)
-        self._port = SerialPort(master)
-        self._task = asyncio.create_task(self._serve())
+        self.serve_on(SerialPort(master))
         return self
+
+    def serve_on(self, port: SerialPort) -> None:
+        """Answers on this port, in place of the one before it."""
+        if self._task is not None:
+            self.unplug()
+        self._port = port
+        self._task = asyncio.create_task(self._serve())
 
     async def __aexit__(self, *exc: object) -> None:
         self.unplug()
@@ -151,6 +161,10 @@ class CivSimulator:
                 band.dv_squelch = data[1]
             case b"\x16", data if len(data) == 2 and data[0] == 0x5D and data[1] < 10:
                 band.tone = data[1]
+            case b"\x16", data if len(data) == 2 and data[0] in TONE_SWITCHES and data[1] < 2:
+                setting = TONE_SWITCHES[data[0]]
+                if data[1] or band.tone == setting:
+                    band.tone = setting if data[1] else 0
             case b"\x1b", data if len(data) == 4 and data[0] == 0x00:
                 band.ctcss_hz = civ.from_bcd(data[1:]) / 10
             case b"\x1b", data if len(data) == 4 and data[0] == 0x02:
@@ -186,6 +200,10 @@ class CivSimulator:
                 return bytes((band.dv_squelch,))
             case b"\x16\x5d":
                 return bytes((band.tone,))
+            case b"\x16\x42" | b"\x16\x43" | b"\x16\x4b":
+                return bytes((band.tone == TONE_SWITCHES[p[1]],))
+            case b"\x19\x00":
+                return bytes((self.address,))
             case b"\x1b\x00":
                 return civ.tone_bytes(band.ctcss_hz)
             case b"\x1b\x02":

@@ -1,38 +1,48 @@
-"""The Sub band controller (ISC-8, ISC-9, ISC-11, ISC-28, ISC-31, ISC-55).
+"""The Sub band controller (ISC-8, ISC-9, ISC-11, ISC-28, ISC-31, ISC-55,
+ISC-85). "Sub" here is the band Accept tunes: the one you aren't talking on,
+unless the config's accept_tunes says "main" or the radio has only one
+(ISC-84). The guards apply to whichever it is.
 
-Accept is the only thing that moves Sub (the approved G1 design). An accepted
-repeater goes on Sub at once unless a guard holds it back, and then it waits
-as "not yet" until the guards clear or Skip cancels it:
+Accept is the only thing that moves the band (the approved G1 design). An
+accepted repeater goes on it at once unless a guard holds it back, and then it
+waits as "not yet" until the guards clear or Skip cancels it:
 
-- never while Sub's squelch is open (ISC-8);
+- never while the band's squelch is open (ISC-8);
 - never within 10 s after a transmission ends, or during one (ISC-9);
-- never when the radio can't say whether either is happening: on doubt,
-  do nothing (the "fail quiet and safe" principle);
+- never when the radio fails to say whether either is happening: on doubt,
+  do nothing (the "fail quiet and safe" principle). A radio that has no way to
+  say it's transmitting (reports_tx) can't be held to that, and stays tunable;
 - never in collect mode, where no button sends anything to a radio (ISC-55).
 
-Some radios can only read Sub's squelch in the middle of a tune (the
-ID-5100A). Their drivers set checks_sub_squelch and refuse the tune with
-RadioBusy when Sub is receiving; the controller then keeps the request
-waiting and tries again, so the rule holds either way.
+Some radios can only read the band's squelch in the middle of a tune (the
+ID-5100A). Their drivers set checks_squelch and refuse the tune with RadioBusy
+when the band is receiving; the controller then keeps the request waiting and
+tries again, so the rule holds either way.
 
-The controller only ever calls RadioDriver.tune_sub, which can't reach the
-Main band (ISC-31) or the transmitter (ISC-30).
+A radio that was off can come back with its tone switched off. So once a lost
+link returns, the last repeater tuned is put back in full, behind the same
+guards (ISC-85).
+
+The controller only ever calls RadioDriver.tune, which can't reach the
+transmitter (ISC-30) or a band the config didn't choose (ISC-31).
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from enum import Enum
 
-from scout.radio.driver import RadioBusy, RadioDriver, RadioError, RadioState, TuneRequest
+from scout.radio.driver import RadioBusy, RadioDriver, RadioError, RadioState, TuneRequest, Tunes
 
+log = logging.getLogger(__name__)
 RETRY_BUSY_S = 2.0
-
+RESTORE_TRIES = 3
 QUIET_AFTER_TX_S = 10.0
 
 
 class Outcome(Enum):
-    TUNED = "tuned"          # Sub is on it: buzz one short
+    TUNED = "tuned"          # the band is on it: buzz one short
     NOT_YET = "not_yet"      # waiting for the guards: buzz one long
     NO_RADIO = "no_radio"    # collect mode, or the link is down: nothing sent
     FAILED = "failed"        # the radio refused or stopped answering
@@ -48,6 +58,12 @@ class SubBandController:
     _tx_ended_at: float | None = None
     _busy_until: float = 0.0
     busy_reason: str | None = None
+    _restore_tries: int = 0      # above 0: the tuned repeater still has to be put back after a lost link
+
+    @property
+    def band(self) -> str:
+        """The band Accept tunes, as the screens name it."""
+        return "Main" if self.radio is not None and self.radio.tunes is Tunes.MAIN else "Sub"
 
     def observe(self, state: RadioState, now: float) -> None:
         """Feed every poll result here, so the guards know squelch and TX state."""
@@ -59,21 +75,21 @@ class SubBandController:
         self._state = state
 
     def blocked(self, now: float) -> str | None:
-        """Why Sub can't be retuned right now, or None if it can."""
+        """Why the band can't be retuned right now, or None if it can."""
         s = self._state
         if self.radio is None or s is None or not s.link_up:
             return "no radio"
-        squelch_checked_on_tune = getattr(self.radio, "checks_sub_squelch", False)
-        if s.transmitting is None or (s.sub_squelch_open is None and not squelch_checked_on_tune):
+        if (s.transmitting is None and self.radio.reports_tx) or (
+                s.squelch_open is None and not self.radio.checks_squelch):
             return "radio state unknown"
         if s.transmitting:
             return "transmitting"
         if self._tx_ended_at is not None and now - self._tx_ended_at < self.quiet_after_tx_s:
             return "just transmitted"
-        if s.sub_squelch_open:
-            return "sub busy"
+        if s.squelch_open:
+            return "band busy"
         if now < self._busy_until:
-            return self.busy_reason or "sub busy"     # the radio refused a moment ago: wait before asking again
+            return self.busy_reason or "band busy"    # the radio refused a moment ago: wait before asking again
         return None
 
     async def accept(self, request: TuneRequest, now: float) -> Outcome:
@@ -87,19 +103,52 @@ class SubBandController:
         """Skip, or the proposal went away: drop a waiting retune."""
         self.pending = None
 
+    def link_returned(self) -> None:
+        """The radio answers again after a loss. It may have been off, so the
+        repeater it was on has to be put back in full."""
+        if self.tuned is not None:
+            self._restore_tries = RESTORE_TRIES
+
     async def tick(self, now: float) -> Outcome | None:
-        """Tunes a waiting request once nothing blocks it. Returns TUNED when it did."""
-        if self.pending is None or self.blocked(now) is not None:
+        """Tunes a waiting request once nothing blocks it. Returns TUNED when
+        it did, or FAILED when the radio refused. Putting a repeater back after
+        a lost link returns None when it works: nothing the operator did."""
+        if self.blocked(now) is not None:
             return None
+        if self.pending is None:
+            return await self._restore(now) if self._restore_tries else None
         request, self.pending = self.pending, None
         try:
-            await self.radio.tune_sub(request)
+            await self.radio.tune(request)
         except RadioBusy as e:
             self.pending = request                    # still wanted: try again once it passes
-            self._busy_until = now + RETRY_BUSY_S
-            self.busy_reason = e.reason
+            self._wait(now, e.reason)
             return None
-        except RadioError:
+        except RadioError as e:
+            log.warning("tuning %s failed: %s", request.label or request.output_hz, e)
             return Outcome.FAILED
-        self.tuned = request
+        self.tuned, self._restore_tries = request, 0
         return Outcome.TUNED
+
+    async def _restore(self, now: float) -> Outcome | None:
+        name = self.tuned.label or self.tuned.output_hz
+        if self.radio.tunes is Tunes.MAIN and self._state.main_hz != self.tuned.output_hz:
+            log.info("you've moved off %s, so it isn't put back", name)
+            self._restore_tries = 0
+            return None
+        try:
+            await self.radio.tune(self.tuned)
+        except RadioBusy as e:
+            self._wait(now, e.reason)
+            return None
+        except RadioError as e:
+            self._restore_tries -= 1
+            self._wait(now, "band busy")
+            log.warning("putting %s back failed, %d tries left: %s", name, self._restore_tries, e)
+            return None if self._restore_tries else Outcome.FAILED
+        self._restore_tries = 0
+        log.info("the radio's link is back, and so is %s", name)
+        return None
+
+    def _wait(self, now: float, reason: str) -> None:
+        self._busy_until, self.busy_reason = now + RETRY_BUSY_S, reason

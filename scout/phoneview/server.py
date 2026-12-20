@@ -3,7 +3,7 @@ offline map, and GET /api/state, built from whatever ScoutState the daemon
 supplies. scout.phoneview.attach starts it for the daemon.
 
 The hotspot is open, so anyone nearby can reach this server. Every method but
-GET and HEAD gets 405, with one exception: POST /api/tune puts Sub on a
+GET and HEAD gets 405, with one exception: POST /api/tune puts the radio on a
 repeater picked on the map, and only with the pairing code in its X-Scout-Code
 header (ISC-78, scout/pairing.py). A custom header also keeps other web pages
 from sending it, since the browser asks first and this server never says yes.
@@ -65,6 +65,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
         "targets": [_target_json(t, t.listing_id == proposal_id, no_position)
                     for t in shown_targets(state, max_targets)],
         "radio": state.mode.value,
+        "band": state.band,
         "sub": _sub_json(state),
         "nearby": [] if no_position else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
@@ -75,7 +76,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
 
 
 def _sub_json(state: ScoutState) -> dict | None:
-    """What Sub is doing for a repeater just tuned, or one waiting for a quiet Sub."""
+    """What the band Accept tunes is doing for a repeater just tuned, or one waiting for it to be quiet."""
     p = state.proposal
     if p is None or state.phase not in (Phase.TUNED, Phase.NOT_YET):
         return None

@@ -1,5 +1,5 @@
 // Repeater Scout phone view: polls /api/state and draws the map and the list.
-// Tune Sub on a repeater's card is the one thing it sends, with the pairing code (ISC-78).
+// The Tune button on a repeater's card is the one thing it sends, with the pairing code (ISC-78).
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;
@@ -50,6 +50,7 @@ function current(now) {
     nearby: noPosition ? [] : latest.nearby ?? [],
     radio: latest.radio ?? "collect",
     sub: latest.sub ?? null,
+    band: latest.band,
   };
 }
 
@@ -489,16 +490,17 @@ function renderDetail(v) {
   const heard = (near?.heard_now ? "heard since scout started" : heardText(t.last_heard)) + times;
   $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
   $("detail-sub").textContent = subText(v, t.listing_id);
+  $("tune").textContent = `Tune ${v.band}`;
   $("tune").hidden = v.radio !== "full" || askingCode;
   $("pair").hidden = !askingCode;
 }
 
-// What the card says about Sub: tuned or waiting for this repeater, or what the
+// What the card says about the band Accept tunes: tuned or waiting for this repeater, or what the
 // last Tune press came to, or that tuning needs the radio.
 function subText(v, id) {
   if (v.sub && v.sub.listing_id === id) {
-    if (v.sub.state === "waiting") return `Waiting: ${v.sub.reason === "just transmitted" ? "you just transmitted" : "Sub is busy"}`;
-    return `On Sub now · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.sub.tone]}`;
+    if (v.sub.state === "waiting") return `Waiting: ${v.sub.reason === "just transmitted" ? "you just transmitted" : `${v.band} is busy`}`;
+    return `On ${v.band} now · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.sub.tone]}`;
   }
   if (tuneNote && tuneNote.id === id) return tuneNote.text;
   return v.radio === "full" ? "" : "Tuning needs the radio connected.";
