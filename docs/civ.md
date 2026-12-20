@@ -1,6 +1,6 @@
 # ID-5100A CI-V reference
 
-This page records how Repeater Scout talks to the Icom ID-5100A over CI-V: the connection, every command the driver sends, the commands it never sends, and how it tunes the SUB band without moving the band you talk on. The driver is `scout/radio/id5100.py`.
+This page records how Repeater Scout talks to the Icom ID-5100A over CI-V: the connection, every command the driver sends, the commands it never sends, and how it tunes the SUB band without moving the band you talk on. The driver is `scout/radio/id5100.py`. For any other radio, see [radios.md](radios.md).
 
 Everything here comes from Icom's documents and from Hamlib, not from a radio. Every command waits for the bench in January. [Bench checks](#bench-checks) lists what to confirm, in order.
 
@@ -61,9 +61,9 @@ So the driver can't write SUB without making it MAIN for a moment. While SUB is 
 
 SUB can receive D-STAR. The manual shows MAIN in FM with SUB in DV (p. 2-15), and describes monitoring a D-STAR repeater on SUB (p. 7-20). To talk through a repeater on SUB, you make SUB your MAIN band.
 
-### What `tune_sub` does
+### What `tune` does
 
-`ID5100Driver.tune_sub` makes the moment as short as it can, and checks every step.
+`ID5100Driver.tune` makes the moment as short as it can, and checks every step.
 
 1. With your band still MAIN, it reads only.
 	- 16 59 must report Dualwatch. In single watch there is no SUB band, and 07 D0 or 07 D1 would change the band you hear.
@@ -80,6 +80,10 @@ SUB can receive D-STAR. The manual shows MAIN in FM with SUB in DV (p. 2-15), an
 
 The driver writes nothing while your band is MAIN. `tests/test_civ.py` proves it against the simulator in every scenario: you on A, you on B, every kind of request, every refusal, a refused write and a link lost mid-tune.
 
+### Tuning MAIN instead
+
+With `accept_tunes = "main"` in the config (ISC-84), `tune` puts the repeater on your own band. It checks 15 11 and 15 01 for that band as above, writes the same settings with 07 and the commands in step 3, and reads them back. It never sends 07 D0 or 07 D1, so SUB is never selected or written, and it works in single watch too.
+
 ### How long SUB is MAIN
 
 These numbers come from the simulator's log, from the 07 command that makes SUB MAIN through the 07 command that gives MAIN back. The wire time counts each request and reply at 10 bits a byte. It is a lower bound, because the radio's time to answer each command isn't known until the bench.
@@ -95,7 +99,7 @@ The count is the same whichever band you are on. When you are on B, the driver a
 ### What can still go wrong
 
 - **PTT while SUB is MAIN.** The radio transmits on SUB's frequency, with whatever SUB holds at that moment. The driver checks the transmitter before it starts and refuses while transmitting. The controller also waits 10 s after a transmission ends (ISC-9).
-- **The link drops while SUB is MAIN.** The driver can't send the 07 command that gives MAIN back. It raises a `RadioError` that says to check which band is MAIN. It doesn't give MAIN back later on its own, because by then you may be talking on that band.
+- **The link drops while SUB is MAIN.** The driver can't send the 07 command that gives MAIN back. It raises a `RadioError` that says to check which band is MAIN. It doesn't give MAIN back on its own the moment the link returns, because by then you may be talking on that band. The next tune gives it back first, once you're not transmitting. When a repeater was already on SUB, that tune comes by itself, behind the same guards as Accept (ISC-85).
 - **You touch the radio during a tune.** If you turn your band's dial or touch [SUB] between step 1 and step 2, the driver can take your band for SUB. The check in step 4 then reports a changed band, but only after the writes.
 - **Both bands read alike.** The driver refuses to tune, and A is MAIN at the end. If you were on B, MAIN moved to A, which reads the same as B in all eight settings.
 
@@ -159,16 +163,18 @@ These records answer ISC-4, ISC-5 and ISC-6 from the documents. Each one is to c
 
 - **Squelch (ISC-4).** The radio reports squelch. `15 01` reads the noise or S-meter squelch: `00` closed, `01` open. `15 05` reads the tone squelch and RF squelch status the same way (p. 13-17). The manual doesn't say which band either one reports in Dualwatch. The driver assumes MAIN, so it reads SUB's squelch only while SUB is MAIN during a tune.
 - **S-meter (ISC-5).** The radio reports the S-meter. `15 02` reads 0000 to 0255, where 0000 is S0 and 0170 is S9 (p. 13-17). The manual doesn't say which band it reports. The driver doesn't read it.
-- **Transmit state (ISC-6).** The driver polls `15 11`, the RF power meter, which reads 0026 at low power, 0077 at mid and 0255 at high (p. 13-17). It takes any reading above 0 to mean the radio is transmitting. The manual doesn't say what the meter reads while receiving, so that is a guess. If `15 11` answers NG, `tune_sub` refuses to tune.
+- **Transmit state (ISC-6).** The driver polls `15 11`, the RF power meter, which reads 0026 at low power, 0077 at mid and 0255 at high (p. 13-17). It takes any reading above 0 to mean the radio is transmitting. The manual doesn't say what the meter reads while receiving, so that is a guess. If `15 11` answers NG, `tune` refuses to tune.
 
 ### What `poll()` reports
 
 - `main_hz` from `03`.
 - `transmitting` from `15 11`, or None if the radio answers NG.
-- `sub_hz` as SUB read back at the last tune. `poll()` doesn't read SUB, because that would make SUB MAIN.
-- `sub_squelch_open` as None, for the same reason.
+- `tuned_hz` as SUB read back at the last tune. `poll()` doesn't read SUB, because that would make SUB MAIN.
+- `squelch_open` as None, for the same reason.
 
-So ISC-2's SUB frequency comes from the read-back during each tune, not from polling. If you turn SUB's dial by hand, `sub_hz` stays at the last tuned frequency until the next tune.
+With `accept_tunes = "main"`, `tuned_hz` is the same as `main_hz`, and `squelch_open` comes from `15 01`.
+
+So ISC-2's SUB frequency comes from the read-back during each tune, not from polling. If you turn SUB's dial by hand, `tuned_hz` stays at the last tuned frequency until the next tune.
 
 `poll()` reports `link_up` as False after the first read that gets no reply within `reply_timeout`, 0.5 s by default. A caller that polls at least every 4 s sees a lost link within 5 s (ISC-7). A caller that polls every 0.4 s sees the transmitter key within 0.5 s (ISC-6), if `15 11` behaves as the driver assumes.
 
@@ -189,6 +195,7 @@ Where the manual is silent, the simulator guesses:
 - The radio refuses every write and band selection while it transmits.
 - `15 01` reports MAIN's squelch.
 - `1B 00` accepts all 3 data bytes.
+- `16 42`, `16 43` and `16 4B` switch the same tone setting as `16 5D`. The driver doesn't send them; Hamlib does, when the tests run it against this simulator.
 - Firmware before E3 answers NG to `07` alone and to `16 5D`.
 
 ## Bench checks
@@ -200,7 +207,7 @@ Run these on the radio in this order. Keep MAIN on a frequency nobody uses, and 
 	2. Send `07 D1` again. Confirm that nothing changes.
 	3. Send `07 D0`. Confirm that A is MAIN again, unchanged.
 	4. Repeat steps 1 to 3 with B as MAIN, using `07 D0` first.
-	5. Run `tune_sub` with A as MAIN, then with B as MAIN. Confirm that SUB shows the repeater and that MAIN is your band, with its frequency, duplex, offset and tone unchanged.
+	5. Run `tune` with A as MAIN, then with B as MAIN. Confirm that SUB shows the repeater and that MAIN is your band, with its frequency, duplex, offset and tone unchanged.
 	6. Turn on debug logging with timestamps for the `scout.radio.civ` logger, which logs every frame sent and received. Time the tune from the `07` that makes SUB MAIN to the `07` that gives MAIN back. Decide whether that window is acceptable.
 2. **Address and baud (ISC-1).** With CI-V Baud Rate on Auto, send `03` at 19200 bps. Expect a frame from address 8C with a 5-byte frequency.
 3. **Firmware.** Confirm that the radio runs Release E3 or later. Update it to E7 if not.
