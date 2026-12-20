@@ -57,7 +57,7 @@ These describe Jet's build, the reference rig and the first one tested. Another 
 
 Every criterion is a claim that can fail, and names its **Check**. IDs never change and are never reused.
 
-Retired IDs: ISC-48.
+Retired IDs: ISC-43, ISC-48.
 
 **Radio control (CI-V)**
 
@@ -134,12 +134,12 @@ Retired IDs: ISC-48.
 - [ ] **ISC-35** The dash display shows the proposed next repeater and whether a radio is connected ("no radio" in collect mode). It doesn't repeat the Sub band, which the radio's own display already shows. **Check:** the head unit's screens against the G1 pack: the proposal and the radio state ("no radio" in collect mode) show, and Sub's frequency doesn't.
 - [ ] **ISC-36** The dash display names what's wrong with the GPS, the SDR or the radio link, worst first (GPS, then SDR, then radio), and shows nothing about them when all is well. **Check:** bench test: with everything connected no fault shows; unplug each device in turn and its fault shows, and it clears when the device is back.
 - [ ] **ISC-37** Holding the shutdown button for 3 s or longer halts the Pi cleanly within 60 s, with no corrupted files on the next boot. **Check:** bench-test, long-press shutdown, with button press + journalctl + fsck. Pass: clean halt ≤ 60 s; fsck clean on next boot.
-- [ ] **ISC-38** Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the dash power button (J2) or the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's Power button, wired to the Pico on 2026-12-19, reported presses of 0.2 s and 2.4 s as short and a 3 s hold as a hold; the Pi ignoring the short ones is still to test. **Check:** anti-probe, short presses (0.2 s, 1 s, 2.5 s) of the shutdown button, plus brief presses of the J2 dash power button and the onboard power button, with bench press test + uptime; logind.conf shows HandlePowerKey=ignore. Pass: Pi stays up after every one.
+- [ ] **ISC-38** Anti: a shutdown-button press shorter than 3 s never shuts the Pi down, and neither does a brief press of the onboard power button on a running Pi. Partial evidence 2026-12-11: with `HandlePowerKey=ignore`, brief presses of the onboard button and brief touches of the bare J2 leads left scout running; logind logged "Power key pressed short." three times and did nothing. The head unit's Power button, wired to the Pico on 2026-12-19, reported presses of 0.2 s and 2.4 s as short and a 3 s hold as a hold; the Pi ignoring the short ones is still to test. **Check:** anti-probe, short presses (0.2 s, 1 s, 2.5 s) of the shutdown button, plus brief presses of the onboard power button, with bench press test + uptime; logind.conf shows HandlePowerKey=ignore. Pass: Pi stays up after every one.
 - [ ] **ISC-39** Anti: no in-motion function needs more than a glance at the screen; each is announced by a buzzer pattern and acted on with one arcade button. **Check:** review of the G1 pack and the head unit's action table: every in-motion function has a buzzer pattern and one button.
 - [ ] **ISC-40** The button set, the display layout, the button lights and the buzzer patterns are defined in a G1 design pack that Jet approves before any display or button code is written. **Check:** the G1 pack's approval date comes before the first commit of display or button code.
 - [ ] **ISC-41** Any button press during the 60 s shutdown countdown cancels it. **Check:** unit test, then on the bench: a press of any button during the countdown cancels it and the Pi stays up.
 - [ ] **ISC-42** Anti: Repeater Scout never starts the drive-end countdown while GPS shows the truck moving faster than 5 mph. **Check:** anti-probe, countdown starts during replayed highway and stop-and-go drives, with pytest replaying recorded drive logs. Pass: 0.
-- [ ] **ISC-43** The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi. Partial evidence 2026-12-11: after `sudo halt`, briefly touching the bare J2 leads together booted scout. The tick waits for the dash button on its full cable run (build guide step 6). **Check:** bench test: halt the Pi, then press the dash power button at the end of its full cable run; the Pi boots.
+- ~~ISC-43: The dash power button, wired to the Pi 5's J2 pads, boots a halted Pi.~~ Retired 2026-12-20: there's no power-on button; the Pi starts when it gets power (see Decisions).
 - [x] **ISC-44** *(verified 2026-12-12: Evidence 2026-12-11: `vcgencmd bootloader_config` over SSH shows `POWER_OFF_ON_HALT=1` (and `BOOT_ORDER=0xf416`). The halted draw itself gets read on the Jackery's display in build guide step 2. Evidence 2026-12-12: after `sudo halt`, the Explorer 550 read 0 W, with the plug's LED and the Pi's red standby LED lit (`docs/power.md`).)* The Pi's EEPROM has `POWER_OFF_ON_HALT=1`, so a halted Pi draws about 0.01 W from the Jackery. **Check:** probe: `rpi-eeprom-config` output.
 - [ ] **ISC-45** The head unit connects to the Pi with one USB cable that carries both power and data. **Check:** inspection: one USB cable joins the head unit to the Pi, and the head unit runs and talks over it.
 - [ ] **ISC-46** The head unit draws under 1 W (probe: inline USB power meter). **Check:** bench-measurement, head unit power draw at full backlight, with inline USB power meter. Pass: < 1 W.
@@ -289,14 +289,14 @@ Retired IDs: ISC-48.
   parallelizable: true
 
 - name: PiCase
-  description: GeeekPi metal case (bought) for the Pi 5, Active Cooler and M.2 HAT+ stack, with the J2 leads routed out and the fit checked at install.
+  description: GeeekPi metal case (bought) for the Pi 5, Active Cooler and M.2 HAT+ stack, with any J2 leads routed out and the fit checked at install.
   satisfies: [ISC-57]
   depends_on: []
   parallelizable: true
 
 - name: PiPowerAndBoot
-  description: Jackery-fed 5 V supply, drive-end auto-shutdown with a cancelable countdown, J2 power button, POWER_OFF_ON_HALT, NVMe boot, offline-session hardening.
-  satisfies: [ISC-25, ISC-29, ISC-34, ISC-41, ISC-42, ISC-43, ISC-44]
+  description: Jackery-fed 5 V supply, drive-end auto-shutdown with a cancelable countdown, POWER_OFF_ON_HALT, NVMe boot, offline-session hardening.
+  satisfies: [ISC-25, ISC-29, ISC-34, ISC-41, ISC-42, ISC-44]
   depends_on: []
   parallelizable: true
 
@@ -408,6 +408,7 @@ Retired IDs: ISC-48.
 - 2026-12-20: A Bluetooth radio's link is held open for the whole session, and tries to reopen it are spaced 2, 4 and 8 s apart. After many quick connects the ID-52's serial service refused every connection until the radio was restarted. The mode supervisor therefore keeps one driver all session, where it used to close a lost one and open another every 3 s.
 - 2026-12-20: The last repeater is put back after a lost link (ISC-85), because the ID-52 came back from being switched off on the right frequency with its tone off. On the band the operator talks on it's put back only if they haven't moved off it: what they talk on changes only with their touch.
 - 2026-12-20: The shared driver on Jet's ID-52A PLUS, over Bluetooth from the scout (ISC-83, ISC-84, ISC-85). Two tunes from A and two from B all landed on B in 1.69 to 1.99 s, A read back unchanged on 146.520 each time, and the radio was left on the band it started on. ISC-11 allows 2 s, so there's no room to spare. Switched off and on while on B, the radio reconnected by itself, and the scout put 147.320 back 2.4 s after it answered. Of the three restarts seen that day, one lost the tone and one kept it on both bands; the third was this one, where the scout set it. Still to do before ticking these: the head unit's screen, A read back after a restart, and a second make of radio.
+- 2026-12-20: No power-on button (ISC-43 retired). Jet: "No power on button, it's on when I plug it in." The Pi starts when its power comes on. After a shutdown it stays halted while power is still on, so switching the Jackery's car port off and on, or replugging the 5 V lead, starts it again. The J2 leads are optional in the build guide.
 - 2026-12-20: A drive now takes a minute over 5 mph that also covers 300 m, and with a bench position in the config the drive-end shutdown (ISC-29) is off. With the GPS in a window, its position jumped 73 m at 18:46:28 UTC, which passed the old test of 10 s over 5 mph, and the scout powered itself off at 19:02:27, 15 minutes and the 60 s countdown later. Jet: "fix it, don't want it shutting down on the bench". Holding Power still shuts it down.
 - 2026-12-20: Accept tunes a fixed band, B by default, not "the one you aren't talking on" (ISC-84, ISC-31). Jet, with the ID-52: "The radio has an A and B channel. If I switch to B (the sub channel) then tune another "sub" it tunes A channel. A should always remain on 146.52." Selecting is absolute on these radios (07 D0 is A and 07 D1 is B), so the driver always knows which band it writes to, and finding the operator's band only serves to give their selection back. `accept_tunes` takes "B" or "A" in place of "second" and "main", and the screens say A or B, as the radio does. Gone with the old rule: refusing when the bands are set alike, when the other band is already on the repeater, and in single watch, where Icom's manual says the same commands select the band.
 - 2026-12-20: A link lost in the middle of a tune leaves the second band selected. The next tune used to take that band for the operator's and would have written to theirs. Both drivers now remember whose band is owed and select it first. The shared driver does so at its first poll after the link returns, if the radio isn't transmitting; the ID-5100A's waits for the next tune, as decided before.
@@ -416,6 +417,7 @@ Retired IDs: ISC-48.
 ## Changelog
 
 - **2026-12-20** · ISC-84 now says one fixed band: Accept always tunes B, or A if the operator chooses it, whichever one they're on. ISC-31, ISC-78, ISC-85 and "Must not become" follow (see Decisions).
+- **2026-12-20** · ISC-43 retired: no power-on button; the Pi starts when it gets power (see Decisions).
 - **2026-12-20** · ISC-78: a repeater can be tuned from the phone view's list, not only its map. Jet: "should be able to tune from the list, not just the map".
 - **2026-12-20** · The drive-end shutdown (ISC-29) needs a real drive: a minute over 5 mph that covers 300 m, not 10 s. With a bench position set, it never runs (see Decisions).
 - **2026-12-20** · New ISC-84: the operator chooses whether Accept tunes the second band, the default, or main. ISC-31 and "Must not become" allow for that choice (see Decisions).

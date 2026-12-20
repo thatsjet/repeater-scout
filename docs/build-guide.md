@@ -16,7 +16,7 @@ Written 2026-12-04, before most parts arrived. Steps marked **check** depend on 
 | [3](#step-3-sdr-and-gps) | SDR and GPS | NESDR SMArt v5, limiter, USB extension, GPS dongle | Yes |
 | [4](#step-4-voice-output-dropped) | Voice output (dropped) | | No |
 | [5](#step-5-the-head-unit-on-the-bench) | The head unit on the bench | Pico 2 W, Pico Omnibus, Display Pack 2.0, arcade buttons, piezo buzzer, 10 ft cable | Yes |
-| [6](#step-6-the-dash-power-button) | Dash power button | J2 leads from step 1, two-conductor wire, a button | Yes |
+| [6](#step-6-starting-the-pi) | Starting the Pi | nothing: it starts when it gets power | No |
 | [7](#step-7-install-in-the-truck) | Install in the truck | Everything above, the GeeekPi case, ferrites, flat pass-through | Yes |
 | [8](#step-8-shakedown-drive) | Shakedown drive | | Yes |
 | [9](#step-9-after-january-the-radio) | The radio over CI-V | CI-V cable, 3.5 mm stereo plug | No |
@@ -34,8 +34,7 @@ These aren't on the shopping list:
 
 - Soldering iron, solder and flux, plus a multimeter.
 - A crimper with insulated butt splices, or solder and heat-shrink, for the 12 V leads.
-- Hookup wire: 22 AWG stranded for the buttons, plus a two-conductor run (twisted pair is ideal) about as long as the head unit cable, for the dash power button.
-- Red and black 22 AWG stranded wire for the J2 leads, and a 2-pin inline connector where they meet the dash run.
+- Hookup wire: 22 AWG stranded for the buttons.
 - One 2N3904 transistor and one 1 kΩ resistor for the buzzer, plus one more of each per button only if the button LEDs turn out too dim by day (step 5).
 - A USB-A inline power meter, to prove the head unit stays under 1 W (ISC-46).
 - Velcro, zip ties, and a strap for the Jackery.
@@ -63,7 +62,6 @@ flowchart TB
 
     subgraph dash["Dash"]
         head["Head unit<br/>Pico 2 W, screen, buttons, buzzer"]
-        pwrBtn["Dash power button"]
     end
 
     radio["Icom ID-5100A<br/>SP2 jack"]
@@ -77,7 +75,6 @@ flowchart TB
     jackery --> plug --> conv
     conv -->|"USB-C power"| pi
     pi -->|"10 ft USB, USB 3 port"| head
-    pwrBtn -->|"two wires to the J2 pads"| pi
     radio -.->|"step 9 only: CI-V cable,<br/>USB 3 port"| pi
 ```
 
@@ -137,7 +134,7 @@ Don't plan on shutting the scout down to transmit. The limiter needs no power, a
 
 **Assembly order:**
 
-1. **Solder the J2 leads now, while the board is bare.** J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder a red lead to one pad and a black lead to the other, directly, with no header: a header's connector doesn't fit under the M.2 HAT+. Either way round works, because J2 is only a switch. Run the leads flat along the board and out from under the HAT+, clear of the Active Cooler, and leave them long enough to reach outside the case.
+1. **Optional: the J2 leads.** Repeater Scout needs no power button (step 6). If you want one anyway, solder its leads now, while the board is bare. J2 is the pair of pads between the RTC battery connector and the board edge. Shorting them briefly does exactly what the onboard power button does. Solder a red lead to one pad and a black lead to the other, directly, with no header: a header's connector doesn't fit under the M.2 HAT+. Either way round works, because J2 is only a switch. Run the leads flat along the board and out from under the HAT+, clear of the Active Cooler, and leave them long enough to reach outside the case.
 2. **Fit the Active Cooler.** Peel the film off the thermal pads, push its two pins into the mounting holes, and plug its cable into the FAN connector.
 3. **Fit the stacking header.** Press the 16 mm stacking header onto the GPIO pins until every pin is seated. It can face either way.
 4. **Connect the ribbon at the Pi end.** Lift the latch on the Pi's PCIe connector from both sides, insert the ribbon with its metal contacts facing the USB ports, and press the latch down evenly.
@@ -190,7 +187,7 @@ On the Pi, over SSH:
    POWER_OFF_ON_HALT=1
    ```
 
-   `0xf416` is read right to left: NVMe first, then the SD card, then USB. `POWER_OFF_ON_HALT=1` lets a halted Pi drop to about 0.01 W, and the power button (or J2) still boots it. `PSU_MAX_CURRENT` waits for step 2. The Pi writes the new settings to its boot chip during the next boot, so that boot is a little slower. If the editor fails with "Error opening terminal", the Pi doesn't know your Mac terminal's type: run `sudo TERM=xterm-256color rpi-eeprom-config --edit` instead.
+   `0xf416` is read right to left: NVMe first, then the SD card, then USB. `POWER_OFF_ON_HALT=1` lets a halted Pi drop to about 0.01 W, and switching its power off and on, or a press of its power button, boots it again. `PSU_MAX_CURRENT` waits for step 2. The Pi writes the new settings to its boot chip during the next boot, so that boot is a little slower. If the editor fails with "Error opening terminal", the Pi doesn't know your Mac terminal's type: run `sudo TERM=xterm-256color rpi-eeprom-config --edit` instead.
 9. Run `sudo halt`, unplug the power, take the card out, and power up. SSH in again; the host key doesn't change.
 
 **The status LED is your only view without a screen.** Green flickers only with SD card activity, so it stays solid green on the NVMe, which is normal. If the Pi doesn't come back on the network, put the card back in and power-cycle. It boots from the card when the NVMe has nothing bootable, and step 7's checks show what went wrong.
@@ -248,7 +245,7 @@ tools/name-reboot-test.sh <you>@<the Pi's IP address>
 - `findmnt -no SOURCE /` shows `/dev/nvme0n1p2` (ISC-34).
 - `sudo rpi-eeprom-config` shows `BOOT_ORDER=0xf416` and `POWER_OFF_ON_HALT=1` (ISC-44).
 - A brief press of the onboard power button on a running Pi does nothing (ISC-38).
-- After `sudo halt`, a press boots it again, and so does briefly touching the two J2 leads together.
+- After `sudo halt`, a press of the onboard power button boots it again, and so does switching its power off and on.
 - `cat /sys/module/nvme_core/parameters/default_ps_max_latency_us` prints `0`, and `cat /proc/cmdline` includes `pcie_aspm=off`.
 - After one more reboot, `journalctl --list-boots` lists the boot before it.
 - `systemctl show -p RuntimeWatchdogUSec` shows `1min`.
@@ -449,26 +446,15 @@ Drive GP27 high for a second to learn which kind you have. A steady tone means i
 - A test pattern from the buzzer is clearly heard over music playing at your usual volume.
 - The draw is under 1 W (ISC-45, ISC-46).
 
-## Step 6: The dash power button
+## Step 6: Starting the Pi
 
-**Parts:** the red and black J2 leads from step 1, a 2-pin inline connector, two-conductor wire to the dash, and a momentary, normally-open button.
+There's no power button. The Pi starts whenever its power comes on, so it starts when you switch on the Jackery's car port or plug in the 5 V lead.
 
-```
-J2 red lead ---- connector ---- wire ---- button ---- wire ---- connector ---- J2 black lead
-```
-
-Put the connector just outside the Pi's case, so the Pi unplugs from the dash run when it comes out of the truck. It carries only a signal, no power. Twist the pair and clip a ferrite onto it near the Pi. The G1 design pack decides where the button sits: in the head unit enclosure or on its own.
-
-**Behavior:**
-
-- A brief press on a halted Pi boots it.
-- A brief press on a running Pi does nothing, because of `HandlePowerKey=ignore` from step 1.
-- Holding it down forces a hard power-off. That's for a hung Pi only, because it skips the clean shutdown.
+After a shutdown, from the drive-end countdown or a 3-second hold of the head unit's Power button, the Pi stays off while its power is still on. To start it again, switch the car port off and on, or unplug the 5 V lead and plug it back in.
 
 **Done when:**
 
-- `sudo halt`, then a press, boots the Pi (ISC-43).
-- Short presses on a running Pi don't shut it down (ISC-38).
+- `sudo halt`, then the car port off and on again, starts the Pi.
 
 ## Step 7: Install in the truck
 
@@ -478,7 +464,7 @@ The Pi goes in the GeeekPi metal case ([shopping list](shopping-list.md#pi-stora
 
 - The lid closes over the HAT+ and SSD without pressing on them, and nothing on the HAT+ touches the metal.
 - The Active Cooler's fan has clear air from the case vents.
-- The J2 leads leave through an opening without being pinched by the lid.
+- Any J2 leads leave through an opening without being pinched by the lid.
 
 The metal works both ways. It keeps the Pi's own noise away from the SDR, but it also weakens the Pi's Wi-Fi, which the phone view uses (checked below).
 
@@ -491,7 +477,7 @@ The metal works both ways. It keeps the Pi's own noise away from the SDR, but it
 - **Coax entry:** through the door seal. If the seal pinches the cable, use the flat SMA pass-through. Pinched coax crushes its dielectric and loses signal.
 - **Head unit:** on the dash, where you can reach it without leaning and read it with a glance. Keep it out of the airbag zones: the passenger dash panel, the steering wheel hub and the pillars. It also shouldn't block any of your view.
 - **Cables:** route them along the floor and trim, never across a pillar's curtain-airbag seam, and away from the pedals.
-- **Ferrites:** clip one at each end of the SDR's USB extension, one on the converter's 5 V lead near the Pi, one on the head unit cable at the Pi, and one on the J2 pair. Also clip two or three, side by side, on the Icom's antenna coax just behind the radio. They choke RF riding on the outside of the coax's shield, which is strongest there and can knock USB devices off the bus when you transmit.
+- **Ferrites:** clip one at each end of the SDR's USB extension, one on the converter's 5 V lead near the Pi, and one on the head unit cable at the Pi. Also clip two or three, side by side, on the Icom's antenna coax just behind the radio. They choke RF riding on the outside of the coax's shield, which is strongest there and can knock USB devices off the bus when you transmit.
 
 **Interference check, with the Icom aboard:** tune the Icom to a weak repeater or an empty channel. Listen while the Pi boots and runs, then shut the Pi down. New noise that comes and goes with the Pi means it needs more ferrites or more distance.
 
