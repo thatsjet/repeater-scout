@@ -7,6 +7,7 @@ const TUNING_POLL_MS = 500;      // while a tune is under way, so its end shows 
 const TUNED_SHOW_MS = 2000;      // how long the card says it's tuned before it closes
 const TUNE_GIVE_UP_MS = 15000;   // a tune takes about 2 s, so by then something is wrong
 const LINK_LOST_MS = 10000;
+const LIST_REDRAW_MS = 900;      // with a render every 500 ms, the list is redrawn once a second
 const MAX_ZOOM = 12;  // the offline map's most detailed zoom
 const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and fit() agree
 const PAD = { top: 64, right: 90, bottom: 44, left: 90 };  // room for the logo, the labels and the credit
@@ -18,6 +19,7 @@ const HEARD_DOT_FULL_AT = 50;
 const MIN_SCALE = TILE * 2 ** 3;              // pinching out stops at a region
 const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the map's detail
 const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
+const DOUBLE_TAP_MS = 400; // a card just opened ignores Tune this long: its button can land under a double tap
 const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
 const CODE_KEY = "scout-pairing-code";  // where the phone keeps the pairing code; a wrong one is dropped
 const MPH = 0.44704;
@@ -36,6 +38,9 @@ let basemap = null;     // the MapLibre map when there's an offline map file
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let selectedId = null;  // the repeater whose details are showing
+let openedAt = -Infinity;  // when they opened
+let listDrawnAt = null; // when the list was last redrawn; null redraws it at once
+let listHeld = false;   // a finger is on the list, which then isn't redrawn: a tap on a replaced row would be lost
 let tuneNote = null;    // { id, text }: what the last Tune press on that repeater came to
 let tuning = null;      // { id, since, doneAt }: the Tune press the card is still following
 let askingCode = false; // the card is asking for the pairing code
@@ -65,7 +70,7 @@ function render() {
   renderStatus(v);
   renderMap(v);
   renderDetail(v);
-  renderList(v);
+  renderList(v, now);
 }
 
 // Only what's wrong: a good GPS fix and a working map say nothing.
@@ -213,7 +218,9 @@ function sites(targets, at) {
 }
 
 // The proposal, big, then the other repeaters ahead, nearest first.
-function renderList(v) {
+function renderList(v, now) {
+  if (listHeld || (listDrawnAt !== null && now - listDrawnAt < LIST_REDRAW_MS)) return;
+  listDrawnAt = now;
   const needGps = !v.waiting && v.noPosition;
   const proposal = needGps ? undefined : v.targets.find((t) => t.proposed);
   $("next").hidden = !proposal;
@@ -221,12 +228,14 @@ function renderList(v) {
     const [town, site] = placeName(proposal);
     const freq = el("div", "freq", freqText(proposal));
     freq.style.setProperty("--n", freqText(proposal).length);
+    $("next").dataset.id = proposal.listing_id;
     const facts = [distanceText(proposal.distance_m), toneText(proposal) ?? "no tone", shortDate(proposal.last_heard)];
     $("next").replaceChildren(freq, el("div", "town", town), ...(site ? [el("div", "site", site)] : []),
       el("div", "facts", facts.join(" · ")));
   }
   const rows = v.targets.filter((t) => t !== proposal).map((t) => {
     const row = el("li", "row");
+    row.dataset.id = t.listing_id;
     row.append(el("div", "freq", freqText(t)), el("div", "distance", needGps ? "—" : distanceText(t.distance_m)),
       el("div", "town", placeName(t)[0]), el("div", t.last_heard ? "when heard" : "when", shortDate(t.last_heard)));
     return row;
@@ -392,7 +401,9 @@ async function poll() {
     const timeout = AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined;
     const res = await fetch("api/state", { cache: "no-store", signal: timeout });
     if (res.ok) {
-      latest = await res.json();
+      const state = await res.json();
+      if (!latest) listDrawnAt = null;   // the first rows don't wait
+      latest = state;
       receivedAt = performance.now();
     }
   } catch {
@@ -477,8 +488,15 @@ function select([x, y]) {
     const d = Math.hypot(parseFloat(m.style.left) - x, parseFloat(m.style.top) - y);
     if (d <= TAP_REACH_PX && (!best || d <= best.d)) best = { d, id: Number(m.dataset.id) };
   }
-  const id = best ? best.id : null;
-  if (id !== selectedId) askingCode = false;
+  openCard(best ? best.id : null);
+}
+
+// Shows a repeater's details, or with null closes them.
+function openCard(id) {
+  if (id !== selectedId) {
+    askingCode = false;
+    openedAt = performance.now();
+  }
   selectedId = id;
   render();
 }
@@ -537,6 +555,7 @@ function subText(v, id) {
 }
 
 function pressTune() {
+  if (performance.now() - openedAt < DOUBLE_TAP_MS) return;
   const code = localStorage.getItem(CODE_KEY);
   if (code) {
     sendTune(selectedId, code);
@@ -625,11 +644,13 @@ $("fit").addEventListener("click", () => {
   userCamera = null;
   render();
 });
-$("detail-close").addEventListener("click", () => {
-  selectedId = null;
-  askingCode = false;
-  render();
+$("ahead").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-id]");
+  if (row) openCard(Number(row.dataset.id));
 });
+$("ahead").addEventListener("pointerdown", () => { listHeld = true; });
+for (const end of ["pointerup", "pointercancel"]) window.addEventListener(end, () => { listHeld = false; });
+$("detail-close").addEventListener("click", () => openCard(null));
 $("tune").addEventListener("click", pressTune);
 $("pair-go").addEventListener("click", pressPair);
 $("pair-code").addEventListener("keydown", (e) => {

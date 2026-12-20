@@ -133,6 +133,10 @@ button, input { font: inherit; }
 .next .town { font-size: 38px; }
 .next .town, .next .site { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Tapping either opens its card. Safari on the iPhone sends no click without the pointer cursor. */
+.next, .row { cursor: pointer; }
+.next:active, .row:active { background: var(--rule); }
+
 ol { margin: 0; padding: 0; list-style: none; }
 .row {
   display: grid;

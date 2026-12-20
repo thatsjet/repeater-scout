@@ -472,6 +472,14 @@ class PageRenderTest(unittest.TestCase):
         """The page 5 s after Tune is pressed on an open card. `ends` is the
         scout's state once it has the request, or None when it stays as it was.
         waits: the page's own times to change, in ms."""
+        return self.act("""
+                  selectedId = 11;
+                  render();
+                  $("tune").click();""", ends, **waits)
+
+    def act(self, steps: str, ends: ScoutState | None = None, **waits) -> str:
+        """The page 5 s after the script `steps` ran on it, once it had the scout's state."""
+        self.asked = []
         with tempfile.TemporaryDirectory() as tmp:
             static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
             script = (static / "app.js").read_text()
@@ -480,16 +488,14 @@ class PageRenderTest(unittest.TestCase):
                 self.assertEqual(found, 1, name)
             (static / "app.js").write_text(script + """
                 localStorage.setItem(CODE_KEY, "123456");
-                const opened = setInterval(() => {
+                const loaded = setInterval(() => {
                   if (!latest) return;
-                  clearInterval(opened);
-                  selectedId = 11;
-                  render();
-                  $("tune").click();
+                  clearInterval(loaded);""" + steps + """
                 }, 50);
             """)
 
             def tune(listing_id):
+                self.asked.append(listing_id)
                 served.state = ends or served.state
                 return 202, "Tuning."
             served = Served(Path(tmp) / "missing.pmtiles", static_root=static, tuner=tune, pairing=Pairing("123456"))
@@ -514,6 +520,34 @@ class PageRenderTest(unittest.TestCase):
         held = self.press_tune(waiting, TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
         self.assertIn(">Waiting: B is busy<", held)
         self.assertIn(">Tuning…</button>", held)
+
+    def test_a_tap_in_the_list_opens_the_card_to_tune_from(self):  # ISC-78
+        for tapped, listing_id, freq in (('#next .freq', 11, "147.250 +"), ('.row[data-id="12"] .town', 12, "146.840 −")):
+            dom = self.act(f"document.querySelector('{tapped}').click();")
+            self.assertNotRegex(dom, r'id="detail" class="detail" hidden')
+            self.assertIn(f'class="detail-title">{freq}<', dom)
+            self.assertEqual(self.asked, [])
+            self.act(f"document.querySelector('{tapped}').click(); setTimeout(() => $('tune').click(), 600);")
+            self.assertEqual(self.asked, [listing_id])
+
+    def test_a_double_tap_in_the_list_tunes_nothing(self):
+        self.act("document.querySelector('.row').click(); setTimeout(() => $('tune').click(), 150);")
+        self.assertEqual(self.asked, [])
+
+    def test_the_list_waits_for_a_finger_to_lift(self):
+        """A row replaced under a finger would never be clicked."""
+        press = "document.querySelector('.row').dispatchEvent(new PointerEvent('{}', {{bubbles: true}}));"
+        mark = "document.querySelector('.row').title = 'same row';"
+        held = self.act(press.format("pointerdown") + mark)
+        self.assertIn('title="same row"', held)
+        self.assertNotIn('title="same row"', self.act(press.format("pointerdown") + mark + press.format("pointerup")))
+
+    def test_the_list_is_redrawn_about_once_a_second(self):
+        count = """
+            let drawn = 0;
+            new MutationObserver(() => { drawn += 1; document.title = `${drawn} redraws`; }).observe($("targets"), {childList: true});"""
+        redraws = int(re.search(r"<title>(\d+) redraws</title>", self.act(count))[1])
+        self.assertIn(redraws, range(2, 7))          # in the 5 s of the page's time, less the start
 
     def test_a_town_and_its_site_get_a_line_each(self):
         dom = self.render(replace(proposing(), targets_ahead=(replace(TARGETS[0], name="Testville - Sample Butte"),)))

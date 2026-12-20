@@ -15,7 +15,7 @@ The page is for a phone held upright in the truck. Everything needed while drivi
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-Tapping a dot or pin slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B (ISC-78). After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
+Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B (ISC-78). After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
 
 A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
 
