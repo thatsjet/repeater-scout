@@ -97,3 +97,5 @@ Ordered 2026-12-12: Mini-Circuits VLM-33-S+ limiter from Digi-Key, to replace it
 Received 2026-12-18: the clear arcade buttons (Adafruit 3491).
 
 Received 2026-12-19: the Pimoroni Display Pack 2.0.
+
+Ordered 2026-12-19: a transistor assortment that includes the 2N3904 for the buzzer. The 1 kΩ resistor is on hand.
