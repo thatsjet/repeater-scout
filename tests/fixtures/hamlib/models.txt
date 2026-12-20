@@ -1,0 +1,37 @@
+ Rig #  Mfg                    Model                   Version         Status      Macro
+     1  Hamlib                 Dummy                   20240709.0      Stable      RIG_MODEL_DUMMY
+     6  Hamlib                 Dummy No VFO            20240409.0      Stable      RIG_MODEL_DUMMY_NOVFO
+     8  N3FJP                  ACLog                   20230120.0      Stable      RIG_MODEL_ACLOG
+    10  N2ADR James Ahlstrom   Quisk                   20230709.0      Stable      RIG_MODEL_QUISK
+  1001  Yaesu                  FT-847                  20230512.0      Stable      RIG_MODEL_FT847
+  1011  Yaesu                  FT-840                  20200323.0      Stable      RIG_MODEL_FT840
+  1015  Yaesu                  FT-890                  20200323.0      Stable      RIG_MODEL_FT890
+  1020  Yaesu                  FT-817                  20241117.0      Stable      RIG_MODEL_FT817
+  1022  Yaesu                  FT-857                  20230206.0      Stable      RIG_MODEL_FT857
+  1023  Yaesu                  FT-897                  20220404.0      Stable      RIG_MODEL_FT897
+  1036  Yaesu                  FT-891                  20241118.11     Stable      RIG_MODEL_FT891
+  1038  Yaesu                  FT-847UNI               20230511.0      Stable      RIG_MODEL_FT847UNI
+  1041  Yaesu                  FT-818                  20221117.0      Stable      RIG_MODEL_FT818
+  1043  Yaesu                  FT-897D                 20220407.0      Stable      RIG_MODEL_FT897D
+  2017  Kenwood                TH-D7A                  20231001.1      Stable      RIG_MODEL_THD7A
+  2026  Kenwood                TM-D700                 20231001.1      Stable      RIG_MODEL_TMD700
+  2027  Kenwood                TM-V7                   20231001.0      Stable      RIG_MODEL_TMV7
+  2033  Kenwood                TH-D72A                 20231001.1      Stable      RIG_MODEL_THD72A
+  2034  Kenwood                TM-D710(G)              20250515.6      Stable      RIG_MODEL_TMD710
+  2035  Kenwood                TM-V71(A)               20250515.1      Stable      RIG_MODEL_TMV71
+  2042  Kenwood                TH-D74                  20250515.3      Stable      RIG_MODEL_THD74
+  2046  Hilberling             PT-8000A                20250515.2      Stable      RIG_MODEL_PT8000A
+  3003  Icom                   IC-271                  20250517.0      Beta        RIG_MODEL_IC271
+  3004  Icom                   IC-275                  20250517.0      Stable      RIG_MODEL_IC275
+  3054  Icom                   IC ID-1                 20250517.0      Beta        RIG_MODEL_ICID1
+  3071  Icom                   ID-5100                 20250517.9      Stable      RIG_MODEL_ID5100
+  3072  Icom                   IC-2730                 20250517.0      Stable      RIG_MODEL_IC2730
+  3082  Icom                   ID-4100                 20250517.1      Stable      RIG_MODEL_ID4100
+  3083  Icom                   ID-31                   20250517.1      Beta        RIG_MODEL_ID31
+  3084  Icom                   ID-51                   20250517.1      Beta        RIG_MODEL_ID51
+  3085  Icom                   IC-705                  20250517.11     Stable      RIG_MODEL_IC705
+  3093  Icom                   ID-52A/E PLUS           20250517.0      Beta        RIG_MODEL_ID52PLUS
+  6005  JRC                    NRD-525                 20200320.0      Stable      RIG_MODEL_NRD525
+  6006  JRC                    NRD-535D                20200320.1      Stable      RIG_MODEL_NRD535
+  6007  JRC                    NRD-545 DSP             20200320.0      Stable      RIG_MODEL_NRD545
+ 25014  N2ADR                  HiQSDR                  20200323.0      Beta        RIG_MODEL_HIQSDR

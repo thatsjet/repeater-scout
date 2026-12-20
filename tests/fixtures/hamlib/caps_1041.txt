@@ -1,0 +1,341 @@
+Caps dump for model: 1041
+Model name:	FT-818
+Mfg name:	Yaesu
+Hamlib version:	Hamlib 4.7.2 2026-06-21T13:07:37Z SHA=40f63488f 64-bit
+Backend status:	Stable
+Rig type:	Other Receiver Transmitter Transceiver 
+Serial speed: 4800..38400 baud, 8N2, ctrl=NONE
+CTCSS: 67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1 Hz, 50 tones
+DCS: 23 25 26 31 32 36 43 47 51 53 54 65 71 72 73 74 114 115 116 122 125 131 132 134 143 145 152 155 156 162 165 172 174 205 212 223 225 226 243 244 245 246 251 252 255 261 263 265 266 271 274 306 311 315 325 331 332 343 346 351 356 364 365 371 411 412 413 423 431 432 445 446 452 454 455 462 464 465 466 503 506 516 523 526 532 546 565 606 612 624 627 631 632 654 662 664 703 712 723 731 732 734 743 754, 104 codes
+Get functions: 
+Set functions: TONE TSQL LOCK RIT 
+Mode list: AM CW USB LSB RTTY FM WFM CWR PKTLSB PKTUSB FM-D PSK PSKR
+VFO list: VFOA VFOB 
+TX ranges #1 for ITU1:
+	1810000 Hz - 2000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	3500000 Hz - 3800000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	7000000 Hz - 7200000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	10100000 Hz - 10150000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	14000000 Hz - 14350000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	18068000 Hz - 18168000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	21000000 Hz - 21450000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	24890000 Hz - 24990000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	28000000 Hz - 29700000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	1810000 Hz - 2000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	3500000 Hz - 3800000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	7000000 Hz - 7200000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	10100000 Hz - 10150000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	14000000 Hz - 14350000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	18068000 Hz - 18168000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	21000000 Hz - 21450000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	24890000 Hz - 24990000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	28000000 Hz - 29700000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	5351500 Hz - 5366500 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	5351500 Hz - 5366500 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	144000000 Hz - 146000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	144000000 Hz - 146000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	430000000 Hz - 440000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	430000000 Hz - 440000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+RX ranges #1 for TBD:
+	100000 Hz - 56000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+	76000000 Hz - 108000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  WFM
+	118000000 Hz - 164000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+	420000000 Hz - 470000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+TX ranges #2 for TBD:
+	1800000 Hz - 2000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	3500000 Hz - 4000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	7000000 Hz - 7300000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	10100000 Hz - 10150000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	14000000 Hz - 14350000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	18068000 Hz - 18168000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	21000000 Hz - 21450000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	24890000 Hz - 24990000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	28000000 Hz - 29700000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	1800000 Hz - 2000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	3500000 Hz - 4000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	7000000 Hz - 7300000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	10100000 Hz - 10150000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	14000000 Hz - 14350000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	18068000 Hz - 18168000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	21000000 Hz - 21450000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	24890000 Hz - 24990000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	28000000 Hz - 29700000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	5351500 Hz - 5366500 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	5351500 Hz - 5366500 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+	430000000 Hz - 450000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM CWR PKTLSB PKTUSB PSK PSKR
+		Low power: 0.5 W, High power: 5 W
+	430000000 Hz - 450000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM
+		Low power: 0.5 W, High power: 1.5 W
+RX ranges #2 for TBD:
+	100000 Hz - 56000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+	76000000 Hz - 108000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  WFM
+	118000000 Hz - 164000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+	420000000 Hz - 470000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR PKTLSB PKTUSB FM-D PSK PSKR
+TX ranges #3 for TBD:
+RX ranges #3 for TBD:
+TX ranges #4 for TBD:
+RX ranges #4 for TBD:
+TX ranges #5 for TBD:
+RX ranges #5 for TBD:
+TX ranges #1 status for ITU1:	OK (0)
+RX ranges #1 status for TBD:	OK (0)
+TX ranges #2 status for TBD:	OK (0)
+RX ranges #2 status for TBD:	OK (0)
+TX ranges #3 status for TBD:	OK (0)
+RX ranges #3 status for TBD:	OK (0)
+TX ranges #4 status for TBD:	OK (0)
+RX ranges #4 status for TBD:	OK (0)
+TX ranges #5 status for TBD:	OK (0)
+RX ranges #5 status for TBD:	OK (0)
+Bandwidths:
+	AM	Normal: 6.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	CW	Normal: 2.2000 kHz,	Narrow: 500.0 Hz,	Wide: 0.0 Hz
+	USB	Normal: 2.2000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	LSB	Normal: 2.2000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	RTTY	Normal: 2.2000 kHz,	Narrow: 500.0 Hz,	Wide: 0.0 Hz
+	FM	Normal: 9.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	WFM	Normal: 15.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	CWR	Normal: 2.2000 kHz,	Narrow: 500.0 Hz,	Wide: 0.0 Hz
+	RTTYR	Normal: 2.2000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	FM-D	Normal: 9.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+Can set Conf:	N
+Can get Conf:	N
+Can set Frequency:	Y
+Can get Frequency:	Y
+Can set Mode:	Y
+Can get Mode:	Y
+Can set VFO:	Y
+Can get VFO:	Y
+Can set PTT:	Y
+Can get PTT:	Y
+Can get DCD:	Y
+Can set Repeater Duplex:	Y
+Can get Repeater Duplex:	N
+Can set Repeater Offset:	Y
+Can get Repeater Offset:	N
+Can set Split Freq:	E
+Can get Split Freq:	E
+Can set Split Mode:	E
+Can get Split Mode:	E
+Can set Split VFO:	Y
+Can get Split VFO:	Y
+Can set Tuning Step:	N
+Can get Tuning Step:	N
+Can set RIT:	Y
+Can get RIT:	N
+Can set XIT:	N
+Can get XIT:	N
+Can set CTCSS:	Y
+Can get CTCSS:	N
+Can set DCS:	Y
+Can get DCS:	N
+Can set CTCSS Squelch:	Y
+Can get CTCSS Squelch:	N
+Can set DCS Squelch:	Y
+Can get DCS Squelch:	N
+Can set Power Stat:	Y
+Can get Power Stat:	N
+Can Reset:	N
+Can get Ant:	Y
+Can set Ant:	N
+Can set Transceive:	N
+Can get Transceive:	N
+Can set Func:	Y
+Can get Func:	N
+Can set Level:	N
+Can get Level:	Y
+Can set Param:	N
+Can get Param:	N
+Can send DTMF:	N
+Can recv DTMF:	N
+Can send Morse:	N
+Can stop Morse:	N
+Can wait Morse:	N
+Can send Voice:	N
+Can decode Events:	N
+Can set Bank:	N
+Can set Mem:	N
+Can get Mem:	N
+Can set Channel:	N
+Can get Channel:	N
+Can ctl Mem/VFO:	Y
+Can Scan:	N
+Can get Info:	N
+Can get power2mW:	Y
+Can get mW2power:	Y

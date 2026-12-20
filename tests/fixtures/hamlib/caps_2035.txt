@@ -1,0 +1,142 @@
+Caps dump for model: 2035
+Model name:	TM-V71(A)
+Mfg name:	Kenwood
+Hamlib version:	Hamlib 4.7.2 2026-06-21T13:07:37Z SHA=40f63488f 64-bit
+Backend status:	Stable
+Rig type:	Other Receiver Transmitter Mobile Transceiver APRS TNC 
+Serial speed: 9600..57600 baud, 8N1, ctrl=NONE
+CTCSS: 67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 162.2 167.9 173.8 179.9 186.2 192.8 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1 Hz, 42 tones
+DCS: 23 25 26 31 32 36 43 47 51 53 54 65 71 72 73 74 114 115 116 122 125 131 132 134 143 145 152 155 156 162 165 172 174 205 212 223 225 226 243 244 245 246 251 252 255 261 263 265 266 271 274 306 311 315 325 331 332 343 346 351 356 364 365 371 411 412 413 423 431 432 445 446 452 454 455 462 464 465 466 503 506 516 523 526 532 546 565 606 612 624 627 631 632 654 662 664 703 712 723 731 732 734 743 754, 104 codes
+Get functions: TONE TSQL AIP ARO LOCK REV RESUME 
+Set functions: TONE TSQL AIP ARO LOCK REV RESUME TBURST 
+Mode list: AM FM FMN
+VFO list: VFOA VFOB MEM 
+TX ranges #1 for TBD:
+	144000000 Hz - 146000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+		Low power: 5 W, High power: 50 W
+	430000000 Hz - 440000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+		Low power: 5 W, High power: 35 W
+RX ranges #1 for TBD:
+	118000000 Hz - 470000000 Hz
+		VFO list: VFOA MEM 
+		Mode list: AM FM FMN
+	136000000 Hz - 174000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+	300000000 Hz - 524000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+	800000000 Hz - 1300000000 Hz
+		VFO list: VFOB MEM 
+		Mode list:  FM FMN
+TX ranges #2 for TBD:
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+		Low power: 5 W, High power: 50 W
+	430000000 Hz - 450000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+		Low power: 5 W, High power: 35 W
+RX ranges #2 for TBD:
+	118000000 Hz - 470000000 Hz
+		VFO list: VFOA MEM 
+		Mode list: AM FM FMN
+	136000000 Hz - 174000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+	300000000 Hz - 524000000 Hz
+		VFO list: VFOA VFOB MEM 
+		Mode list:  FM FMN
+	800000000 Hz - 1300000000 Hz
+		VFO list: VFOB MEM 
+		Mode list:  FM FMN
+TX ranges #3 for TBD:
+RX ranges #3 for TBD:
+TX ranges #4 for TBD:
+RX ranges #4 for TBD:
+TX ranges #5 for TBD:
+RX ranges #5 for TBD:
+TX ranges #1 status for TBD:	OK (0)
+RX ranges #1 status for TBD:	OK (0)
+TX ranges #2 status for TBD:	OK (0)
+RX ranges #2 status for TBD:	OK (0)
+TX ranges #3 status for TBD:	OK (0)
+RX ranges #3 status for TBD:	OK (0)
+TX ranges #4 status for TBD:	OK (0)
+RX ranges #4 status for TBD:	OK (0)
+TX ranges #5 status for TBD:	OK (0)
+RX ranges #5 status for TBD:	OK (0)
+Bandwidths:
+	AM	Normal: 4.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	FM	Normal: 15.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+	FMN	Normal: 5.0000 kHz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+Can set Conf:	N
+Can get Conf:	N
+Can set Frequency:	Y
+Can get Frequency:	Y
+Can set Mode:	Y
+Can get Mode:	Y
+Can set VFO:	Y
+Can get VFO:	Y
+Can set PTT:	Y
+Can get PTT:	N
+Can get DCD:	Y
+Can set Repeater Duplex:	Y
+Can get Repeater Duplex:	Y
+Can set Repeater Offset:	Y
+Can get Repeater Offset:	Y
+Can set Split Freq:	N
+Can get Split Freq:	N
+Can set Split Mode:	N
+Can get Split Mode:	N
+Can set Split VFO:	N
+Can get Split VFO:	N
+Can set Tuning Step:	Y
+Can get Tuning Step:	Y
+Can set RIT:	N
+Can get RIT:	N
+Can set XIT:	N
+Can get XIT:	N
+Can set CTCSS:	Y
+Can get CTCSS:	Y
+Can set DCS:	N
+Can get DCS:	N
+Can set CTCSS Squelch:	Y
+Can get CTCSS Squelch:	Y
+Can set DCS Squelch:	Y
+Can get DCS Squelch:	Y
+Can set Power Stat:	N
+Can get Power Stat:	N
+Can Reset:	N
+Can get Ant:	N
+Can set Ant:	N
+Can set Transceive:	N
+Can get Transceive:	N
+Can set Func:	Y
+Can get Func:	Y
+Can set Level:	Y
+Can get Level:	Y
+Can set Param:	Y
+Can get Param:	Y
+Can send DTMF:	N
+Can recv DTMF:	N
+Can send Morse:	N
+Can stop Morse:	N
+Can wait Morse:	N
+Can send Voice:	N
+Can decode Events:	Y
+Can set Bank:	N
+Can set Mem:	Y
+Can get Mem:	Y
+Can set Channel:	Y
+Can get Channel:	Y
+Can ctl Mem/VFO:	Y
+Can Scan:	N
+Can get Info:	N
+Can get power2mW:	N
+Can get mW2power:	N

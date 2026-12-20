@@ -97,7 +97,17 @@ class DaemonTest(unittest.TestCase):
         loop.run_until_complete(asyncio.sleep(0))
         self.assertEqual(scout.gathered.actions, [TuneTo(listing.id)])
 
-    def run_scout(self, gpsd_handler, bench_position=()):
+    def test_a_radio_named_by_model_takes_it_to_full_mode(self):  # ISC-83, ISC-52
+        from scout.state import Mode
+        from tests.fake_rigctld import band, radio
+        from tests.test_hamlib import Bench
+        bench = Bench(self, radio(band(146_520_000), band(446_000_000)))
+        self.run_scout(fake_gpsd, radio={"model": "ID-52A/E PLUS", "device": str(bench.path)}, hamlib_bin=str(bench.bin))
+        self.assertIs(self.scout.supervisor.mode, Mode.FULL)
+        self.assertEqual(self.scout.supervisor.last_state.main_hz, 146_520_000)
+        self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
+
+    def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin=""):
         from tests.test_sdr import FakeRtlTcp
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -114,8 +124,8 @@ class DaemonTest(unittest.TestCase):
             cfg = replace(cfg,
                           gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position),
                           sdr=replace(cfg.sdr, rtl_tcp_port=rtl.sockets[0].getsockname()[1], dwell_s=0.2),
-                          phoneview=replace(cfg.phoneview, enabled=False),
-                          paths=replace(cfg.paths, listings_db=str(listings_db),
+                          phoneview=replace(cfg.phoneview, enabled=False), radio=replace(cfg.radio, **(radio or {})),
+                          paths=replace(cfg.paths, hamlib_bin=hamlib_bin, listings_db=str(listings_db),
                                         observations_db=str(Path(tmp.name) / "obs.sqlite")))
             scout = Scout(cfg)
             run = asyncio.create_task(scout.run())
@@ -127,6 +137,7 @@ class DaemonTest(unittest.TestCase):
             return code, scout
 
         code, scout = asyncio.run(go())
+        self.scout = scout
         self.assertEqual(code, 0)
         self.assertIsNotNone(scout.latest)
         con = sqlite3.connect(Path(tmp.name) / "obs.sqlite")

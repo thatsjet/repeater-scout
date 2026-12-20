@@ -1,0 +1,152 @@
+Caps dump for model: 2046
+Model name:	PT-8000A
+Mfg name:	Hilberling
+Hamlib version:	Hamlib 4.7.2 2026-06-21T13:07:37Z SHA=40f63488f 64-bit
+Backend status:	Stable
+Rig type:	Other Receiver Transmitter Transceiver 
+Serial speed: 9600..57600 baud, 8N1, ctrl=NONE
+CTCSS: None
+DCS: None
+Get functions: NB COMP VOX FBKIN NR MON LOCK BC RIT TUNER XIT BC2 
+Set functions: NB COMP VOX FBKIN NR MON LOCK BC RIT TUNER XIT BC2 
+Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+VFO list: VFOA VFOB 
+TX ranges #1 for Generic:
+	1800000 Hz - 30000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM
+		Low power: 1 W, High power: 200 W
+	1800000 Hz - 30000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM AMS
+		Low power: 5 W, High power: 50 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM
+		Low power: 1 W, High power: 100 W
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM AMS
+		Low power: 5 W, High power: 25 W
+	69900000 Hz - 70500000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM
+		Low power: 1 W, High power: 100 W
+	69900000 Hz - 70500000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM AMS
+		Low power: 5 W, High power: 25 W
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list:  CW USB LSB RTTY FM
+		Low power: 1 W, High power: 100 W
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM AMS
+		Low power: 5 W, High power: 25 W
+RX ranges #1 for Generic:
+	9000 Hz - 30000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+	50000000 Hz - 54000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+	69900000 Hz - 70500000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+	110000000 Hz - 143990000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+	144000000 Hz - 148000000 Hz
+		VFO list: VFOA VFOB 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR AMS
+TX ranges #2 for TBD:
+RX ranges #2 for TBD:
+TX ranges #3 for TBD:
+RX ranges #3 for TBD:
+TX ranges #4 for TBD:
+RX ranges #4 for TBD:
+TX ranges #5 for TBD:
+RX ranges #5 for TBD:
+TX ranges #1 status for Generic:	OK (0)
+RX ranges #1 status for Generic:	OK (0)
+TX ranges #2 status for TBD:	OK (0)
+RX ranges #2 status for TBD:	OK (0)
+TX ranges #3 status for TBD:	OK (0)
+RX ranges #3 status for TBD:	OK (0)
+TX ranges #4 status for TBD:	OK (0)
+RX ranges #4 status for TBD:	OK (0)
+TX ranges #5 status for TBD:	OK (0)
+RX ranges #5 status for TBD:	OK (0)
+Bandwidths:
+	AM	Normal: 2.4000 kHz,	Narrow: 0.0 Hz,	Wide: 2.5000 kHz
+	CW	Normal: 50.0 Hz,	Narrow: 0.0 Hz,	Wide: 100.0 Hz
+	USB	Normal: 6.0000 kHz,	Narrow: 1.0000 kHz,	Wide: 0.0 Hz
+	LSB	Normal: 6.0000 kHz,	Narrow: 1.0000 kHz,	Wide: 0.0 Hz
+	FM	Normal: 2.4000 kHz,	Narrow: 0.0 Hz,	Wide: 2.5000 kHz
+	CWR	Normal: 50.0 Hz,	Narrow: 0.0 Hz,	Wide: 0.0 Hz
+Can set Conf:	N
+Can get Conf:	N
+Can set Frequency:	Y
+Can get Frequency:	Y
+Can set Mode:	Y
+Can get Mode:	Y
+Can set VFO:	Y
+Can get VFO:	Y
+Can set PTT:	Y
+Can get PTT:	Y
+Can get DCD:	Y
+Can set Repeater Duplex:	N
+Can get Repeater Duplex:	N
+Can set Repeater Offset:	N
+Can get Repeater Offset:	N
+Can set Split Freq:	E
+Can get Split Freq:	E
+Can set Split Mode:	E
+Can get Split Mode:	E
+Can set Split VFO:	Y
+Can get Split VFO:	Y
+Can set Tuning Step:	N
+Can get Tuning Step:	N
+Can set RIT:	Y
+Can get RIT:	Y
+Can set XIT:	Y
+Can get XIT:	Y
+Can set CTCSS:	N
+Can get CTCSS:	N
+Can set DCS:	N
+Can get DCS:	N
+Can set CTCSS Squelch:	N
+Can get CTCSS Squelch:	N
+Can set DCS Squelch:	N
+Can get DCS Squelch:	N
+Can set Power Stat:	N
+Can get Power Stat:	N
+Can Reset:	Y
+Can get Ant:	Y
+Can set Ant:	Y
+Can set Transceive:	E
+Can get Transceive:	N
+Can set Func:	Y
+Can get Func:	Y
+Can set Level:	Y
+Can get Level:	Y
+Can set Param:	N
+Can get Param:	N
+Can send DTMF:	N
+Can recv DTMF:	N
+Can send Morse:	N
+Can stop Morse:	N
+Can wait Morse:	N
+Can send Voice:	N
+Can decode Events:	N
+Can set Bank:	N
+Can set Mem:	N
+Can get Mem:	N
+Can set Channel:	N
+Can get Channel:	N
+Can ctl Mem/VFO:	N
+Can Scan:	Y
+Can get Info:	Y
+Can get power2mW:	N
+Can get mW2power:	N
