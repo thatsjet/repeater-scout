@@ -19,7 +19,7 @@
 [sdr]
 # enabled = true
 # gain_db = 44.5        # lower it only if the head unit often shows SDR BLINDED
-# threshold_db = 10.0   # how far above the noise floor counts as a signal
+# threshold_db = 10.0   # how far above the noise counts as a signal: the window's, or beside the channel if higher
 
 [proposer]
 # lookahead_km = 80.0

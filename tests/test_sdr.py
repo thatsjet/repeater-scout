@@ -19,8 +19,10 @@ np = sdr.np
 FS = sdr.SAMPLE_RATE
 
 
-def u8_iq(center_hz, carriers, seconds, noise=0.02, amplitude=0.3, clip=False, seed=1, fm=None):
-    """Synthetic rtl_tcp bytes: carriers (absolute Hz) plus noise around center_hz."""
+def u8_iq(center_hz, carriers, seconds, noise=0.02, amplitude=0.3, clip=False, seed=1, fm=None, hump=None):
+    """Synthetic rtl_tcp bytes: carriers (absolute Hz) plus noise around center_hz.
+    hump is (absolute Hz, width Hz, dB): a patch of stronger noise, such as a
+    switching power supply makes."""
     rng = np.random.default_rng(seed)
     n = int(FS * seconds)
     t = np.arange(n) / FS
@@ -30,6 +32,12 @@ def u8_iq(center_hz, carriers, seconds, noise=0.02, amplitude=0.3, clip=False, s
         if fm is not None:  # (audio Hz, deviation Hz)
             phase += fm[1] / fm[0] * np.sin(2 * np.pi * fm[0] * t)
         x += amplitude * np.exp(1j * phase)
+    if hump is not None:
+        at, width, db = hump
+        offset = np.fft.fftfreq(n, 1 / FS) - (at - center_hz)
+        shape = np.sqrt(10 ** (db / 10) * np.exp(-0.5 * (offset / (width / 2.355)) ** 2))   # width at half power
+        more = rng.normal(0, noise, n) + 1j * rng.normal(0, noise, n)
+        x += np.fft.ifft(np.fft.fft(more) * shape).astype(np.complex64)
     if clip:
         x *= 50
     out = np.empty(2 * n, dtype=np.uint8)
@@ -68,6 +76,35 @@ class SpectrumTest(unittest.TestCase):
         got = {r.freq_hz: r for r in channel_levels(iq, FS, center, [146_940_000, 145_490_000])}
         self.assertGreater(got[146_940_000].snr_db, 20)
         self.assertLess(got[145_490_000].snr_db, 6)
+
+    # What scout heard on its bench on 2026-12-19: noise about 200 kHz wide and
+    # 15 dB up, near 442.1 MHz, that it logged as four repeaters (ISC-82).
+    HUMP = (442_110_000, 200_000, 15)
+
+    def levels(self, carriers, freqs, center=442_887_500, **kw):
+        iq = sdr.iq_from_u8(u8_iq(center, carriers, 0.5, noise=0.01, **kw))
+        return {r.freq_hz: r.snr_db for r in channel_levels(iq, FS, center, freqs)}
+
+    def test_a_wide_patch_of_noise_is_not_a_signal(self):  # ISC-82
+        channels = range(441_800_000, 442_450_000, 12_500)
+        got = self.levels([], channels, hump=self.HUMP)
+        self.assertLess(max(got.values()), 8, got)
+
+    def test_a_repeater_is_heard_inside_wide_noise(self):  # ISC-82
+        for f in (442_025_000, 442_100_000, 442_175_000):
+            got = self.levels([f], [f], hump=self.HUMP, fm=(700, 4000))
+            self.assertGreater(got[f], 12, f)
+
+    def test_busy_neighbours_dont_hide_a_repeater(self):  # ISC-82
+        f = 146_940_000
+        near = [f - 40_000, f - 20_000, f, f + 20_000, f + 40_000]
+        got = self.levels(near, near, center=146_250_000, amplitude=0.1, fm=(700, 4000))
+        self.assertGreater(got[f], 20, got)               # two busy channels on each side
+        self.assertGreater(min(got.values()), 12, got)    # all four on one side
+
+    def test_a_channel_at_the_window_edge_is_measured(self):
+        f = 146_250_000 + sdr.USABLE_HZ // 2 - 5_000
+        self.assertGreater(self.levels([f], [f], center=146_250_000)[f], 20)
 
     def test_fm_audio_recovers_the_modulating_tone(self):
         center, f = 146_200_000, 146_940_000

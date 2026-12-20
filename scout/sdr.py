@@ -8,7 +8,9 @@ covers the 2 m repeater output segment, 145.1 to 147.4 MHz, in one capture
 (ISC-20). The 70 cm listings near the truck get windows of their own.
 
 For each window the SDR reads about a second of samples, averages a power
-spectrum, and compares each listing's channel with the noise floor. Samples
+spectrum, and compares each listing's channel with the noise: the window's,
+or the noise just beside the channel if that's higher, so a patch of noise
+much wider than a channel isn't taken for a repeater (ISC-82). Samples
 pinned at the ADC's limits mean a strong nearby transmission is overloading
 the SDR: that window is blinded and its detections are thrown away (ISC-56).
 
@@ -36,6 +38,7 @@ USABLE_HZ = 2_300_000          # of the 2.4 MHz, away from the band edges
 TWO_M_OUTPUTS = (145_100_000, 147_400_000)
 DC_GUARD_HZ = 15_000           # the RTL-SDR has a spike at its centre frequency
 CHANNEL_HALF_WIDTH_HZ = 6_000  # look this far either side of a listed output for its carrier
+BESIDE_HZ = (15_000, 100_000)  # the stretch either side of a channel that shows how noisy the band is there
 CLIP_FRACTION = 0.005          # this share of samples at the ADC's limits means blinded
 
 
@@ -101,13 +104,17 @@ def clipped_fraction(raw: bytes) -> float:
 class ChannelReading:
     freq_hz: int
     level_db: float          # strongest bin in the channel, dB relative to full scale
-    snr_db: float            # above the window's noise floor
+    snr_db: float            # above the noise: the window's floor, or the noise beside the channel if higher
 
 
 def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int], nfft: int = 4096
                    ) -> list[ChannelReading]:
     """Averaged power spectrum (Welch, Hann window), then each channel's peak
-    against the median bin of the window, the noise floor."""
+    against the noise: the highest of three medians, the whole window's and
+    those of the stretches just below and just above the channel. An FM signal
+    fills its own channel and leaves both stretches quiet. Noise from a power
+    supply fills at least one of them too. A median, because a busy repeater
+    in a stretch fills too little of it to move one."""
     _need_numpy()
     n = (len(iq) // nfft) * nfft
     if n == 0:
@@ -119,14 +126,19 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
     bins = (np.arange(nfft) - nfft // 2) * bin_hz + center_hz
     usable = np.abs(bins - center_hz) <= USABLE_HZ / 2
     dc = np.abs(bins - center_hz) <= DC_GUARD_HZ
-    floor = float(np.median(power_db[usable & ~dc]))
+    quiet = usable & ~dc
+    floor = float(np.median(power_db[quiet]))
+    near, far = BESIDE_HZ
     out = []
     for f in freqs_hz:
         sel = (np.abs(bins - f) <= CHANNEL_HALF_WIDTH_HZ) & ~dc
         if not sel.any():
             continue
         level = float(power_db[sel].max())
-        out.append(ChannelReading(f, round(level, 1), round(level - floor, 1)))
+        offset = bins - f
+        sides = [quiet & (offset >= -far) & (offset <= -near), quiet & (offset >= near) & (offset <= far)]
+        noise = max([floor] + [float(np.median(power_db[s])) for s in sides if s.any()])
+        out.append(ChannelReading(f, round(level, 1), round(level - noise, 1)))
     return out
 
 

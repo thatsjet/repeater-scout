@@ -61,7 +61,7 @@ From the repo:
 python3 -m unittest discover -s tests
 ```
 
-The SDR tests need numpy and skip without it. On the Pi, `sudo apt install python3-numpy` provides it.
+The SDR tests need numpy and skip without it. On the Pi, `sudo apt install python3-numpy` provides it. On a Mac, put it in a virtual environment with `uv venv .venv` and `uv pip install --python .venv/bin/python numpy`, then run the tests with `.venv/bin/python`.
 
 The tests use made-up repeaters only: no RepeaterBook data lives in the repo (ISC-50). `tests/test_core.py` replays one synthetic drive in collect mode and in full mode and checks both log the same data (ISC-53). `tests/test_daemon.py` runs the real service against a fake gpsd and a fake rtl_tcp.
 
