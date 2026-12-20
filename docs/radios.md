@@ -124,6 +124,6 @@ What to expect:
 
 - **Connecting can take a few tries.** The first one after the radio has been idle often fails with "Host is down". Repeater Scout tries again after 2, 4 and then every 8 seconds.
 - **"Connection refused" that won't go away** means the radio's Bluetooth serial service has jammed. Too many quick connections cause it. Turn the radio off and on. Repeater Scout holds one link for the whole session to keep this from happening, so don't let another program connect to the radio too.
-- **Turning the radio off and on loses the tone.** The radio comes back on the same frequency with its tone switched off. Once the link is back, Repeater Scout puts the last repeater back in full. On A, or on a radio with one band, it does so only if that band is still on the repeater's frequency.
+- **Turning the radio off and on can lose the tone.** One restart brought the radio back on the same frequency with its tone switched off. After another, the tone was still on. Either way, once the link is back, Repeater Scout puts the last repeater back in full. On A, or on a radio with one band, it does so only if that band is still on the repeater's frequency.
 
 Every command on its way to a Bluetooth Icom is checked against a short list of allowed ones. Anything that could key the transmitter is stopped there ([civ.md](civ.md#commands-the-driver-never-sends) has the list of what that covers).
