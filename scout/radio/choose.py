@@ -9,7 +9,7 @@ import logging
 from scout.config import BLUETOOTH, Config, ConfigError
 from scout.radio import models
 from scout.radio.bluetooth import BluetoothLink, Rfcomm
-from scout.radio.driver import RadioDriver, Tunes
+from scout.radio.driver import Band, RadioDriver
 from scout.radio.hamlib import HamlibDriver
 from scout.radio.id5100 import ID5100Driver
 from scout.radio.profile import ID_5100A, RadioProfile
@@ -25,7 +25,7 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     mode: no device is set, or the radio can't be tuned. Raises ConfigError.
     Asks Hamlib and waits for it, so call it before the event loop starts."""
     r = cfg.radio
-    tunes = Tunes(r.accept_tunes)
+    tunes = Band(r.accept_tunes)
     bluetooth = BLUETOOTH.fullmatch(r.device)
     if r.model.casefold() == OWN_DRIVER:
         if bluetooth:

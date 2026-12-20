@@ -1,7 +1,7 @@
-"""The Sub band controller (ISC-8, ISC-9, ISC-11, ISC-28, ISC-31, ISC-55,
-ISC-85). "Sub" here is the band Accept tunes: the one you aren't talking on,
-unless the config's accept_tunes says "main" or the radio has only one
-(ISC-84). The guards apply to whichever it is.
+"""The controller of the band Accept tunes (ISC-8, ISC-9, ISC-11, ISC-28,
+ISC-31, ISC-55, ISC-85). That's always the same band, B unless the config's
+accept_tunes says "A", whichever one you're on (ISC-84). A radio with one band
+has that one tuned. The guards apply to whichever it is.
 
 Accept is the only thing that moves the band (the approved G1 design). An
 accepted repeater goes on it at once unless a guard holds it back, and then it
@@ -21,7 +21,9 @@ tries again, so the rule holds either way.
 
 A radio that was off can come back with its tone switched off. So once a lost
 link returns, the last repeater tuned is put back in full, behind the same
-guards (ISC-85).
+guards (ISC-85). On A, or a radio's only band, that happens only if the band
+is still on the repeater's frequency: what you talk on changes only with your
+touch.
 
 The controller only ever calls RadioDriver.tune, which can't reach the
 transmitter (ISC-30) or a band the config didn't choose (ISC-31).
@@ -33,7 +35,7 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 
-from scout.radio.driver import RadioBusy, RadioDriver, RadioError, RadioState, TuneRequest, Tunes
+from scout.radio.driver import Band, MovedOff, RadioBusy, RadioDriver, RadioError, RadioState, TuneRequest
 
 log = logging.getLogger(__name__)
 RETRY_BUSY_S = 2.0
@@ -62,8 +64,9 @@ class SubBandController:
 
     @property
     def band(self) -> str:
-        """The band Accept tunes, as the screens name it."""
-        return "Main" if self.radio is not None and self.radio.tunes is Tunes.MAIN else "Sub"
+        """The band Accept tunes, as the screens name it: "Tune B", "On B now"."""
+        tunes = Band.B if self.radio is None else self.radio.tunes
+        return "channel" if tunes is None else tunes.value
 
     def observe(self, state: RadioState, now: float) -> None:
         """Feed every poll result here, so the guards know squelch and TX state."""
@@ -132,12 +135,12 @@ class SubBandController:
 
     async def _restore(self, now: float) -> Outcome | None:
         name = self.tuned.label or self.tuned.output_hz
-        if self.radio.tunes is Tunes.MAIN and self._state.main_hz != self.tuned.output_hz:
+        try:
+            await self.radio.tune(self.tuned, only_if_there=self.radio.tunes is not Band.B)
+        except MovedOff:
             log.info("you've moved off %s, so it isn't put back", name)
             self._restore_tries = 0
             return None
-        try:
-            await self.radio.tune(self.tuned)
         except RadioBusy as e:
             self._wait(now, e.reason)
             return None

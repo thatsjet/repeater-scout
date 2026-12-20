@@ -3,8 +3,7 @@ Repeater Scout ever sends a radio: put a band on a repeater.
 
 There is deliberately no way to key the transmitter (ISC-30), and no way for a
 caller to pick the band: the operator's config does that once, when the driver
-is made (ISC-84). Unless they chose "main" there, the band they talk on is
-never written (ISC-31).
+is made (ISC-84). The other band is never written (ISC-31).
 """
 
 from __future__ import annotations
@@ -20,10 +19,15 @@ _CTCSS = re.compile(r"\d{2,3}\.\d")
 _DCS = re.compile(r"D([0-7]{3})")
 
 
-class Tunes(Enum):
-    """Which of the radio's bands Accept puts on a repeater (ISC-84)."""
-    SECOND = "second"   # the one you aren't talking on; yours is given back unchanged
-    MAIN = "main"       # the one you talk on: your choice, or the only band the radio has
+class Band(Enum):
+    """A radio's two bands, as most radios' own screens name them. Where a
+    radio says Main and Sub, A is Main."""
+    A = "A"
+    B = "B"
+
+    @property
+    def other(self) -> Band:
+        return Band.B if self is Band.A else Band.A
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,7 @@ class RadioState:
     doesn't report it, or hasn't yet."""
     link_up: bool
     tuned_hz: int | None = None          # the band Accept tunes, as last read
-    main_hz: int | None = None           # the band you talk on
+    main_hz: int | None = None           # the selected band, which is the one you talk on
     squelch_open: bool | None = None     # on the band Accept tunes
     transmitting: bool | None = None
 
@@ -97,7 +101,7 @@ class RadioDriver(Protocol):
     again after a loss, so poll() is the only thing a caller needs to repeat."""
 
     profile: RadioProfile
-    tunes: Tunes
+    tunes: Band | None     # the band Accept tunes, whichever one you're on; None: the radio has only one
     checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know (ISC-8)
     reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 
@@ -105,8 +109,10 @@ class RadioDriver(Protocol):
         """Reads the radio's current state; link_up is False when it doesn't answer."""
         ...
 
-    async def tune(self, request: TuneRequest) -> None:
-        """Puts the band the operator chose on the request's repeater. Raises RadioError on failure."""
+    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
+        """Puts the band the operator chose on the request's repeater. Raises
+        RadioError on failure. only_if_there: raises MovedOff, and writes
+        nothing, when that band isn't on the repeater's frequency already."""
         ...
 
     async def close(self) -> None:
@@ -123,6 +129,10 @@ class NoReply(RadioError):
 
 class Rejected(RadioError):
     """The radio refused the command, or doesn't have it."""
+
+
+class MovedOff(RadioError):
+    """The band isn't on the frequency it was expected on: the operator moved it."""
 
 
 class RadioBusy(RadioError):

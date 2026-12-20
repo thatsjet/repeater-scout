@@ -21,7 +21,7 @@ from scout import headunit  # noqa: E402
 from scout.headunit import Action, Buzz, TuneTo  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
-from scout.radio.driver import RadioState, Tunes  # noqa: E402
+from scout.radio.driver import Band, RadioState  # noqa: E402
 from scout.radio.profile import ID_5100A  # noqa: E402
 from scout.radio.sim import SimulatedRadio  # noqa: E402
 from scout.state import Link, Mode, Phase  # noqa: E402
@@ -330,9 +330,9 @@ class StepTest(unittest.TestCase):
 
     def test_the_screens_name_the_band_accept_tunes(self):  # ISC-84
         core, radio = self.full_core()
-        self.assertEqual(self.pick(core, B.id).state.band, "Sub")
-        radio.tunes = Tunes.MAIN
-        self.assertEqual(self.pick(core, B.id, t=1.0).state.band, "Main")
+        self.assertEqual(self.pick(core, B.id).state.band, "B")
+        radio.tunes = Band.A
+        self.assertEqual(self.pick(core, B.id, t=1.0).state.band, "A")
 
     def test_collect_mode_ignores_a_phone_pick(self):  # ISC-55
         core, radio = self.full_core()

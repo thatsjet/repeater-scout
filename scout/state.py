@@ -118,7 +118,7 @@ class ScoutState:
     quiet: bool = False                       # Quiet is on (ISC-70)
     night: bool = False                       # between sunset and sunrise (ISC-47)
     not_yet_reason: str | None = None         # "band busy" or "just transmitted"
-    band: str = "Sub"                         # the band Accept tunes: "Main" if the operator chose it, or has only one
+    band: str = "B"                           # the band Accept tunes: "A", "B", or "channel" on a radio with only one
     listings_count: int = 0
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
     notes: dict = field(default_factory=dict) # anything else a screen may show, by name

@@ -33,7 +33,7 @@ class ConfigTest(unittest.TestCase):
     def test_every_setting_in_the_example_is_a_real_one(self):
         uncommented = re.sub(r"^# (\w+ = .*?)([ \t]+#.*)?$", r"\1", EXAMPLE.read_text(), flags=re.M)
         cfg = load(self.write(uncommented))
-        self.assertEqual((cfg.radio.model, cfg.radio.civ_address, cfg.radio.accept_tunes), ("id-5100a", 0x8C, "second"))
+        self.assertEqual((cfg.radio.model, cfg.radio.civ_address, cfg.radio.accept_tunes), ("id-5100a", 0x8C, "B"))
         self.assertTrue(cfg.radio.device.startswith("/dev/serial/by-id/"))
 
     def test_values_override_defaults(self):
@@ -42,13 +42,18 @@ class ConfigTest(unittest.TestCase):
 
     def test_the_radio_by_model_device_and_band(self):  # ISC-83, ISC-84
         cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'
-                              'accept_tunes = "main"\n'))
+                              'accept_tunes = "a"\n'))
         self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.accept_tunes, cfg.radio.baud),
-                         ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", "main", None))
+                         ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", "A", None))
         self.assertEqual(load(self.write("[radio]\nmodel = 3093\n")).radio.model, "3093")
 
-    def test_the_second_band_is_the_default(self):  # ISC-84
-        self.assertEqual(Config().radio.accept_tunes, "second")
+    def test_the_b_band_is_the_default(self):  # ISC-84
+        self.assertEqual(Config().radio.accept_tunes, "B")
+
+    def test_the_settings_accept_tunes_used_to_have_say_what_to_use_now(self):
+        for old, new in (("second", "B"), ("main", "A")):
+            with self.assertRaisesRegex(ConfigError, f'"{new}" where it said "{old}"'):
+                load(self.write(f'[radio]\naccept_tunes = "{old}"\n'))
 
     def test_mistakes_about_the_radio_are_named(self):
         for text, word in (('accept_tunes = "sub"', "accept_tunes"), ("accept_tunes = true", "accept_tunes"),

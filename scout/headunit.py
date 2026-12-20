@@ -345,7 +345,7 @@ def _tuned(s: ScoutState) -> tuple[Text, ...]:
 
 
 def _not_yet(s: ScoutState) -> tuple[Text, ...]:
-    why = {"band busy": f"{s.band} is busy", "just transmitted": "You transmitted"}
+    why = {"band busy": f"{s.band.capitalize()} is busy", "just transmitted": "You transmitted"}
     faults = _faults(s.health)
     return (Text("NOT YET", TOP, colour=AMBER),
             Text(why.get(s.not_yet_reason or "", f"Waiting for {s.band}"), ROWS[0], LARGE),

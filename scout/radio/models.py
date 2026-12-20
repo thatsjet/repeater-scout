@@ -106,8 +106,8 @@ class Capabilities:
 
     @property
     def one_band(self) -> bool:
-        """Whether the radio has one receiver, so there's no second band to
-        tune. Hamlib doesn't say, so this is worked out from its 4.7.2 list.
+        """Whether the radio has one receiver, so there are no A
+        and B to choose from. Hamlib doesn't say, so this is worked out from its 4.7.2 list.
         Main and Sub are always two receivers. A and B are two on Kenwood's
         dual-band mobiles and handhelds, and two settings of one receiver on
         an Icom or on a radio that also covers HF."""

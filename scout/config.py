@@ -20,7 +20,7 @@ class RadioConfig:
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
-    accept_tunes: str = "second"    # or "main", the band you talk on (ISC-84)
+    accept_tunes: str = "B"         # or "A": the band Accept always tunes, whichever one you're on (ISC-84)
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         cfg = replace(cfg, radio=replace(cfg.radio, model=str(cfg.radio.model)))   # a Hamlib number without quotes
     if problem := _radio_problem(cfg.radio):
         raise ConfigError(f"{path}: [radio] {problem}")
-    return cfg
+    return replace(cfg, radio=replace(cfg.radio, accept_tunes=cfg.radio.accept_tunes.upper()))
 
 
 def _radio_problem(radio: RadioConfig) -> str | None:
@@ -152,6 +152,7 @@ def _radio_problem(radio: RadioConfig) -> str | None:
         return f"baud must be a speed such as 19200, not {radio.baud!r}"
     if not whole(radio.civ_address) or not (radio.civ_address is None or 0x01 <= radio.civ_address <= 0xDF):
         return f"civ_address must be 0x01 to 0xDF, not {radio.civ_address!r}"
-    if radio.accept_tunes not in ("second", "main"):
-        return f'accept_tunes must be "second" or "main", not {radio.accept_tunes!r}'
+    if not isinstance(radio.accept_tunes, str) or radio.accept_tunes.upper() not in ("A", "B"):
+        return (f'accept_tunes must be "B" or "A", the band Accept always tunes, not {radio.accept_tunes!r}. '
+                'Use "B" where it said "second", and "A" where it said "main"')
     return None

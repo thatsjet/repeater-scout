@@ -285,7 +285,7 @@ class TuneTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.asked = []
         self.served = Served(Path(tmp.name) / "map.pmtiles", pairing=Pairing("123456"),
-                             tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning Sub to 147.250."))
+                             tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning B to 147.250."))
         self.addCleanup(self.served.close)
 
     def tune(self, code, body=b'{"listing_id": 11}'):
@@ -294,7 +294,7 @@ class TuneTest(unittest.TestCase):
         return status, json.loads(raw)["message"]
 
     def test_the_right_code_tunes(self):
-        self.assertEqual(self.tune("123456"), (202, "Tuning Sub to 147.250."))
+        self.assertEqual(self.tune("123456"), (202, "Tuning B to 147.250."))
         self.assertEqual(self.asked, [11])
 
     def test_a_wrong_or_missing_code_tunes_nothing(self):
@@ -335,7 +335,7 @@ class TuneTest(unittest.TestCase):
         self.assertIsNone(state_json(proposing())["sub"])
 
     def test_the_state_names_the_band_accept_tunes(self):  # ISC-84
-        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="Main"))], ["Sub", "Main"])
+        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="A"))], ["B", "A"])
 
 
 class VendoredFilesTest(unittest.TestCase):
@@ -461,10 +461,10 @@ class PageRenderTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
 
     def test_the_card_names_the_band_accept_tunes(self):  # ISC-78, ISC-84
-        for band in ("Sub", "Main"):
+        for band in ("B", "channel"):
             tuned = replace(proposing(), phase=Phase.TUNED, band=band)
             waiting = replace(tuned, phase=Phase.NOT_YET, not_yet_reason="band busy")
-            self.assertIn(f">Tune {band}</button>", self.render(proposing() if band == "Sub" else tuned, tapped=11))
+            self.assertIn(f">Tune {band}</button>", self.render(replace(proposing(), band=band), tapped=11))
             self.assertIn(f">On {band} now · no tone set<", self.render(tuned, tapped=11))
             self.assertIn(f">Waiting: {band} is busy<", self.render(waiting, tapped=11))
 
@@ -501,7 +501,7 @@ class PageRenderTest(unittest.TestCase):
     def test_a_finished_tune_says_so_then_closes_the_card(self):  # ISC-78
         tuned = replace(proposing(), phase=Phase.TUNED)
         shown = self.press_tune(tuned, TUNED_SHOW_MS=60_000)
-        self.assertIn(">✓ On Sub now</button>", shown)
+        self.assertIn(">✓ On B now</button>", shown)
         self.assertRegex(shown, r'id="tune" class="tune done"')
         self.assertNotRegex(shown, r'id="detail" class="detail" hidden')
         closed = self.press_tune(tuned, TUNED_SHOW_MS=500)
@@ -512,7 +512,7 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
         waiting = replace(proposing(), phase=Phase.NOT_YET, not_yet_reason="band busy")
         held = self.press_tune(waiting, TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
-        self.assertIn(">Waiting: Sub is busy<", held)
+        self.assertIn(">Waiting: B is busy<", held)
         self.assertIn(">Tuning…</button>", held)
 
     def test_a_town_and_its_site_get_a_line_each(self):

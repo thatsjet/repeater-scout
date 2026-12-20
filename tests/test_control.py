@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
-from scout.radio.driver import RadioState, TuneRequest, Tunes  # noqa: E402
+from scout.radio.driver import Band, RadioState, TuneRequest  # noqa: E402
 from scout.radio.sim import SimulatedRadio  # noqa: E402
 from scout.state import Link, Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
@@ -86,9 +86,15 @@ class SubBandTest(unittest.TestCase):
         self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=None), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
 
-    def test_the_guards_hold_for_the_main_band_too(self):  # ISC-84, ISC-8, ISC-9
-        self.radio.tunes = Tunes.MAIN
-        self.assertEqual(self.sub.band, "Main")
+    def test_the_band_is_named_as_the_radios_screen_does(self):  # ISC-84
+        names = []
+        for tunes in (Band.B, Band.A, None):
+            self.radio.tunes = tunes
+            names.append(self.sub.band)
+        self.assertEqual(names, ["B", "A", "channel"])
+
+    def test_the_guards_hold_for_the_a_band_too(self):  # ISC-84, ISC-8, ISC-9
+        self.radio.tunes = Band.A
         self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=True), 1)
@@ -143,15 +149,16 @@ class LinkReturnedTest(unittest.TestCase):
             run(self.sub.tick(t))
         self.assertEqual(self.tunes(), [REQ, other])
 
-    def test_on_main_it_isnt_put_back_once_youve_moved_off_it(self):  # ISC-84
-        self.radio.tunes = Tunes.MAIN
-        self.sub.observe(QUIET, 20)           # main is on 146.520, not the repeater
-        run(self.sub.tick(20))
-        self.assertEqual(self.tunes(), [REQ])
-        self.sub.link_returned()
-        self.sub.observe(RadioState(True, REQ.output_hz, REQ.output_hz, squelch_open=False, transmitting=False), 21)
-        run(self.sub.tick(21))
-        self.assertEqual(self.tunes(), [REQ, REQ])
+    def test_on_a_or_an_only_band_it_isnt_put_back_once_youve_moved_off_it(self):
+        for tunes, moved, count in ((Band.A, True, 1), (None, True, 1), (Band.A, False, 2), (None, False, 2), (Band.B, True, 2)):
+            self.setUp()
+            self.radio.tunes = tunes
+            if moved:
+                self.radio.tuned_hz = 146_520_000
+            for t in (20, 23, 26):
+                self.sub.observe(QUIET, t)
+                self.assertIsNone(run(self.sub.tick(t)))
+            self.assertEqual(len(self.tunes()), count, (tunes, moved))
 
     def test_a_radio_that_keeps_refusing_is_given_up_on_and_said(self):
         self.radio.link_up = False

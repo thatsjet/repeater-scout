@@ -1,36 +1,45 @@
-"""Tuning the band you aren't talking on, and giving yours back (ISC-31).
+"""Tuning one fixed band, whichever one you're on, and leaving you on the band
+you were on (ISC-31, ISC-84).
 
 On many two-band radios every command acts on the selected band, which is the
-one you talk on. So a driver selects the other band, tunes it, and selects
-yours again, and for that moment PTT would transmit on the other band. The
-steps that keep this safe are the same for every such radio, so they live
-here, and each driver supplies only how it selects and reads.
+one you talk on. Selecting is absolute: a radio told to select B is on B,
+wherever it was. So a driver selects the band Accept tunes before it writes
+anything, and never writes to the other. While that band is selected, PTT
+transmits on it.
 
-Some radios can't say which band is selected. For those the answer comes from
-selecting: selecting the band that's already selected changes nothing, so the
-first selection that changes what the radio reads has just left your band.
+Which band you were on matters only for giving your selection back. Some
+radios can't say. For those, the first selection that changes what the radio
+reads has just left your band.
 """
 
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from enum import Enum
+from dataclasses import dataclass
 from typing import AsyncIterator, Generic, TypeVar
 
-from scout.radio.driver import RadioError
+from scout.radio.driver import Band, RadioError
 
-Band = TypeVar("Band", bound=Enum)
 What = TypeVar("What")                # one thing a driver can read from the selected band
 Reading = tuple[object, ...]          # what each of `fingerprint` read; None where the radio refused
 
 
-class SecondBand(Generic[Band, What]):
-    """The band-swapping half of a driver. `bands` names the two bands with
-    the one to try first last, and `fingerprint` is what tells them apart."""
+@dataclass(frozen=True)
+class Owed:
+    """A selection still to be given back, because the link dropped first.
+    unless: what the band you were on reads, when that's all that's known of
+    it. A radio that still reads like that hasn't left it."""
+    band: Band
+    unless: Reading | None = None
 
-    bands: tuple[Band, Band]
+
+class FixedBand(Generic[What]):
+    """The half of a driver that moves between the bands. `fingerprint` is
+    what tells them apart, and what shows that yours came back unchanged."""
+
+    tunes: Band | None               # None: the radio has one band, and nothing here applies
     fingerprint: tuple[What, ...]
-    _owed: tuple[Band | None, Reading] | None = None   # your band, when the link dropped before it was given back
+    _owed: Owed | None = None
 
     async def _select(self, band: Band) -> None:
         raise NotImplementedError
@@ -42,74 +51,74 @@ class SecondBand(Generic[Band, What]):
         """The selected band, or None on a radio that can't say."""
         return None
 
-    def _partner(self, band: Band) -> Band:
-        return self.bands[0] if band is self.bands[1] else self.bands[1]
-
-    async def _read_yours(self) -> Reading:
-        return tuple([await self._read_or_none(what) for what in self.fingerprint])
-
     @asynccontextmanager
-    async def _second_band(self, yours: Reading) -> AsyncIterator[None]:
-        """Selects the other band for the length of the block, then yours
-        again, and checks that yours reads as it did: `yours`."""
-        your_band = await self._leave_yours(yours)
+    async def _tuned_band(self) -> AsyncIterator[None]:
+        """Has the band Accept tunes selected for the length of the block,
+        then selects the one you were on and checks that it reads as it did."""
+        if self.tunes is None:
+            yield
+            return
+        await self._return_owed()
+        yours = await self._go_to_tuned()
         try:
             yield
         finally:
-            await self._give_back(your_band, yours)
+            if yours is not None:
+                await self._give_back(yours)
 
-    async def _return_owed(self) -> None:
-        """Finishes giving your band back after a link lost in the middle of a
-        tune. Without this, the next tune would take the other band for yours
-        and write to the one you talk on."""
-        if self._owed is None:
-            return
-        band, yours = self._owed
-        found = await self._reads_as(yours)
-        for candidate in () if found else self.bands if band is None else (band,):
-            await self._select(candidate)
-            found = band is not None or await self._reads_as(yours)
-            if found:
-                break
-        self._owed = None
-        if not found:
-            raise RadioError("the link dropped during a tune and your band has changed since, "
-                             "so it can't be told from the other one: check which band you're on")
-
-    async def _leave_yours(self, yours: Reading) -> Band:
-        """Selects the band that isn't yours, and returns yours."""
-        your_band = None
+    async def _go_to_tuned(self) -> Reading | None:
+        """Selects the band Accept tunes. Returns what the other band reads if
+        it's the one to select afterwards, or None if you were on this one."""
+        selected = await self._selected()
+        if selected is self.tunes:
+            return None
+        yours = tuple([await self._read_or_none(what) for what in self.fingerprint])
+        owed = Owed(self.tunes.other, unless=yours if selected is None else None)
         try:
-            your_band = await self._selected()
-            if your_band is not None:
-                other = self._partner(your_band)
-                await self._select(other)
-                if await self._selected() is other:
-                    return your_band
-                raise RadioError(f"the radio didn't switch to its {other.name} band")
-            for band in reversed(self.bands):
-                await self._select(band)
-                if not await self._reads_as(yours):
-                    return self._partner(band)
+            await self._select(self.tunes)
+            if selected is not None:
+                if await self._selected() is not self.tunes:
+                    raise RadioError("it answered, but didn't switch")
+                return yours
+            if await self._difference(yours) is not None:
+                return yours
+            owed = Owed(self.tunes)          # it read the same, so you were on this one
+            await self._select(self.tunes.other)
+            differs = await self._difference(yours)
+            await self._select(self.tunes)
+            if differs is None:
+                # The bands are set alike, so yours could be either. Afterwards the other one
+                # is selected: it's still on the frequency you were on, so PTT goes there.
+                return yours
+            if await self._read_or_none(self.fingerprint[differs]) != yours[differs]:
+                raise RadioError("it answered, but didn't switch")
+            return None
         except RadioError as e:
-            self._owed = (your_band, yours)
-            raise RadioError(f"failed while finding your band, so it may have moved: check it ({e})") from e
-        raise RadioError("both bands read the same, so the driver can't tell which one is yours. "
-                         f"The {self.bands[0].name} band is now selected: check it")
+            self._owed = owed
+            raise RadioError(f"couldn't select the {self.tunes.value} band: check which band you're on ({e})") from e
 
-    async def _give_back(self, band: Band, yours: Reading) -> None:
+    async def _give_back(self, yours: Reading) -> None:
+        band = self.tunes.other
         try:
             await self._select(band)
-            same = await self._selected() in (None, band) and await self._reads_as(yours)
+            same = await self._selected() in (None, band) and await self._difference(yours) is None
         except RadioError as e:
-            self._owed = (band, yours)
-            raise RadioError(f"couldn't select your band, {band.name}, again: check which band you're on ({e})") from e
+            self._owed = Owed(band)
+            raise RadioError(f"couldn't select the {band.value} band again: check which band you're on ({e})") from e
         if not same:
-            raise RadioError(f"your band, {band.name}, doesn't read as it did before the tune: check it")
+            raise RadioError(f"the {band.value} band doesn't read as it did before the tune: check it")
 
-    async def _reads_as(self, reading: Reading) -> bool:
-        """Whether the selected band reads like `reading`, stopping at the first difference."""
-        for what, value in zip(self.fingerprint, reading):
+    async def _return_owed(self) -> None:
+        """Finishes giving your selection back after a link lost in the middle of a tune."""
+        if self._owed is None:
+            return
+        if self._owed.unless is None or await self._difference(self._owed.unless) is not None:
+            await self._select(self._owed.band)
+        self._owed = None
+
+    async def _difference(self, reading: Reading) -> int | None:
+        """The place of the first thing the selected band reads differently from `reading`."""
+        for i, (what, value) in enumerate(zip(self.fingerprint, reading)):
             if await self._read_or_none(what) != value:
-                return False
-        return True
+                return i
+        return None

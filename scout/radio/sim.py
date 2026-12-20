@@ -5,14 +5,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from scout.radio.driver import RadioError, RadioState, TuneRequest, Tunes
+from scout.radio.driver import Band, MovedOff, RadioError, RadioState, TuneRequest
 from scout.radio.profile import ID_5100A, RadioProfile
 
 
 @dataclass
 class SimulatedRadio:
     profile: RadioProfile = ID_5100A
-    tunes: Tunes = Tunes.SECOND
+    tunes: Band | None = Band.B
     checks_squelch: bool = False
     reports_tx: bool = True
     link_up: bool = True
@@ -28,14 +28,14 @@ class SimulatedRadio:
             return RadioState(link_up=False)
         return RadioState(True, self.tuned_hz, self.main_hz, self.squelch_open, self.transmitting)
 
-    async def tune(self, request: TuneRequest) -> None:
+    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         if not self.link_up:
             raise RadioError("no reply from the radio")
+        if only_if_there and self.tuned_hz != request.output_hz:
+            raise MovedOff(f"it's on {self.tuned_hz} Hz")
         self.commands.append(("tune", request))
         self.tuned = request
         self.tuned_hz = request.output_hz
-        if self.tunes is Tunes.MAIN:
-            self.main_hz = request.output_hz
 
     async def close(self) -> None:
         self.commands.append(("close", None))

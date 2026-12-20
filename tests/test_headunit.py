@@ -83,9 +83,9 @@ EVERY_STATE = {
     "quiet, countdown": replace(COUNTDOWN, quiet=True),
     "tuned, two listings": replace(TWO_LISTINGS, phase=Phase.TUNED),
     "tuned, d-star": replace(DSTAR, phase=Phase.TUNED),
-    "tuned, on main": replace(TUNED, band="Main"),
-    "not yet, on main": replace(NOT_YET, band="Main"),
-    "not yet, on main, no reason": replace(NOT_YET, band="Main", not_yet_reason=None),
+    "tuned, one band": replace(TUNED, band="channel"),
+    "not yet, one band": replace(NOT_YET, band="channel"),
+    "not yet, one band, no reason": replace(NOT_YET, band="channel", not_yet_reason=None),
     "not yet, just transmitted": replace(NOT_YET, not_yet_reason="just transmitted"),
     "watching, nothing ahead": replace(WATCHING, targets_ahead=()),
     "long names": replace(PROPOSAL, proposal=LONG),
@@ -160,7 +160,7 @@ class ApprovedScreensTest(unittest.TestCase):
 
     def test_tuned(self):
         s = hu.screen_for(TUNED)
-        self.assertEqual(lines(s), ["ON SUB NOW", "147.250", "Grants Pass", "+ 136.5 set"])
+        self.assertEqual(lines(s), ["ON B NOW", "147.250", "Grants Pass", "+ 136.5 set"])
         self.assertEqual(corners(s), {})
 
     def test_watching(self):
@@ -170,13 +170,15 @@ class ApprovedScreensTest(unittest.TestCase):
 
     def test_not_yet(self):
         s = hu.screen_for(NOT_YET)
-        self.assertEqual(lines(s), ["NOT YET", "Sub is busy", "147.250 waits"])
+        self.assertEqual(lines(s), ["NOT YET", "B is busy", "147.250 waits"])
         self.assertEqual(corners(s), {Button.SKIP: "CANCEL"})
 
-    def test_main_is_named_when_that_is_the_band_accept_tunes(self):  # ISC-84
-        self.assertEqual(lines(hu.screen_for(replace(TUNED, band="Main")))[0], "ON MAIN NOW")
-        self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band="Main")))[1], "Main is busy")
-        self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band="Main", not_yet_reason=None)))[1], "Waiting for Main")
+    def test_the_band_accept_tunes_is_named(self):  # ISC-84
+        for band, tuned, busy, waiting in (("A", "ON A NOW", "A is busy", "Waiting for A"),
+                                           ("channel", "ON CHANNEL NOW", "Channel is busy", "Waiting for channel")):
+            self.assertEqual(lines(hu.screen_for(replace(TUNED, band=band)))[0], tuned)
+            self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band=band)))[1], busy)
+            self.assertEqual(lines(hu.screen_for(replace(NOT_YET, band=band, not_yet_reason=None)))[1], waiting)
 
     def test_no_radio(self):
         s = hu.screen_for(COLLECT)
