@@ -1,6 +1,6 @@
 # ID-5100A CI-V reference
 
-This page records how Repeater Scout talks to the Icom ID-5100A over CI-V: the connection, every command the driver sends, the commands it never sends, and how it tunes the SUB band without moving the band you talk on. The driver is `scout/radio/id5100.py`. For any other radio, see [radios.md](radios.md).
+This page records how Repeater Scout talks to the Icom ID-5100A over CI-V: the connection, every command the driver sends, the commands it never sends, and how it tunes one band and never writes to the other. The driver is `scout/radio/id5100.py`. For any other radio, see [radios.md](radios.md).
 
 Everything here comes from Icom's documents and from Hamlib, not from a radio. Every command waits for the bench in January. [Bench checks](#bench-checks) lists what to confirm, in order.
 
@@ -26,7 +26,7 @@ Page numbers are the printed numbers in the Full Manual.
 | Bluetooth | With the UT-133, the Bluetooth serial port carries CI-V, with echo off by default (p. 12-70) | not used | to confirm on the bench |
 | Firmware | Release E3 or later, for commands 07 and 16 5D | | to confirm on the bench |
 
-The driver runs at 19200 bps because a faster rate shortens the time SUB is MAIN during a tune. Leave CI-V Transceive OFF. When it is ON, the radio sends frames of its own when you change a setting, and those frames can collide with the driver's.
+The driver runs at 19200 bps because a faster rate shortens the time the other band is MAIN during a tune. Leave CI-V Transceive OFF. When it is ON, the radio sends frames of its own when you change a setting, and those frames can collide with the driver's.
 
 The Bluetooth row answers part of the ISA's open question about the UT-133: the manual says it carries CI-V. Repeater Scout doesn't use it yet.
 
@@ -42,11 +42,11 @@ FE FE E0 8C FA FD                                     radio: NG
 
 The radio answers a read with the same command and subcommand, followed by the value. Numbers are BCD, two decimal digits a byte.
 
-## Tuning SUB without moving your band
+## Tuning one band and never the other
 
 This section answers the band-safety question in the ISA (ISC-31).
 
-### The answer: the ID-5100A has no way to write the unselected band
+### The ID-5100A has no way to write the unselected band
 
 Every CI-V command acts on the MAIN band. The only command that reaches the other band is 07 D0 or 07 D1, and it makes that band MAIN. The evidence:
 
@@ -57,36 +57,33 @@ Every CI-V command acts on the MAIN band. The only command that reaches the othe
 
 The A band is the left half of the screen and the B band the right half (Full Manual p. 2-3). Either one can be MAIN. When you touch the SUB band, it becomes MAIN (p. 2-15).
 
-So the driver can't write SUB without making it MAIN for a moment. While SUB is MAIN, pressing PTT transmits on SUB's frequency. That moment is the cost of tuning SUB on this radio.
+So the driver can't write a band without making it MAIN for a moment, and PTT pressed in that moment transmits on it. But 07 D0 and 07 D1 are absolute. After 07 D1, B is MAIN, whichever band was MAIN before. So the driver always knows which band it's writing to.
 
 SUB can receive D-STAR. The manual shows MAIN in FM with SUB in DV (p. 2-15), and describes monitoring a D-STAR repeater on SUB (p. 7-20). To talk through a repeater on SUB, you make SUB your MAIN band.
 
 ### What `tune` does
 
-`ID5100Driver.tune` makes the moment as short as it can, and checks every step.
+Accept always tunes the same band: B, or A with `accept_tunes = "A"` in the config (ISC-84). This section says B for that band and A for the other one. The driver never writes to A, whichever band you are on.
 
-1. With your band still MAIN, it reads only.
-	- 16 59 must report Dualwatch. In single watch there is no SUB band, and 07 D0 or 07 D1 would change the band you hear.
-	- 15 11, the RF power meter, must read 0, meaning the radio isn't transmitting.
-	- It reads your band's settings: 03 (frequency), 04 (mode), 0F (duplex), 0C (offset), 16 5D (tone setting), 1B 00 (repeater tone), 1B 02 (DTCS code) and 1F 01 (DV call signs).
-	- If your band already reads the repeater's frequency and mode, it stops. Tuning SUB there would make the two bands hard to tell apart.
-2. It finds your band. The radio doesn't report which band is MAIN, but selecting the band that is already MAIN changes nothing. So it sends 07 D1 and reads MAIN again. If MAIN now reads differently, B was SUB, and your band is A. If MAIN reads the same, B was already MAIN, so it sends 07 D0 and checks again. It stops reading at the first setting that differs, so this usually costs one read. If neither selection changes what MAIN reads, the bands are set alike, and it stops without writing.
-3. With SUB as MAIN, it writes.
-	- 15 01 must report SUB's squelch closed. The driver never retunes SUB while it receives a signal (ISC-8).
-	- 07 puts SUB in VFO mode.
+1. It checks the transmitter. 15 11, the RF power meter, must read 0.
+2. It reads the settings of the band you are on: 03 (frequency), 04 (mode), 0F (duplex), 0C (offset), 16 5D (tone setting), 1B 00 (repeater tone), 1B 02 (DTCS code) and 1F 01 (DV call signs).
+3. It makes B MAIN with 07 D1, and reads MAIN again. Finding out which band you were on is only for giving your selection back.
+	- If MAIN reads differently, you were on A. It stops reading at the first setting that differs, so this usually costs one read.
+	- If MAIN reads the same, you were on B, or the two bands are set alike. It makes A MAIN with 07 D0 to find out, and then B again.
+4. With B as MAIN, it writes.
+	- 15 01 must report B's squelch closed. The driver never retunes a band while it receives a signal (ISC-8).
+	- 07 puts B in VFO mode.
 	- It writes the frequency, the mode, the duplex direction, the offset, and then the tone value before the tone mode that sends it. For D-STAR it writes DSQL and CSQL off and then the call signs. The frequency goes first because the Auto Repeater function can change duplex when the frequency changes (Full Manual p. 11-6).
 	- It reads every value back and stops if one differs.
-4. It gives MAIN back. It sends 07 D0 or 07 D1 for your band, then reads all eight settings from step 1. If any differ, it raises a `RadioError` that tells you to check your band. Step 4 runs even when step 3 fails.
+5. If you were on A, it makes A MAIN again with 07 D0 and reads all eight settings from step 2. If any differ, it raises a `RadioError` that tells you to check that band. Step 5 runs even when step 4 fails. If you were on B, you stay there, now on the repeater.
 
-The driver writes nothing while your band is MAIN. `tests/test_civ.py` proves it against the simulator in every scenario: you on A, you on B, every kind of request, every refusal, a refused write and a link lost mid-tune.
+If the two bands were set alike, the radio can't show which one you were on. The driver then leaves A as MAIN. A is still on the frequency you were on, so that's where PTT transmits.
 
-### Tuning MAIN instead
+`tests/test_civ.py` proves against the simulator that A is never written: you on A, you on B, every kind of request, every refusal, a refused write and a link lost mid-tune.
 
-With `accept_tunes = "main"` in the config (ISC-84), `tune` puts the repeater on your own band. It checks 15 11 and 15 01 for that band as above, writes the same settings with 07 and the commands in step 3, and reads them back. It never sends 07 D0 or 07 D1, so SUB is never selected or written, and it works in single watch too.
+### How long the other band is MAIN
 
-### How long SUB is MAIN
-
-These numbers come from the simulator's log, from the 07 command that makes SUB MAIN through the 07 command that gives MAIN back. The wire time counts each request and reply at 10 bits a byte. It is a lower bound, because the radio's time to answer each command isn't known until the bench.
+When you are on A, B is MAIN for the length of step 4. These numbers come from the simulator's log, from the 07 command that makes B MAIN through the 07 command that gives MAIN back. The wire time counts each request and reply at 10 bits a byte. It is a lower bound, because the radio's time to answer each command isn't known until the bench.
 
 | Tune | Exchanges | Bytes | Wire time at 19200 | at 9600 | at 4800 |
 |---|---|---|---|---|---|
@@ -94,14 +91,13 @@ These numbers come from the simulator's log, from the 07 command that makes SUB 
 | FM with no tone | 14 | 232 | 121 ms | 242 ms | 483 ms |
 | D-STAR | 16 | 311 | 162 ms | 324 ms | 648 ms |
 
-The count is the same whichever band you are on. When you are on B, the driver also sends one 07 D1 that changes nothing before it takes SUB.
+When you are on B, A is MAIN only for step 3's check: usually one 07 and one read.
 
 ### What can still go wrong
 
-- **PTT while SUB is MAIN.** The radio transmits on SUB's frequency, with whatever SUB holds at that moment. The driver checks the transmitter before it starts and refuses while transmitting. The controller also waits 10 s after a transmission ends (ISC-9).
-- **The link drops while SUB is MAIN.** The driver can't send the 07 command that gives MAIN back. It raises a `RadioError` that says to check which band is MAIN. It doesn't give MAIN back on its own the moment the link returns, because by then you may be talking on that band. The next tune gives it back first, once you're not transmitting. When a repeater was already on SUB, that tune comes by itself, behind the same guards as Accept (ISC-85).
-- **You touch the radio during a tune.** If you turn your band's dial or touch [SUB] between step 1 and step 2, the driver can take your band for SUB. The check in step 4 then reports a changed band, but only after the writes.
-- **Both bands read alike.** The driver refuses to tune, and A is MAIN at the end. If you were on B, MAIN moved to A, which reads the same as B in all eight settings.
+- **PTT while the other band is MAIN.** The radio transmits on that band, with whatever it holds at that moment. The driver checks the transmitter before it starts and refuses while transmitting. The controller also waits 10 s after a transmission ends (ISC-9).
+- **The link drops while the other band is MAIN.** The driver raises a `RadioError` that says to check which band you are on. It remembers the selection it owes you, and gives it back at the next tune, once you're not transmitting. It doesn't do so the moment the link returns, because by then you may be talking on that band. When a repeater was already on B, that next tune comes by itself, behind the same guards as Accept (ISC-85). If the driver can't tell which band you were on, it selects the one it doesn't tune. Whatever it selects, it writes only to B.
+- **You touch the radio during a tune.** If you turn the dial between step 2 and step 3, the driver can misjudge which band you were on, and leave you on the other one. If you touch the other band during step 4, the rest of the writes go to it. The read-back or the check in step 5 then reports it, but only after the writes.
 
 ## Commands the driver sends
 
@@ -121,7 +117,6 @@ Each frame is `FE FE 8C E0`, then the bytes below, then `FD`. Every command is i
 | Set the duplex direction | `0F 10` simplex, `0F 11` DUP-, `0F 12` DUP+ | OK | p. 13-17 |
 | Read the squelch | `15 01` | `15 01 00` closed, `15 01 01` open | p. 13-17 |
 | Read the RF power meter | `15 11` | `15 11` and 0000 to 0255 | p. 13-17 |
-| Read the watch mode | `16 59` | `16 59 00` single, `16 59 01` Dualwatch | p. 13-17 |
 | Turn DSQL and CSQL off | `16 5B 00` | OK | p. 13-17 |
 | Set the tone setting | `16 5D 00` off, `16 5D 01` TONE, `16 5D 06` DTCS(T) | OK | Release E3 |
 | Set the repeater tone | `1B 00` and 3 bytes | OK | p. 13-19 |
@@ -161,7 +156,7 @@ The driver's command table, `Cmd` in `scout/radio/id5100.py`, holds none of thes
 
 These records answer ISC-4, ISC-5 and ISC-6 from the documents. Each one is to confirm on the bench.
 
-- **Squelch (ISC-4).** The radio reports squelch. `15 01` reads the noise or S-meter squelch: `00` closed, `01` open. `15 05` reads the tone squelch and RF squelch status the same way (p. 13-17). The manual doesn't say which band either one reports in Dualwatch. The driver assumes MAIN, so it reads SUB's squelch only while SUB is MAIN during a tune.
+- **Squelch (ISC-4).** The radio reports squelch. `15 01` reads the noise or S-meter squelch: `00` closed, `01` open. `15 05` reads the tone squelch and RF squelch status the same way (p. 13-17). The manual doesn't say which band either one reports in Dualwatch. The driver assumes MAIN, so it reads a band's squelch only while that band is MAIN during a tune.
 - **S-meter (ISC-5).** The radio reports the S-meter. `15 02` reads 0000 to 0255, where 0000 is S0 and 0170 is S9 (p. 13-17). The manual doesn't say which band it reports. The driver doesn't read it.
 - **Transmit state (ISC-6).** The driver polls `15 11`, the RF power meter, which reads 0026 at low power, 0077 at mid and 0255 at high (p. 13-17). It takes any reading above 0 to mean the radio is transmitting. The manual doesn't say what the meter reads while receiving, so that is a guess. If `15 11` answers NG, `tune` refuses to tune.
 
@@ -169,12 +164,10 @@ These records answer ISC-4, ISC-5 and ISC-6 from the documents. Each one is to c
 
 - `main_hz` from `03`.
 - `transmitting` from `15 11`, or None if the radio answers NG.
-- `tuned_hz` as SUB read back at the last tune. `poll()` doesn't read SUB, because that would make SUB MAIN.
+- `tuned_hz` as the band Accept tunes read back at the last tune. `poll()` doesn't read that band, because it isn't always MAIN.
 - `squelch_open` as None, for the same reason.
 
-With `accept_tunes = "main"`, `tuned_hz` is the same as `main_hz`, and `squelch_open` comes from `15 01`.
-
-So ISC-2's SUB frequency comes from the read-back during each tune, not from polling. If you turn SUB's dial by hand, `tuned_hz` stays at the last tuned frequency until the next tune.
+So ISC-2's second frequency comes from the read-back during each tune, not from polling. If you turn that band's dial by hand, `tuned_hz` stays at the last tuned frequency until the next tune.
 
 `poll()` reports `link_up` as False after the first read that gets no reply within `reply_timeout`, 0.5 s by default. A caller that polls at least every 4 s sees a lost link within 5 s (ISC-7). A caller that polls every 0.4 s sees the transmitter key within 0.5 s (ISC-6), if `15 11` behaves as the driver assumes.
 
@@ -207,14 +200,14 @@ Run these on the radio in this order. Keep MAIN on a frequency nobody uses, and 
 	2. Send `07 D1` again. Confirm that nothing changes.
 	3. Send `07 D0`. Confirm that A is MAIN again, unchanged.
 	4. Repeat steps 1 to 3 with B as MAIN, using `07 D0` first.
-	5. Run `tune` with A as MAIN, then with B as MAIN. Confirm that SUB shows the repeater and that MAIN is your band, with its frequency, duplex, offset and tone unchanged.
-	6. Turn on debug logging with timestamps for the `scout.radio.civ` logger, which logs every frame sent and received. Time the tune from the `07` that makes SUB MAIN to the `07` that gives MAIN back. Decide whether that window is acceptable.
+	5. Run `tune` with A as MAIN, then with B as MAIN. Confirm that B shows the repeater both times, that A's frequency, duplex, offset and tone are unchanged, and that the band you started on is MAIN.
+	6. Turn on debug logging with timestamps for the `scout.radio.civ` logger, which logs every frame sent and received. With A as MAIN, time the tune from the `07` that makes B MAIN to the `07` that gives MAIN back. Decide whether that window is acceptable.
 2. **Address and baud (ISC-1).** With CI-V Baud Rate on Auto, send `03` at 19200 bps. Expect a frame from address 8C with a 5-byte frequency.
 3. **Firmware.** Confirm that the radio runs Release E3 or later. Update it to E7 if not.
 4. **Transmit state (ISC-6).** Key the radio into the dummy load. Confirm that `15 11` reads above 0 while transmitting and 0 while receiving. Time it against the PTT press.
-5. **Squelch (ISC-4).** Open SUB's squelch with a signal while MAIN is quiet, then the other way round. Record which band `15 01` and `15 05` report.
+5. **Squelch (ISC-4).** Open the SUB band's squelch with a signal while MAIN is quiet, then the other way round. Record which band `15 01` and `15 05` report.
 6. **S-meter (ISC-5).** Read `15 02` on a known signal on each band. Record which band it reports.
-7. **VFO mode.** Put SUB in memory mode, then in DR mode. Confirm that `07` moves SUB to VFO mode.
+7. **VFO mode.** Put B in memory mode, then in DR mode. Confirm that `07` moves B to VFO mode.
 8. **Tones.** Confirm that `1B 00` takes 3 data bytes. If it answers NG, try 2 bytes. Confirm that `16 5D 01` and `16 5D 06` show TONE and DTCS(T) on the screen.
 9. **Duplex.** Tune a 147.300 MHz repeater with a minus offset. Confirm that DUP- stays after Auto Repeater runs.
 10. **D-STAR (ISC-65).** Tune a D-STAR repeater. Confirm that the screen shows DV, UR as CQCQCQ, and the repeater as RPT1 and its gateway as RPT2.

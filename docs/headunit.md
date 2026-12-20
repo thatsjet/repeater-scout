@@ -163,7 +163,7 @@ The proposal screen:
 
 | State | Accept | Skip | Quiet | Power |
 |-------|--------|------|-------|-------|
-| Proposing, radio connected | tunes Sub, or Main if `accept_tunes` says so | next candidate, if one is waiting | silences alerts, or brings them back | shuts down if held 3 s or more |
+| Proposing, radio connected | tunes B, or A if `accept_tunes` says so | next candidate, if one is waiting | silences alerts, or brings them back | shuts down if held 3 s or more |
 | Proposing, no radio | nothing | next candidate, if one is waiting | the same | the same |
 | Not yet | nothing | cancels the tune | the same | the same |
 | Starting, watching, tuned, no position | nothing | nothing | the same | the same |

@@ -21,7 +21,7 @@ The core holds the logic:
 - `scout/observations.py` logs every pass through a listing's coverage as heard or silent, with position (ISC-13, ISC-21, ISC-54, ISC-56). Heard needs a decoded ID or tone, or a signal twice at least a minute apart: a lone blip isn't a repeater.
 - `scout/liveness.py` scores each listing from those passes across trips (ISC-22, ISC-23).
 - `scout/proposer.py` picks the best confirmed repeater ahead that your radio can use (ISC-10, ISC-55, ISC-64, ISC-69).
-- `scout/subband.py` puts an accepted repeater on the radio only when that band is quiet and you haven't just transmitted (ISC-8, ISC-9). The band is the one you aren't talking on, unless the config says otherwise (ISC-84). It also puts the repeater back after the radio has been off (ISC-85).
+- `scout/subband.py` puts an accepted repeater on the radio only when that band is quiet and you haven't just transmitted (ISC-8, ISC-9). It's always the same band, B unless the config says A (ISC-84). It also puts the repeater back after the radio has been off (ISC-85).
 - `scout/driveend.py` starts the shutdown countdown when the drive ends (ISC-29, ISC-41, ISC-42).
 
 `scout/state.py` defines the snapshot the screens draw from; its phases map one to one onto the screens in the approved G1 design pack.

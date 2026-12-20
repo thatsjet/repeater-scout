@@ -20,7 +20,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 1. **Listen.** While you drive, an RTL-SDR on its own roof antenna watches the 2 m and 70 cm repeater outputs near your GPS position. When the radio is idle, Repeater Scout also checks weak candidates with the radio's own, more sensitive receiver over CI-V.
 2. **Confirm.** Before it trusts a listing, Repeater Scout decodes the repeater's ID (CW, voice via whisper.cpp, or D-STAR header) or its CTCSS tone and matches it to the directory. If it can't tell two repeaters apart, it says so and sets no tone.
 3. **Propose.** The head unit buzzes loud enough to hear over your music, and its screen shows the best confirmed repeater ahead in large text: how far it is, its frequency, its town, and its offset and tone.
-4. **Tune.** It sets the radio's **Sub** band to that repeater (frequency, offset and tone, or a D-STAR repeater's routing). One button press, or one touch on the radio, and you're on it. Main stays yours, unless you set it to tune Main instead.
+4. **Tune.** It sets the radio's **B** band to that repeater (frequency, offset and tone, or a D-STAR repeater's routing). One button press, or one touch on the radio, and you're on it. The A band stays yours, whichever one you're on. You can swap the two in the config.
 5. **Remember.** Every pass is logged, heard or silent. Each trip sharpens a liveness score for every listing, and the cleaned list can be exported to the radio's SD card so its built-in Near Repeater search improves too.
 
 **No radio? It still scouts.** With the radio unplugged or not in the truck, Repeater Scout runs in collect mode. It listens, confirms and logs exactly as it does with the radio, and it still buzzes and shows the best repeater ahead, with frequency, offset and tone, so you can tune by hand. A collect-mode trip counts just as much toward every listing's liveness score. It picks the mode by itself and switches when the radio connects or drops off.
@@ -32,7 +32,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 ## Safety rules
 
 - **Repeater Scout never transmits.** No kerchunking, no beacons, no automatic IDs. It only changes receive settings and tones; you always key the mic.
-- **Repeater Scout never touches Main**, unless you tell it in the config to tune Main. A radio with one receiver has that one tuned.
+- **Repeater Scout tunes one band, B unless you choose A, and never touches the other**, whichever one you're on. A radio with one receiver has that one tuned.
 - **No retune while that band's squelch is open, or for 10 seconds after you transmit.** A few radios can't report that they're transmitting ([docs/radios.md](docs/radios.md)).
 - **No tone is written on a frequency match alone.**
 - **Stale GPS (older than 30 seconds) means no proposals.**
@@ -45,7 +45,7 @@ The full design, criteria and decisions live in [`ISA.md`](ISA.md).
 
 | Part | Role | Status |
 |------|------|--------|
-| Icom ID-5100A | The radio; Repeater Scout controls its Sub band over CI-V via the 3.5 mm SP2 jack | Have |
+| Icom ID-5100A | The radio; Repeater Scout controls its B band over CI-V via the 3.5 mm SP2 jack | Have |
 | Raspberry Pi 5 + active cooler | Runs Repeater Scout in the cab | Have |
 | CI-V USB cable (3.5 mm, CT-17 compatible) | Pi to radio | To buy |
 | USB GPS dongle | Position for every observation | Have |
@@ -71,10 +71,10 @@ Links and buying notes for every part: [`docs/shopping-list.md`](docs/shopping-l
 
 Everything below ships together as one build. There's no staged version 1 and version 2.
 
-- **CI-V driver and Sub-band control.** Confirm the radio's CI-V address and baud rate, and which reads (squelch, S-meter) the ID-5100A supports.
+- **CI-V driver and B-band control.** Confirm the radio's CI-V address and baud rate, and which reads (squelch, S-meter) the ID-5100A supports.
 - **A shared driver for other radios,** through Hamlib, by model name alone.
 - **RTL-SDR discovery.** Wideband capture of the 2 m and 70 cm repeater outputs, gated on the NanoVNA isolation measurement.
-- **Radio-as-receiver confirmation.** Idle scans of candidates on Sub, heard/not-heard logging with GPS.
+- **Radio-as-receiver confirmation.** Idle scans of candidates on B, heard/not-heard logging with GPS.
 - **ID and tone confirmation.** CW decoder, whisper.cpp voice ID, CTCSS decoder.
 - **Liveness and linked systems.** Scores across trips, dead-listing flags, detecting linked repeater networks.
 - **Dash head unit and phone view.** A small Pico-based head unit in a 3D-printed enclosure (2-inch screen, big lit buttons, night dimming, and a buzzer for alerts), and a phone view. Away from any Wi-Fi network it knows, the Pi runs its own open hotspot, `scout`, and a phone that joins it sees an offline map of where the truck is, which way it's heading, and the repeaters ahead to check, with when each was last heard. The head unit and phone view go through a design review before any UI code is written.

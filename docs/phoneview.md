@@ -2,7 +2,7 @@
 
 The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the truck is, which way it's heading, and the target repeaters ahead, each with the date it was last heard (ISC-60, ISC-61). It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune Sub button (Tune Main when that's the band `accept_tunes` picks), and the first press asks for the six-digit pairing code that lives on the Pi in `data/pair_code` (`python3 -m scout.pairing` prints it). The phone keeps a code that worked. The server answers every method except GET and HEAD with 405, apart from `POST /api/tune` with the code in its `X-Scout-Code` header, and five wrong codes in ten minutes lock tuning for ten minutes (ISC-78). The head unit does everything the phone can, with no phone joined (ISC-62).
+Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band), and the first press asks for the six-digit pairing code that lives on the Pi in `data/pair_code` (`python3 -m scout.pairing` prints it). The phone keeps a code that worked. The server answers every method except GET and HEAD with 405, apart from `POST /api/tune` with the code in its `X-Scout-Code` header, and five wrong codes in ten minutes lock tuning for ten minutes (ISC-78). The head unit does everything the phone can, with no phone joined (ISC-62).
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
 
@@ -15,7 +15,7 @@ The page is for a phone held upright in the truck. Everything needed while drivi
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-Tapping a dot or pin slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune Sub (ISC-78). After a press the button reads "Tuning…", then turns green with "✓ On Sub now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
+Tapping a dot or pin slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B (ISC-78). After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
 
 A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
 

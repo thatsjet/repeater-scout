@@ -48,18 +48,20 @@ Set `baud` only if you changed the radio's speed from Hamlib's usual one for tha
 
 ## Which band Accept tunes
 
-`accept_tunes` under `[radio]` picks the band. It works the same for every radio, the ID-5100A included.
+Accept always tunes the same band, whichever one you're on. It never changes anything on the other. Set which with `accept_tunes` under `[radio]`. It works the same for every radio, the ID-5100A included.
 
-- **`"second"`**, the default, tunes the band you aren't talking on. Yours is left alone: keep it on the national calling frequency, say, and let Repeater Scout move the other one.
-- **`"main"`** tunes the band you talk on. Accept then changes where you transmit.
+- **`"B"`** is the default. Keep A on the national calling frequency, say, and let Repeater Scout move B.
+- **`"A"`** is the other way round.
 
-A radio with one receiver has that one channel tuned, whichever you set.
+The letters are the ones on the radio's own screen. On a radio that says Main and Sub instead, such as the IC-9700, A is Main and B is Sub. A radio with one receiver has that one channel tuned, whichever you set.
 
-The same checks hold back a tune either way. It waits while the band about to be tuned is receiving, while you transmit, and for 10 seconds after.
+You can be on either band when you press Accept. If you're on A, you're on A again afterwards. If you're on B, you stay there, now on the repeater.
 
-Most two-band radios obey commands only on the band that's selected. To tune the second band, Repeater Scout selects it, tunes it, selects yours again and checks that yours didn't change. On the ID-52 over Bluetooth that should take one to two seconds. **If you press PTT in that moment, you transmit on the second band.** If the link drops in the middle, Repeater Scout selects your band again as soon as the radio answers and you aren't transmitting.
+Repeater Scout waits while the band about to be tuned is receiving, while you transmit, and for 10 seconds after.
 
-Some radios can't say which band is selected. For those, the two bands must differ in something: frequency, mode, offset or tone. If both are set exactly alike, Repeater Scout refuses to tune rather than guess. Change one of them.
+Most two-band radios obey commands only on the band that's selected. So if you're on A, Repeater Scout selects B, tunes it, selects A again and checks that A didn't change. On the ID-52 over Bluetooth that takes just under two seconds. **If you press PTT in that moment, you transmit on B.** Don't switch bands by hand in that moment either: the radio would take the rest of the settings on the band you switched to. If the link drops in the middle, Repeater Scout selects the band you were on as soon as the radio answers and you aren't transmitting.
+
+Some radios can't say which band is selected, and Repeater Scout finds out by comparing the two. If both are set exactly alike, it can't. It still tunes the right band, and leaves you on the other one, which is still on the frequency you were on.
 
 ## What works on which radio
 
@@ -67,7 +69,7 @@ By Hamlib 4.7.2's own account, these can be set to a 2 m, 1.25 m or 70 cm repeat
 
 | Radios | What Accept can tune |
 |---|---|
-| Icom IC-2730, ID-4100, ID-51, ID-52A/E PLUS, IC-910, IC-9100, IC-9700; Kenwood TM-V71(A), TM-D710(G), TH-D72A, TH-D74; Yaesu FTX-1 | the second band, or main |
+| Icom IC-2730, ID-4100, ID-51, ID-52A/E PLUS, IC-910, IC-9100, IC-9700; Kenwood TM-V71(A), TM-D710(G), TH-D72A, TH-D74; Yaesu FTX-1 | B, or A |
 | Icom ID-31, IC-705, IC-905, IC-7000, IC-7100, IC-746PRO; Yaesu FT-736R, FT-817, FT-818, FT-847, FT-857, FT-897, FT-991; Xiegu X108G, G90, X5105, X6200 | its one channel |
 
 Hamlib doesn't say how many receivers a radio has, so Repeater Scout works it out from the radio's band names. If it gets yours wrong, please report it.
@@ -80,6 +82,7 @@ Limits to know about:
 - **DCS works on few radios.** Hamlib can send a DCS code on the ID-4100, ID-51, ID-31 and ID-52 and on the FT-991. Those radios then stay silent unless the repeater sends the code back. On any other radio, a DCS repeater is refused rather than tuned without its code.
 - **Transmitting isn't always visible.** Kenwood's radios in the table can't say when they're transmitting, and neither can the FT-736R. Repeater Scout can't wait for you to finish talking on those, so don't press Accept while you transmit. In the same way, the TH-D72A, TH-D74 and FT-991 can't report their squelch. The log says so when the radio connects.
 - **Some settings can't be read back.** Every setting the radio can report is checked after a tune, and a difference counts as a failure. The log names the ones it can't report. The FT-818 can't report its offset or tone. Icoms can't report through Hamlib whether FM is wide or narrow.
+- **The IC-2730 goes to A when it connects.** Hamlib selects A itself each time it opens that radio. Check which band you're on after the log says it's connected.
 - **One program at a time.** Close any other program that uses the radio's serial port.
 
 ## The ID-52A PLUS over Bluetooth
@@ -121,6 +124,6 @@ What to expect:
 
 - **Connecting can take a few tries.** The first one after the radio has been idle often fails with "Host is down". Repeater Scout tries again after 2, 4 and then every 8 seconds.
 - **"Connection refused" that won't go away** means the radio's Bluetooth serial service has jammed. Too many quick connections cause it. Turn the radio off and on. Repeater Scout holds one link for the whole session to keep this from happening, so don't let another program connect to the radio too.
-- **Turning the radio off and on loses the tone.** The radio comes back on the same frequency with its tone switched off. Once the link is back, Repeater Scout puts the last repeater back in full. With `accept_tunes = "main"` it does so only if you haven't moved off that frequency.
+- **Turning the radio off and on loses the tone.** The radio comes back on the same frequency with its tone switched off. Once the link is back, Repeater Scout puts the last repeater back in full. On A, or on a radio with one band, it does so only if that band is still on the repeater's frequency.
 
 Every command on its way to a Bluetooth Icom is checked against a short list of allowed ones. Anything that could key the transmitter is stopped there ([civ.md](civ.md#commands-the-driver-never-sends) has the list of what that covers).
