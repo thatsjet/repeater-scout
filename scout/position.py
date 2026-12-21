@@ -1,5 +1,5 @@
-"""Position service: the latest GPS fix from gpsd, and the
-rule that a fix older than 30 s counts as no position at all.
+"""Position service: the latest GPS fix from gpsd, and the rule that a fix
+older than 30 s counts as no position at all.
 
 gpsd speaks JSON over TCP (default 127.0.0.1:2947). After a WATCH request it
 sends a TPV report about once a second; a report with mode 2 or 3 and a

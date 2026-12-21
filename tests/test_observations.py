@@ -152,20 +152,6 @@ class PassTest(unittest.TestCase):
         log.close()
         self.assertEqual(self.rows()[1]["result"], "silent")
 
-    def test_a_log_from_before_the_span_keeps_working(self):
-        self.log.con.execute("ALTER TABLE open_passes DROP COLUMN heard_span_s")
-        stamp = (45.0, -122.0, 1.0, "2026-12-13T20:00:00Z")
-        for listing_id, confirmed in ((1, 0), (2, 1)):     # both heard for a while, before the span was kept
-            self.log.con.execute(
-                "INSERT INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s, confirmed,"
-                " started_at, updated_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (self.log.session_id, listing_id, "sdr", "collect", 600.0, 30.0, confirmed, "t0", "t1", *stamp))
-        self.log.close()
-        log = ObservationLog(self.path)
-        log.start_session(min_silent_dwell_s=20)
-        log.close()
-        self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {1: "silent", 2: "heard"})
-
 
 class LivenessTest(unittest.TestCase):
     def setUp(self):

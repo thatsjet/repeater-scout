@@ -184,7 +184,7 @@ class QueueingRtlTcp:
                 task.cancel()
 
 
-class NoGhostTest(unittest.TestCase):  # review finding 5
+class NoGhostTest(unittest.TestCase):
     def test_samples_from_before_a_retune_never_reach_the_next_window(self):
         import time as _time
         carrier = 146_940_000

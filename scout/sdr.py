@@ -1,5 +1,5 @@
-"""SDR discovery: which repeater outputs carry a signal right
-now, and whether the SDR is blinded.
+"""SDR discovery: which repeater outputs carry a signal right now, and
+whether the SDR is blinded.
 
 rtl_tcp runs the dongle and streams 8-bit IQ over TCP; Repeater Scout retunes
 it with rtl_tcp's 5-byte commands, so one server process serves every

@@ -1,5 +1,4 @@
-"""Listening for confirmation: turns a heard
-carrier into an ID or tone match.
+"""Listening for confirmation: turns a heard carrier into an ID or tone match.
 
 After each sweep, a carrier on a listing not yet confirmed this session gets
 a closer listen: the SDR stays on that one channel for a few seconds, and

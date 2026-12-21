@@ -1,5 +1,5 @@
-"""Liveness: what the observation log says about
-each listing across every trip so far.
+"""Liveness: what the observation log says about each listing across every
+trip so far.
 
 A trip is a session. A listing was heard on a trip if any pass on it that
 trip was heard, or its ID or tone matched. The score is the share of trips it

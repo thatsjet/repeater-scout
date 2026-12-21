@@ -1,5 +1,4 @@
-"""The observation log and the pass tracker
-that fills it.
+"""The observation log and the pass tracker that fills it.
 
 A pass is one trip through a listing's expected coverage: it opens when the
 truck comes within the listing's coverage radius and closes when it leaves.
@@ -136,9 +135,6 @@ class ObservationLog:
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA synchronous=FULL")
         self.con.executescript(SCHEMA)
-        if "heard_span_s" not in {r[0] for r in self.con.execute("SELECT name FROM pragma_table_info('open_passes')")}:
-            # A log from before HEARD_SPAN_S: its open passes judge as span 0, heard only if confirmed.
-            self.con.execute("ALTER TABLE open_passes ADD COLUMN heard_span_s REAL NOT NULL DEFAULT 0")
         self.session_id: int | None = None
 
     def start_session(self, min_silent_dwell_s: float) -> int:
