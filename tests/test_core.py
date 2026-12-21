@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import geo  # noqa: E402
 from scout.config import Config, GpsConfig  # noqa: E402
-from scout.core import Inputs, ScoutCore, TuneTo  # noqa: E402
+from scout.confirm import Confirmation  # noqa: E402
+from scout.core import Inputs, ScoutCore  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import Band, RadioState  # noqa: E402
@@ -80,13 +81,14 @@ class Replay:
         """The drive, with the first proposal picked on the phone once."""
         picked = False
         for t, fix in track(seconds):
-            actions = []
+            tune_ids = []
             if not picked and self.outputs and self.outputs[-1].state.proposal is not None:
-                actions, picked = [TuneTo(self.outputs[-1].state.proposal.listing_id)], True
-            confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
+                tune_ids, picked = [self.outputs[-1].state.proposal.listing_id], True
+            confirmations = [Confirmation(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
-                fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, actions=actions,
-                radio_state=QUIET_RADIO if self.full else None, mode=Mode.FULL if self.full else Mode.COLLECT))
+                fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, tune_ids=tune_ids,
+                radio_state=QUIET_RADIO if self.full else RadioState(link_up=False),
+                mode=Mode.FULL if self.full else Mode.COLLECT))
             self.outputs.append(out)
         self.core.close()
         self.log.close()
@@ -146,8 +148,8 @@ class StepTest(unittest.TestCase):
         self.log.start_session(Config().coverage.min_silent_dwell_s)
         self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
 
-    def step(self, t, fix=None, actions=()):
-        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, actions=list(actions))))
+    def step(self, t, fix=None, tune_ids=()):
+        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, tune_ids=list(tune_ids))))
 
     def parked(self, t):
         return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None)
@@ -160,7 +162,7 @@ class StepTest(unittest.TestCase):
     def test_parked_15_min_counts_down_and_a_tune_does_not_cancel_it(self):
         self.drive_first()
         outs = [self.step(t, self.parked(t)) for t in range(15 * 60 + 1)]
-        outs += [self.step(15 * 60 + 1, self.parked(15 * 60 + 1), [TuneTo(A.id)])]
+        outs += [self.step(15 * 60 + 1, self.parked(15 * 60 + 1), [A.id])]
         outs += [self.step(t, self.parked(t)) for t in range(15 * 60 + 2, 15 * 60 + 70)]
         self.assertEqual(next(t for t, o in enumerate(outs) if o.halt), 15 * 60 + 60)
 
@@ -187,7 +189,7 @@ class StepTest(unittest.TestCase):
     def test_a_decoded_id_lights_a_nearby_listing_at_once(self):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         out = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED,
-                                                     confirmations=[(1, "cw", "KX0AAA")])))
+                                                     confirmations=[Confirmation(1, "cw", "KX0AAA")])))
         self.assertEqual([(s.listing_id, s.heard_now) for s in out.state.nearby], [(1, True)])
 
     def test_a_carrier_two_nearby_listings_share_lights_neither(self):
@@ -240,7 +242,7 @@ class StepTest(unittest.TestCase):
 
     def pick(self, core, listing_id, radio_state=QUIET_RADIO, mode=Mode.FULL, t=0.0):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)   # heading south, away from B
-        return asyncio.run(core.step(t, Inputs(fix=near_a, actions=[TuneTo(listing_id)], radio_state=radio_state,
+        return asyncio.run(core.step(t, Inputs(fix=near_a, tune_ids=[listing_id], radio_state=radio_state,
                                                mode=mode)))
 
     def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1
@@ -298,7 +300,7 @@ class StepTest(unittest.TestCase):
 
     def test_collect_mode_ignores_a_phone_pick(self):
         core, radio = self.full_core()
-        out = self.pick(core, B.id, radio_state=None, mode=Mode.COLLECT)
+        out = self.pick(core, B.id, radio_state=RadioState(link_up=False), mode=Mode.COLLECT)
         self.assertEqual((radio.commands, out.state.tune), ([], None))
 
     def test_a_phone_pick_never_writes_a_tone_a_decoded_tone_disagreed_with(self):

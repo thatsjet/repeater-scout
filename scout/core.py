@@ -28,12 +28,6 @@ DETECTION_GAP_S = 10.0       # a carrier back after this long is a new detection
 PENDING_MAX_S = 120.0        # a repeater still waiting for its band after this long is dropped
 
 
-@dataclass(frozen=True)
-class TuneTo:
-    """A repeater the operator picked on the phone view, to tune."""
-    listing_id: int
-
-
 @dataclass
 class Inputs:
     fix: Fix | None                              # PositionService.current(): None when stale
@@ -41,9 +35,9 @@ class Inputs:
     heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
     listened: dict[int, float] = field(default_factory=dict)  # output Hz -> seconds the SDR listened, unblinded
     blinded: bool = False                        # the SDR was overloaded
-    confirmations: list = field(default_factory=list)   # Confirmation, or (listing id, method, value)
-    actions: list[TuneTo] = field(default_factory=list)    # from the phone view, through Scout.request_tune
-    radio_state: RadioState | None = None
+    confirmations: list[Confirmation] = field(default_factory=list)
+    tune_ids: list[int] = field(default_factory=list)   # listings picked on the phone view, through Scout.request_tune
+    radio_state: RadioState = RadioState(link_up=False)
     mode: Mode = Mode.COLLECT
 
 
@@ -104,7 +98,6 @@ class ScoutCore:
 
         confirmed_ids = set()
         for c in inp.confirmations:
-            c = c if isinstance(c, Confirmation) else Confirmation(*c)
             if c.listing_id in self.listings and stamp is not None:
                 self.log.record_confirmation(c.listing_id, c.method, c.value, mode, stamp)
                 confirmed_ids.add(c.listing_id)
@@ -112,7 +105,7 @@ class ScoutCore:
                     self.tone_blocked.add(c.listing_id)   # its output's tone disagreed with the listing
         self.confirmed_now |= confirmed_ids
 
-        transmitting = inp.mode is Mode.FULL and inp.radio_state is not None and bool(inp.radio_state.transmitting)
+        transmitting = inp.mode is Mode.FULL and bool(inp.radio_state.transmitting)
         blinded = inp.blinded or transmitting     # the radio's TX state in full mode, clipping in either
         self._log_blinding(blinded, "transmitting" if transmitting else "clipping")
         if stamp is not None and not blinded:
@@ -127,11 +120,9 @@ class ScoutCore:
             self.live, self._live_at = liveness(self.log.path), now
             self.times_heard.refresh(self.log.path)
 
-        if inp.radio_state is not None:
-            self.subband.observe(inp.radio_state, now)    # before any tune, so it's judged on this poll
-
-        for action in inp.actions:
-            await self._tune_to(now, inp, action.listing_id)
+        self.subband.observe(inp.radio_state, now)    # before any tune, so it's judged on this poll
+        for listing_id in inp.tune_ids:
+            await self._tune_to(now, inp, listing_id)
 
         outcome = await self.subband.tick(now)
         if outcome is Outcome.TUNED:

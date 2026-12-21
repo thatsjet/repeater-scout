@@ -19,13 +19,13 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Awaitable, Callable
 
 from scout import config as config_module
 from scout import geo, listings as listings_module
-from scout.core import Inputs, Output, ScoutCore, TuneTo
+from scout.core import Inputs, Output, ScoutCore
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
 from scout.radio import choose
@@ -38,16 +38,6 @@ STEP_S = 1.0
 RESTART_S = 5.0
 
 
-@dataclass
-class Gathered:
-    """What the edges collected since the last step. The main loop swaps it out."""
-    heard: dict[int, float] = field(default_factory=dict)
-    listened: dict[int, float] = field(default_factory=dict)
-    blinded: bool = False
-    confirmations: list = field(default_factory=list)
-    actions: list[TuneTo] = field(default_factory=list)
-
-
 class Scout:
     def __init__(self, cfg: config_module.Config):
         self.cfg = cfg
@@ -58,7 +48,7 @@ class Scout:
         self.supervisor = ModeSupervisor(driver)
         self.subband = SubBandController(driver)
         self.core = ScoutCore(cfg, self.listings, self.log, self.profile, self.subband, now=time.monotonic())
-        self.gathered = Gathered()
+        self.gathered = Inputs(fix=None)     # what the edges collect for the next step; the main loop swaps it out
         self.stop = asyncio.Event()
         self.latest: Output | None = None
         self._tx_seen = False      # a transmission seen by the fast poll since the last step
@@ -129,15 +119,13 @@ class Scout:
 
     async def _step(self, now: float) -> Output:
         await self.supervisor.tick(now)
-        got, self.gathered = self.gathered, Gathered()
+        got, self.gathered = self.gathered, Inputs(fix=None)
         radio_state = self.supervisor.last_state
         if self._tx_seen and radio_state.link_up:
             radio_state = replace(radio_state, transmitting=True)   # a key-up shorter than a step still counts
         self._tx_seen = False
-        out = await self.core.step(now, Inputs(
-            fix=self.position.current(), fix_age_s=self.position.fix_age(), heard=got.heard, listened=got.listened,
-            blinded=got.blinded, confirmations=got.confirmations, actions=got.actions,
-            radio_state=radio_state, mode=self.supervisor.mode))
+        out = await self.core.step(now, replace(got, fix=self.position.current(), fix_age_s=self.position.fix_age(),
+                                                radio_state=radio_state, mode=self.supervisor.mode))
         self.latest = out
         return out
 
@@ -223,10 +211,6 @@ class Scout:
         from scout.confirm import build
         return build(self.cfg)
 
-    def act(self, action: TuneTo) -> None:
-        """Hands the next step a tune, on the event loop's thread."""
-        self.gathered.actions.append(action)
-
     def request_tune(self, listing_id: int) -> tuple[int, str]:
         """From the phone view's thread, once the phone is known: hands the next
         step a repeater picked on the map. Returns an HTTP status and
@@ -239,7 +223,7 @@ class Scout:
             return 404, "That isn't a listed repeater."
         if self.profile.mode_for(listing) is None:
             return 422, f"The {self.profile.name} can't use that repeater."
-        self._loop.call_soon_threadsafe(self.act, TuneTo(listing_id))
+        self._loop.call_soon_threadsafe(lambda: self.gathered.tune_ids.append(listing_id))
         return 202, f"Tuning {self.subband.band} to {listing.output_hz / 1e6:.3f}."
 
     def start_phoneview(self) -> None:

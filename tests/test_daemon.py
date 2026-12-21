@@ -77,7 +77,6 @@ class DaemonTest(unittest.TestCase):
 
     def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
-        from scout.core import TuneTo
         from scout.state import Mode, ScoutState
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -102,7 +101,7 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(scout.request_tune(999_999)[0], 404)
         self.assertEqual(scout.request_tune(listing.id)[0], 202)
         loop.run_until_complete(asyncio.sleep(0))
-        self.assertEqual(scout.gathered.actions, [TuneTo(listing.id)])
+        self.assertEqual(scout.gathered.tune_ids, [listing.id])
 
     def test_a_radio_named_by_model_takes_it_to_full_mode(self):
         from scout.state import Mode
