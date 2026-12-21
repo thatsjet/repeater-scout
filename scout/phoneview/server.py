@@ -25,9 +25,10 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import unquote, urlsplit
 
+from scout import geo
 from scout.position import MAX_FIX_AGE_S
 from scout.pairing import Paired, Phones
-from scout.state import Phase, ScoutState, Target
+from scout.state import Phase, Position, ScoutState, Target
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 MAX_TARGETS = 4
@@ -55,22 +56,24 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
     # A fix older than 30 s is no position, never a stale marker.
     no_position = state.position is None or age is None or age > MAX_FIX_AGE_S
     proposal_id = state.proposal.listing_id if state.proposal else None
-    pos = state.position
+    pos = None if no_position else state.position
     return {
         "fix_age_s": None if age is None else round(age, 1),
         "bench": state.health.gps_bench,
         "stale_after_s": MAX_FIX_AGE_S,
         "no_position": no_position,
-        "position": None if no_position else {"lat": pos.lat, "lon": pos.lon, "track_deg": pos.track_deg},
-        "targets": [_target_json(t, t.listing_id == proposal_id, no_position)
+        "position": None if pos is None else {"lat": pos.lat, "lon": pos.lon, "track_deg": pos.track_deg},
+        "targets": [_target_json(t, t.listing_id == proposal_id, pos)
                     for t in shown_targets(state, max_targets)],
         "radio": state.mode.value,
         "band": state.band,
         "sub": _sub_json(state),
-        "nearby": [] if no_position else [
+        "nearby": [] if pos is None else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
              "heard": s.heard, "offset": s.offset_sign, "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
-             "last_heard": s.last_heard, "heard_now": s.heard_now, "times_heard": s.times_heard}
+             "last_heard": s.last_heard, "heard_now": s.heard_now, "times_heard": s.times_heard,
+             "distance_m": round(geo.distance_m(pos.lat, pos.lon, s.lat, s.lon)),
+             "bearing_deg": round(geo.bearing_deg(pos.lat, pos.lon, s.lat, s.lon))}
             for s in state.nearby],
     }
 
@@ -94,11 +97,12 @@ def shown_targets(state: ScoutState, limit: int) -> list[Target]:
     return shown
 
 
-def _target_json(t: Target, proposed: bool, no_position: bool) -> dict:
+def _target_json(t: Target, proposed: bool, pos: Position | None) -> dict:
     return {
         "listing_id": t.listing_id, "output_hz": t.output_hz, "offset": t.offset_sign, "mode": t.mode,
         "tone": t.tone, "name": t.name, "callsign": t.callsign, "lat": t.lat, "lon": t.lon,
-        "distance_m": None if no_position or t.distance_m is None else round(t.distance_m),
+        "distance_m": None if pos is None or t.distance_m is None else round(t.distance_m),
+        "bearing_deg": None if pos is None else round(geo.bearing_deg(pos.lat, pos.lon, t.lat, t.lon)),
         "last_heard": t.last_heard, "proposed": proposed,
     }
 

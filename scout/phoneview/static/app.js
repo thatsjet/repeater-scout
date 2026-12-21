@@ -490,7 +490,7 @@ function renderDetail(v) {
   if (!t) return;
   $("detail-title").textContent = freqText(t);
   $("detail-name").textContent = t.name;
-  const where = v.position ? placeText(v.position, t) : null;
+  const where = v.position ? `${distanceText(t.distance_m)} ${COMPASS[Math.round(t.bearing_deg / 45) % 8]}` : null;
   const near = v.nearby.find((x) => x.listing_id === selectedId);
   const times = near?.heard && near.times_heard ? `, ${near.times_heard} ${near.times_heard === 1 ? "time" : "times"} in all` : "";
   const lastHeard = t.last_heard ? `heard ${shortDate(t.last_heard)}` : "never heard";
@@ -606,26 +606,6 @@ async function sendTune(id, key) {
     tuneNote = { id, text: "Scout didn't answer. Try again." };
   }
   render();
-}
-
-function placeText(p, t) {
-  const m = metresBetween(p.lat, p.lon, t.lat, t.lon);
-  const bearing = (Math.atan2(...along(p, t)) * 180) / Math.PI;
-  return `${distanceText(m)} ${COMPASS[Math.round(((bearing + 360) % 360) / 45) % 8]}`;
-}
-
-// East and north components from p to t, in metres, near enough for a bearing.
-function along(p, t) {
-  const north = ((t.lat - p.lat) * Math.PI * 6371000) / 180;
-  const east = ((t.lon - p.lon) * Math.PI * 6371000 * Math.cos((p.lat * Math.PI) / 180)) / 180;
-  return [east, north];
-}
-
-function metresBetween(lat1, lon1, lat2, lon2) {
-  const r = Math.PI / 180;
-  const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2
-    + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
 function onWheel(e) {

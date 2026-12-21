@@ -88,8 +88,8 @@ class ApiJsonTest(unittest.TestCase):
         first, second, third = got["targets"][:3]
         self.assertEqual(first, {
             "listing_id": 11, "output_hz": 147_250_000, "offset": "+", "mode": "FM", "tone": "136.5",
-            "name": "Testville", "callsign": "KX0T11", "lat": TARGETS[0].lat, "lon": TARGETS[0].lon, "distance_m": 19312,
-            "last_heard": f"{THIS_YEAR}-01-02", "proposed": True})
+            "name": "Testville", "callsign": "KX0T11", "lat": TARGETS[0].lat, "lon": TARGETS[0].lon,
+            "distance_m": 19312, "bearing_deg": 0, "last_heard": f"{THIS_YEAR}-01-02", "proposed": True})
         self.assertEqual((second["offset"], second["proposed"]), ("−", False))
         self.assertEqual((third["tone"], third["last_heard"]), ("D023", None))
 
@@ -109,9 +109,10 @@ class ApiJsonTest(unittest.TestCase):
         self.assertEqual([(s["listing_id"], s["output_hz"], s["heard"]) for s in got],
                          [(21, 145_430_000, True), (22, 442_100_000, False), (11, 147_250_000, True)])
         self.assertEqual({k: got[0][k] for k in ("offset", "tone", "mode", "callsign", "last_heard", "heard_now",
-                                                 "times_heard")},
+                                                 "times_heard", "distance_m", "bearing_deg")},
                          {"offset": "+", "tone": "100.0", "mode": "FM", "callsign": "KX0S21", "last_heard": None,
-                          "heard_now": True, "times_heard": 7})
+                          "heard_now": True, "times_heard": 7,
+                          "distance_m": 44930, "bearing_deg": 26})   # 25 mi north, then 20 km east
         self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
@@ -571,11 +572,14 @@ class PageRenderTest(unittest.TestCase):
         self.assertRegex(dom, r'id="pair" class="pair">')
 
     def test_a_tap_in_the_list_opens_the_card_to_tune_from(self):
-        for tapped, listing_id, freq in (('#next .freq', 11, "147.250 +"), ('.row[data-id="12"] .town', 12, "146.840 −")):
+        cards = (('#next .freq', 11, "147.250 +", "12 mi north · 136.5 · KX0T11 · heard Jan 2"),
+                 ('.row[data-id="12"] .town', 12, "146.840 −",
+                  f"31 mi north · 100.0 · KX0T12 · heard Nov 28, {THIS_YEAR - 1}"))
+        for tapped, listing_id, freq, text in cards:
             dom = self.act(f"document.querySelector('{tapped}').click();")
             self.assertNotRegex(dom, r'id="detail" class="detail" hidden')
             self.assertIn(f'class="detail-title">{freq}<', dom)
-            self.assertRegex(dom, rf'class="detail-text">[^<]*KX0T{listing_id}')   # the target's own: nothing is in range
+            self.assertIn(f'class="detail-text">{text}<', dom)
             self.assertEqual(self.asked, [])
             self.act(f"document.querySelector('{tapped}').click(); setTimeout(() => $('tune').click(), 600);")
             self.assertEqual(self.asked, [listing_id])
@@ -632,6 +636,11 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn('class="label heard"', dom)
         self.assertIn(">145.430<", dom)
         self.assertIn('id="fit" class="fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
+
+    def test_a_dots_card_says_how_far_and_which_way(self):
+        dom = self.render(replace(proposing(), nearby=NEARBY), tapped=21)
+        text = "28 mi northeast · 100.0 · KX0S21 · heard since scout started, 7 times in all"   # 25 mi north, 20 km east
+        self.assertIn(f'class="detail-text">{text}<', dom)
 
     def test_heard_dots_grow_with_the_times_heard_and_go_over_unheard_ones_biggest_first(self):
         busy, once = replace(NEARBY[0], times_heard=500), replace(site(23, 146.700, 30, 0, 20, True), times_heard=1)
