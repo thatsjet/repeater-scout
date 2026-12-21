@@ -47,8 +47,8 @@ class Listener:
             if now - self._last.get(hz, float("-inf")) < self.retry_s:
                 continue
             self._last[hz] = now
-            cap = await self.client.capture(Window(hz + LISTEN_OFFSET_HZ, (hz,)), self.listen_s, keep_iq=True)
-            if cap.blinded or cap.iq is None:
+            cap = await self.client.capture(Window(hz + LISTEN_OFFSET_HZ, (hz,)), self.listen_s)
+            if cap.blinded:
                 continue
             if listened is not None:
                 listened[hz] = listened.get(hz, 0.0) + self.listen_s

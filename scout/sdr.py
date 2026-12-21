@@ -162,7 +162,7 @@ class Capture:
     window: Window
     snr_db: dict[int, float]     # by output frequency; empty when blinded
     blinded: bool
-    iq: object = None            # kept only when audio is wanted
+    iq: object                   # the samples, for a listen's audio
 
 
 @dataclass
@@ -223,7 +223,7 @@ class RtlTcpClient:
             self._error = e
             self._arrived.set()
 
-    async def capture(self, window: Window, seconds: float, keep_iq: bool = False) -> Capture:
+    async def capture(self, window: Window, seconds: float) -> Capture:
         if self._writer is None:
             await self.connect()
         loop = asyncio.get_running_loop()
@@ -233,7 +233,7 @@ class RtlTcpClient:
         need = int(self.sample_rate * seconds) * 2
         async with asyncio.timeout(self.settle_s + seconds + 5.0):
             raw = await self._collect(fresh_from, need)
-        return await loop.run_in_executor(None, self._analyse, window, raw, keep_iq)
+        return await loop.run_in_executor(None, self._analyse, window, raw)
 
     async def _collect(self, fresh_from: float, need: int) -> bytes:
         got = bytearray()
@@ -251,11 +251,11 @@ class RtlTcpClient:
             await self._arrived.wait()
         return bytes(got[:need - need % 2])
 
-    def _analyse(self, window: Window, raw: bytes, keep_iq: bool) -> Capture:
+    def _analyse(self, window: Window, raw: bytes) -> Capture:
         blinded = clipped_fraction(raw) >= CLIP_FRACTION
         iq = iq_from_u8(raw)
         snr_db = {} if blinded else channel_levels(iq, self.sample_rate, window.center_hz, window.freqs_hz)
-        return Capture(window, snr_db, blinded, iq if keep_iq and not blinded else None)
+        return Capture(window, snr_db, blinded, iq)
 
     async def close(self) -> None:
         if self._pump_task is not None:
