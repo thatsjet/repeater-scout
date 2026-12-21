@@ -20,7 +20,7 @@ class RadioConfig:
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
-    accept_tunes: str = "B"         # or "A": the band Scout always tunes, whichever one you're on
+    accept_tunes: str = "B"         # or "A": the band a Tune puts on the repeater, whichever one you're on
 
 
 @dataclass(frozen=True)
@@ -147,6 +147,6 @@ def _radio_problem(radio: RadioConfig) -> str | None:
     if not whole(radio.civ_address) or not (radio.civ_address is None or 0x01 <= radio.civ_address <= 0xDF):
         return f"civ_address must be 0x01 to 0xDF, not {radio.civ_address!r}"
     if not isinstance(radio.accept_tunes, str) or radio.accept_tunes.upper() not in ("A", "B"):
-        return (f'accept_tunes must be "B" or "A", the band Scout always tunes, not {radio.accept_tunes!r}. '
+        return (f'accept_tunes must be "B" or "A", the band a Tune puts on the repeater, not {radio.accept_tunes!r}. '
                 'Use "B" where it said "second", and "A" where it said "main"')
     return None

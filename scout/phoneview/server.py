@@ -78,7 +78,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
 
 
 def _sub_json(state: ScoutState) -> dict | None:
-    """What the band Scout tunes is doing for a repeater just tuned, or one waiting for it to be quiet."""
+    """What the band a Tune uses is doing: on a repeater just tuned, or waiting to be quiet for one."""
     p = state.proposal
     if p is None or state.phase not in (Phase.TUNED, Phase.NOT_YET):
         return None
