@@ -1,14 +1,14 @@
 # The phone view
 
-The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the truck is, which way it's heading, and the target repeaters ahead, each with the date it was last heard (ISC-60, ISC-61). It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
+The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the vehicle is, which way it's heading, and the target repeaters ahead, each with the date it was last heard. It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band). The head unit does everything the phone can, with no phone joined (ISC-62).
+Anyone nearby can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band).
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
 
 ## Pairing a phone
 
-Each phone pairs once, with a code made on the Pi for that phone alone (ISC-78).
+Each phone pairs once, with a code made on the Pi for that phone alone.
 
 1. On the Pi, in the repo folder, make a code and name the phone it's for:
 
@@ -28,20 +28,20 @@ The Pi keeps one file per phone in `data/phones`, holding a hash of its key, nev
 
 ## What the page shows
 
-The page is for a phone held upright in the truck. Everything needed while driving is at least 27 px, which makes capitals 3 mm tall on an iPhone, so it reads without reading glasses (ISC-81). Only the two data credits are smaller. From the top:
+The page is for a phone held upright in a dash mount. Everything needed while driving is at least 27 px, which makes capitals 3 mm tall on an iPhone, so it reads without reading glasses. Only the two data credits are smaller. From the top:
 
-- **Map.** The truck is a white arrow pointed along its GPS track. Up to four targets ahead are pins: the proposed one amber and larger, the others white, and hollow if never heard. Repeaters at one site share a pin, with "+2" after its frequency for two more. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then (ISC-77). Pins and dots are labelled with their frequencies where there's room. The proposal is labelled first, and a label that would cover another label, a pin or a green dot is left off. The map zooms to fit the truck and the pins until you pinch or drag it; then it stays where you put it until you press Fit.
+- **Map.** The vehicle is a white arrow pointed along its GPS track. Up to four targets ahead are pins: the proposed one amber and larger, the others white, and hollow if never heard. Repeaters at one site share a pin, with "+2" after its frequency for two more. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then. Pins and dots are labelled with their frequencies where there's room. The proposal is labelled first, and a label that would cover another label, a pin or a green dot is left off. The map zooms to fit the arrow and the pins until you pinch or drag it; then it stays where you put it until you press Fit.
 - **Status.** Beside the logo, only when something needs saying: "Connecting", "Bench" for the bench position, or "No map" when `data/map.pmtiles` is missing.
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B (ISC-78). After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
+Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B. After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
 
-A GPS fix older than 30 s counts as no position (ISC-12). With no position, the truck leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
+A GPS fix older than 30 s counts as no position. With no position, the arrow leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
 
 The page asks for the state every 2 s. Between answers it keeps ageing the fix, so the no-position state appears within half a second of the fix passing 30 s. If the phone hears nothing from the scout for 10 s, the card reads "Not connected".
 
-Without a map file, or on a phone where the map library can't run, the pins and the truck sit on a plain dark background in their true positions relative to each other. The list works the same.
+Without a map file, or on a phone where the map library can't run, the pins and the arrow sit on a plain dark background in their true positions relative to each other. The list works the same.
 
 ## What the server serves
 
@@ -72,7 +72,7 @@ The map data is © OpenStreetMap contributors, under the [Open Database License]
 
 ## Open the page
 
-The daemon (`scout/daemon.py`) starts the phone view with `scout.phoneview.attach`. The `[phoneview]` section of your config file sets it: `enabled` (default `true`), `bind` (default `0.0.0.0`) and `port` (default `80`). `pi/repeater-scout.service` lets the daemon listen on port 80 without running as root. If the phone view can't listen, the daemon logs a warning and runs on without it (ISC-62).
+The daemon (`scout/daemon.py`) starts the phone view with `scout.phoneview.attach`. The `[phoneview]` section of your config file sets it: `enabled` (default `true`), `bind` (default `0.0.0.0`) and `port` (default `80`). `pi/repeater-scout.service` lets the daemon listen on port 80 without running as root. If the phone view can't listen, the daemon logs a warning and runs on without it.
 
 On the road, join `scout` from the phone and open `http://10.42.0.1/`. NetworkManager gives a shared hotspot the address 10.42.0.1 unless told otherwise, and `pi/scout-hotspot.nmconnection` sets no address.
 
@@ -100,9 +100,9 @@ The page loads its third-party files from `scout/phoneview/static/vendor/`, each
 
 The tests in `tests/test_phoneview.py` cover the server and `attach`. Where Chrome or Chromium is installed, they also load the page in it, headless. These checks need the Pi, its hotspot and a real phone:
 
-- **ISC-58, the phone half.** With the case closed, join `scout` from the driver's seat and open `http://10.42.0.1/`. Time it from boot, and from losing the saved networks.
-- **ISC-60.** With the phone's mobile data off, the map, the truck, the heading and the list all draw. Connect the phone to a Mac and use Safari's Web Inspector to confirm that no request leaves the Pi. The page's Content-Security-Policy already blocks any other origin.
-- **ISC-61.** Feed a replayed GPS track. Check that the page updates at least every 5 s, and shows no position within 1 s of the fix passing 30 s. In headless Chrome the card appeared 151 to 314 ms after the fix passed 30 s, over three runs.
+- **The hotspot from the driver's seat.** With the Pi's case closed, join `scout` from the driver's seat and open `http://10.42.0.1/`. Time it from boot, and from losing the saved networks.
+- **Nothing leaves the Pi.** With the phone's mobile data off, the map, the arrow, the heading and the list all draw. Connect the phone to a Mac and use Safari's Web Inspector to confirm that no request leaves the Pi. The page's Content-Security-Policy already blocks any other origin.
+- **Updates and stale fixes.** Feed a replayed GPS track. Check that the page updates at least every 5 s, and shows no position within 1 s of the fix passing 30 s. In headless Chrome the card appeared 151 to 314 ms after the fix passed 30 s, over three runs.
 - **The map in the phone's browser.** MapLibre needs WebGL and a module worker started from a `blob:` URL. Only desktop Chrome has drawn it so far. If the map stays blank on the phone, the pins and the list still show.
 - **Fit in the dash holder.** Check whether the list shows without scrolling under the browser's toolbars, and whether the text reads in daylight and at night.
 - **First load over the hotspot.** The page and its files come to about 1.8 MB on first load, then the browser caches the vendored files. Tiles come from the NVMe as the map needs them.

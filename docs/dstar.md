@@ -1,6 +1,6 @@
 # D-STAR header decoder
 
-`scout/dstar.py` confirms a D-STAR repeater for ISC-66. It decodes the radio header that starts every D-STAR transmission, checks the header's CRC, and matches the repeater callsign in it to a listing. It has been tested only on synthetic signals. A recording from a real repeater still has to confirm the points in [What a real recording has to settle](#what-a-real-recording-has-to-settle).
+`scout/dstar.py` confirms a D-STAR repeater by its header. It decodes the radio header that starts every D-STAR transmission, checks the header's CRC, and matches the repeater callsign in it to a listing. It has been tested only on synthetic signals. A recording from a real repeater still has to confirm the points in [What a real recording has to settle](#what-a-real-recording-has-to-settle).
 
 ## What it implements
 
@@ -78,7 +78,7 @@ An 8-second listen takes about 0.45 s in `dstar_audio` and 0.02 s in `find_heade
 These notes are for integrating the decoder into `scout/listen.py`.
 
 - `decode_header(audio, 16_000)` works on the `fm_audio` output that `scout.listen` hands its confirmers today. It is about 4 dB less sensitive than `decode_header(dstar_audio(cap.iq, rate, center, freq), DSTAR_AUDIO_RATE)`, which needs the capture's IQ.
-- Run `match_dstar()` on every header from `find_headers()` whose `crc_ok` is true, not only the first. One listen can hold headers from two repeaters on the same frequency, and that is the case ISC-66's check names.
+- Run `match_dstar()` on every header from `find_headers()` whose `crc_ok` is true, not only the first. One listen can hold headers from two repeaters on the same frequency, and each one needs its own match.
 - `match_dstar()` accepts RPT1 or RPT2. A local user's header names the repeater module in RPT1, and Loveall says repeaters pass it on unchanged. Traffic the gateway sends to the repeater names the module in RPT2. A gateway callsign ("KX0ABC  G") alone confirms nothing.
 - A header comes only at the start of a transmission. A listen that begins after someone keyed up hears voice frames and no header. Icom radios repeat the header in the slow data of the voice frames, but that copy has no error correction and isn't in the spec. This decoder doesn't read it.
 

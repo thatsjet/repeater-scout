@@ -6,7 +6,7 @@ Repeater Scout works from the routes you drive. You draw each route once, in Goo
 
 - A Google account, for [Google My Maps](https://www.google.com/mymaps). A GPX file from any other mapping tool works too.
 - A computer with a web browser, to draw the route and download the exports.
-- Your Repeater Scout Pi, set up through step 1 of the [build guide](build-guide.md) and on your home network.
+- Your Repeater Scout Pi, set up through [step 5 of the build guide](build-guide.md#5-install-repeater-scout) and on your home network.
 - A payment card for RepeaterBook Plus. It cost $2.99 for a month, or $19.99 for a year, in December 2026, and it renews automatically until you cancel.
 
 ## 1. Draw the route in Google My Maps
@@ -20,10 +20,9 @@ A GPX file works in place of the My Maps export, such as a route planned in anot
 
 ## 2. Add the route on the Pi
 
-On the Pi, get Repeater Scout and make its `exports` folder. Git leaves that folder out of the repository, so a fresh copy doesn't have it:
+On the Pi, make Repeater Scout's `exports` folder. Git leaves that folder out of the repository, so a fresh copy doesn't have it:
 
 ```bash
-git clone https://github.com/thatsjet/repeater-scout.git
 mkdir -p ~/repeater-scout/exports
 ```
 
@@ -117,6 +116,12 @@ Route or-az: a repeater is within 25 km (16 mi) of the road along 1,890 of its 1
 A stretch with no repeater is a quiet road, or a sign the Route Search took a different road. If most of the route shows no repeaters, the search took another road: run it again with towns along your road added as waypoints (step 4).
 
 The database is `data/listings.sqlite`, and git leaves `data/` out of the repository, so pulling an update never touches your listings. A repeater that's on two routes is stored once.
+
+Repeater Scout reads the listings when it starts, so restart it after an import:
+
+```bash
+sudo systemctl restart repeater-scout
+```
 
 ## 8. Fetch the offline map
 
