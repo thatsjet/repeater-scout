@@ -382,8 +382,7 @@ async function startMap() {
 
 async function poll() {
   try {
-    const timeout = AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined;
-    const res = await fetch("api/state", { cache: "no-store", signal: timeout });
+    const res = await fetch("api/state", { cache: "no-store", signal: AbortSignal.timeout?.(POLL_TIMEOUT_MS) });
     if (res.ok) {
       latest = await res.json();
       receivedAt = performance.now();
@@ -559,52 +558,42 @@ async function pressPair() {
     return;
   }
   $("pair-code").value = "";
-  try {
-    const res = await fetch("api/pair", {
-      method: "POST",
-      headers: { "X-Scout-Code": code },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
-    });
-    const { message, key } = await res.json();
-    if (!res.ok) {
-      tuneNote = { id, text: message };
-      render();
-      return;
-    }
-    localStorage.setItem(PHONE_KEY, key);
-    askingCode = false;
-    sendTune(id, key);
-  } catch {
-    tuneNote = { id, text: "Scout didn't answer. Try again." };
+  const res = await post("api/pair", { "X-Scout-Code": code });
+  if (!res.ok) {
+    tuneNote = { id, text: res.message };
     render();
+    return;
   }
+  localStorage.setItem(PHONE_KEY, res.key);
+  askingCode = false;
+  sendTune(id, res.key);
 }
 
 async function sendTune(id, key) {
   tuneNote = null;
   tuning = { id, since: performance.now(), doneAt: null };
   render();
-  try {
-    const res = await fetch("api/tune", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Scout-Key": key },
-      body: JSON.stringify({ listing_id: id }),
-      signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
-    });
-    const { message } = await res.json();
-    if (res.status === 403) {
-      localStorage.removeItem(PHONE_KEY);  // removed on scout, so pair again
-      askingCode = true;
-    }
-    if (!res.ok) {
-      tuning = null;
-      tuneNote = { id, text: res.status === 403 ? "This phone isn't paired. Enter a code from scout." : message };
-    }
-  } catch {
+  const res = await post("api/tune", { "Content-Type": "application/json", "X-Scout-Key": key },
+    JSON.stringify({ listing_id: id }));
+  if (res.status === 403) {
+    localStorage.removeItem(PHONE_KEY);  // removed on scout, so pair again
+    askingCode = true;
+  }
+  if (!res.ok) {
     tuning = null;
-    tuneNote = { id, text: "Scout didn't answer. Try again." };
+    tuneNote = { id, text: res.message };
   }
   render();
+}
+
+// Scout's answer to a POST: { ok, status, message, and for a pairing the key }.
+async function post(path, headers, body) {
+  try {
+    const res = await fetch(path, { method: "POST", headers, body, signal: AbortSignal.timeout?.(POLL_TIMEOUT_MS) });
+    return { ok: res.ok, status: res.status, ...(await res.json()) };
+  } catch {
+    return { ok: false, message: "Scout didn't answer. Try again." };
+  }
 }
 
 function onWheel(e) {

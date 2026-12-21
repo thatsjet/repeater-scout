@@ -197,7 +197,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         raw = self.rfile.read(length)
         if not self.server.phones.knows(self.headers.get("X-Scout-Key")):
-            self._reply(HTTPStatus.FORBIDDEN, "This phone isn't paired.")
+            self._reply(HTTPStatus.FORBIDDEN, "This phone isn't paired. Enter a code from scout.")
             return
         try:
             body = json.loads(raw)

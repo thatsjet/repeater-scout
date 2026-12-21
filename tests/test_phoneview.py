@@ -316,7 +316,7 @@ class TuneTest(unittest.TestCase):
 
     def test_an_unknown_or_missing_key_tunes_nothing(self):
         for key in ("not-a-key", self.key[:-1], "", None):
-            self.assertEqual(self.tune(key), (403, "This phone isn't paired."), key)
+            self.assertEqual(self.tune(key), (403, "This phone isn't paired. Enter a code from scout."), key)
         self.assertEqual(self.asked, [])
 
     def test_a_removed_phone_tunes_nothing(self):
