@@ -4,7 +4,7 @@ From the listen's IQ it makes FM audio and runs the CTCSS decoder, the CW
 decoder and, when no CW callsign was read, whisper on any speech. For
 listings that are D-STAR repeaters it also cuts the narrower D-STAR channel
 and looks for headers. The callsigns and tone it found go through
-scout.idconfirm.match, and only a confirmed verdict comes back: an ambiguous
+scout.idconfirm.match, and only a confirmed listing comes back: an ambiguous
 or frequency-only hearing confirms nothing. A listing whose ID matched but
 whose output carried a tone it doesn't list is confirmed with its tone
 blocked, so no tone is written for it.
@@ -23,7 +23,7 @@ from pathlib import Path
 from scout.idconfirm import callsign as callsign_module
 from scout.idconfirm import ctcss, cw
 from scout.idconfirm.audio import Audio
-from scout.idconfirm.match import Evidence, Verdict, confirm
+from scout.idconfirm.match import confirm
 from scout.idconfirm.voice import Whisper, WhisperFailed, WhisperUnavailable, transcribe
 
 log = logging.getLogger(__name__)
@@ -82,13 +82,13 @@ def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confi
         except (WhisperUnavailable, WhisperFailed) as e:
             log.debug("no voice ID: %s", e)
     match = confirm(clip.freq_hz, candidates, calls, tone)
-    if match.verdict is Verdict.CONFIRMED and match.listing.id not in {c.listing_id for c in found}:
-        if Evidence.CALLSIGN in match.evidence:
+    if match is not None and match.listing.id not in {c.listing_id for c in found}:
+        if match.by_callsign:
             value = next((c for c in calls if callsign_module.base(c) == callsign_module.base(match.listing.callsign)),
                          calls[0])
-            found.append(Confirmation(match.listing.id, method or "cw", value, tone_ok=match.tone_confirmed))
+            found.append(Confirmation(match.listing.id, method or "cw", value, tone_ok=match.tone_ok))
         else:
-            found.append(Confirmation(match.listing.id, "ctcss", f"{tone:.1f}", tone_ok=match.tone_confirmed))
+            found.append(Confirmation(match.listing.id, "ctcss", f"{tone:.1f}", tone_ok=match.tone_ok))
     return found
 
 

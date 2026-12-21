@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import synth  # noqa: E402
 from scout.idconfirm import callsign, ctcss, cw  # noqa: E402
-from scout.idconfirm.match import Evidence, Verdict, confirm  # noqa: E402
+from scout.idconfirm.match import confirm  # noqa: E402
 from scout.listings import StoredListing  # noqa: E402
 from scout.radio.driver import tune_request  # noqa: E402
 from scout.radio.profile import ID_5100A  # noqa: E402
@@ -36,37 +36,28 @@ ELSEWHERE = listing(4, "KX0AAA", "100.0", output_hz=146_940_000)
 
 def written_tone(match):
     """The CTCSS tone a tune request for the match would write, if any."""
-    target = match.listing or match.listings[0]
-    return tune_request(target, ID_5100A, match.tone_confirmed).ctcss_hz
+    return tune_request(match.listing, ID_5100A, match.tone_ok).ctcss_hz
 
 
 class MatchTest(unittest.TestCase):
     def test_a_heard_callsign_confirms_its_listing_and_its_tone(self):
         m = confirm(HZ, [A, B], callsigns=["KX0AAA/R"])
-        self.assertEqual((m.verdict, m.listing, m.evidence), (Verdict.CONFIRMED, A, {Evidence.CALLSIGN}))
+        self.assertEqual((m.listing, m.by_callsign), (A, True))
         self.assertEqual(written_tone(m), 100.0)
 
-    def test_a_frequency_match_alone_never_writes_a_tone(self):
-        m = confirm(HZ, [A, ELSEWHERE])
-        self.assertEqual((m.verdict, m.listings), (Verdict.UNCONFIRMED, (A,)))
-        self.assertFalse(m.tone_confirmed)
-        self.assertIsNone(written_tone(m))
+    def test_a_frequency_match_alone_confirms_nothing(self):
+        self.assertIsNone(confirm(HZ, [A, ELSEWHERE]))
 
-    def test_shared_frequency_with_no_evidence_is_ambiguous_and_writes_no_tone(self):
-        m = confirm(HZ, [A, B])
-        self.assertEqual((m.verdict, set(m.listings)), (Verdict.AMBIGUOUS, {A, B}))
-        self.assertIsNone(m.listing)
-        self.assertFalse(m.tone_confirmed)
+    def test_shared_frequency_with_no_evidence_confirms_nothing(self):
+        self.assertIsNone(confirm(HZ, [A, B]))
 
     def test_a_tone_that_tells_the_listings_apart_confirms_one(self):
         m = confirm(HZ, [A, B], tone_hz=123.0)
-        self.assertEqual((m.verdict, m.listing, m.evidence), (Verdict.CONFIRMED, B, {Evidence.TONE}))
+        self.assertEqual((m.listing, m.by_callsign), (B, False))
         self.assertEqual(written_tone(m), 123.0)
 
-    def test_a_tone_both_listings_carry_stays_ambiguous(self):
-        m = confirm(HZ, [A, SAME_TONE], tone_hz=100.0)
-        self.assertEqual(m.verdict, Verdict.AMBIGUOUS)
-        self.assertFalse(m.tone_confirmed)
+    def test_a_tone_both_listings_carry_confirms_nothing(self):
+        self.assertIsNone(confirm(HZ, [A, SAME_TONE], tone_hz=100.0))
 
     def test_a_downlink_tone_counts_and_a_measured_tone_within_1_hz_matches(self):
         downlink_only = listing(5, "KX0DDD", "D023", "131.8")
@@ -74,37 +65,33 @@ class MatchTest(unittest.TestCase):
 
     def test_the_tone_confirms_a_lone_listing(self):
         m = confirm(HZ, [A], tone_hz=100.0)
-        self.assertEqual(m.verdict, Verdict.CONFIRMED)
-        self.assertTrue(m.tone_confirmed)
+        self.assertEqual((m.listing, m.tone_ok), (A, True))
 
     def test_callsign_and_tone_together_pick_one_of_two_same_call_listings(self):
         twin = replace(B, id=6, callsign="KX0AAA")      # one call, two sites, two tones
         m = confirm(HZ, [A, twin], callsigns=["KX0AAA"], tone_hz=123.0)
-        self.assertEqual((m.listing, m.evidence), (twin, {Evidence.CALLSIGN, Evidence.TONE}))
+        self.assertEqual((m.listing, m.by_callsign, m.tone_ok), (twin, True, True))
 
-    def test_callsign_and_tone_pointing_at_different_listings_is_ambiguous(self):
-        m = confirm(HZ, [A, B], callsigns=["KX0AAA"], tone_hz=123.0)
-        self.assertEqual((m.verdict, set(m.listings)), (Verdict.AMBIGUOUS, {A, B}))
-        self.assertFalse(m.tone_confirmed)
+    def test_callsign_and_tone_pointing_at_different_listings_confirms_nothing(self):
+        self.assertIsNone(confirm(HZ, [A, B], callsigns=["KX0AAA"], tone_hz=123.0))
 
     def test_a_tone_the_listing_doesnt_list_disputes_its_tone(self):
         m = confirm(HZ, [A], callsigns=["KX0AAA"], tone_hz=146.2)
-        self.assertEqual(m.verdict, Verdict.CONFIRMED)
-        self.assertTrue(m.tone_disputed)
+        self.assertEqual((m.listing, m.tone_ok), (A, False))
         self.assertIsNone(written_tone(m))
 
     def test_an_unlisted_callsign_is_ignored_and_the_tone_still_counts(self):
         m = confirm(HZ, [A, B], callsigns=["KX0ZZZ"], tone_hz=100.0)
-        self.assertEqual((m.listing, m.evidence), (A, {Evidence.TONE}))
+        self.assertEqual((m.listing, m.by_callsign), (A, False))
 
     def test_a_listing_without_a_callsign_can_only_be_confirmed_by_tone(self):
         nocall = listing(7, None, "88.5")
-        self.assertEqual(confirm(HZ, [nocall], callsigns=["KX0AAA"]).verdict, Verdict.UNCONFIRMED)
+        self.assertIsNone(confirm(HZ, [nocall], callsigns=["KX0AAA"]))
         self.assertEqual(confirm(HZ, [nocall], tone_hz=88.5).listing, nocall)
 
     def test_listings_on_other_frequencies_are_never_matched(self):
-        self.assertEqual(confirm(HZ, [ELSEWHERE], callsigns=["KX0AAA"]).listings, ())
-        self.assertEqual(confirm(HZ, [], callsigns=["KX0AAA"], tone_hz=100.0).verdict, Verdict.UNCONFIRMED)
+        self.assertIsNone(confirm(HZ, [ELSEWHERE], callsigns=["KX0AAA"]))
+        self.assertIsNone(confirm(HZ, [], callsigns=["KX0AAA"], tone_hz=100.0))
 
 
 class FromAudioTest(unittest.TestCase):
@@ -116,18 +103,16 @@ class FromAudioTest(unittest.TestCase):
         seconds = len(signal) / rate
         audio = synth.pcm(signal, synth.tone(123.0, seconds, rate, 500), synth.noise(seconds, rate, 1000, rng),
                           rate=rate)
-        heard_tone = ctcss.detect(audio)
-        m = confirm(HZ, [A, B], callsigns=callsign.extract(cw.decode(audio)), tone_hz=heard_tone)
-        self.assertEqual((m.listing, m.evidence), (B, {Evidence.CALLSIGN, Evidence.TONE}))
+        m = confirm(HZ, [A, B], callsigns=callsign.extract(cw.decode(audio)), tone_hz=ctcss.detect(audio))
+        self.assertEqual((m.listing, m.by_callsign, m.tone_ok), (B, True, True))
         self.assertEqual(written_tone(m), 123.0)
 
-    def test_voice_with_no_id_and_no_tone_leaves_two_listings_ambiguous(self):
+    def test_voice_with_no_id_and_no_tone_confirms_neither_of_two_listings(self):
         rate = 16000
         audio = synth.pcm(synth.voice(8, rate, 3000, random.Random(12)), rate=rate)
         decoded = cw.decode(audio)
-        m = confirm(HZ, [A, B], callsigns=callsign.extract(decoded) if decoded else [], tone_hz=ctcss.detect(audio))
-        self.assertEqual(m.verdict, Verdict.AMBIGUOUS)
-        self.assertIsNone(written_tone(m))
+        self.assertIsNone(confirm(HZ, [A, B], callsigns=callsign.extract(decoded) if decoded else [],
+                                  tone_hz=ctcss.detect(audio)))
 
 
 if __name__ == "__main__":
