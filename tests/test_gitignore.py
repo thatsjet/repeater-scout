@@ -18,19 +18,17 @@ def ignored(*paths: str) -> list[str]:
     return sorted(done.stdout.split())
 
 
+@unittest.skipUnless(IN_GIT, "needs a git checkout")
 class GitignoreTest(unittest.TestCase):
     def test_data_and_secrets_are_ignored(self):
-        ignored_lines = (ROOT / ".gitignore").read_text().split()
-        for entry in ("data/", "exports/", ".env"):
-            self.assertIn(entry, ignored_lines)
+        paths = ["data/x", "exports/x", ".env", ".env.local"]
+        self.assertEqual(ignored(*paths), sorted(paths))
 
-    @unittest.skipUnless(IN_GIT, "needs a git checkout")
     def test_recordings_are_ignored_wherever_they_are_saved(self):
         paths = ["data/recordings/146.940-cw-id.wav", "tests/fixtures/clip.wav", "capture.cu8",
                  "tools/notes/kx0aaa.iq", "voice.flac", "id.mp3", "id.ogg", "capture.cs8"]
         self.assertEqual(ignored(*paths), sorted(paths))
 
-    @unittest.skipUnless(IN_GIT, "needs a git checkout")
     def test_routes_are_ignored_wherever_they_are_saved(self):
         paths = ["data/routes/or-az.geojson", "exports/OR-AZ.kmz", "OR-AZ.kml", "docs/trip.gpx",
                  "tests/fixtures/route.KML", "Garmin/TRACK.GPX"]

@@ -134,6 +134,17 @@ class ApiJsonTest(unittest.TestCase):
         got = state_json(no_position(fix_age_s=None))
         self.assertEqual((got["no_position"], got["fix_age_s"]), (True, None))
 
+    def test_the_state_says_what_sub_is_doing(self):
+        tuned = replace(proposing(), phase=Phase.TUNED,
+                        proposal=replace(TARGETS[0], tone_set_unconfirmed=True), mode=Mode.FULL)
+        got = state_json(tuned)
+        self.assertEqual((got["radio"], got["sub"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
+                                                               "tone": "unconfirmed"}))
+        self.assertIsNone(state_json(proposing())["sub"])
+
+    def test_the_state_names_the_band_scout_tunes(self):
+        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="A"))], ["B", "A"])
+
 
 class Served:
     """A PhoneViewServer on an ephemeral port, serving whatever state holds."""
@@ -357,17 +368,6 @@ class TuneTest(unittest.TestCase):
             self.assertEqual(status, 405, path)
         self.assertEqual(self.asked, [])
 
-    def test_the_state_says_what_sub_is_doing(self):
-        tuned = replace(proposing(), phase=Phase.TUNED,
-                        proposal=replace(TARGETS[0], tone_set_unconfirmed=True), mode=Mode.FULL)
-        got = state_json(tuned)
-        self.assertEqual((got["radio"], got["sub"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
-                                                               "tone": "unconfirmed"}))
-        self.assertIsNone(state_json(proposing())["sub"])
-
-    def test_the_state_names_the_band_scout_tunes(self):
-        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="A"))], ["B", "A"])
-
 
 class VendoredFilesTest(unittest.TestCase):
     VENDORED = {
@@ -459,20 +459,7 @@ class PageRenderTest(unittest.TestCase):
 
     def render(self, state: ScoutState, tapped: int | None = None) -> str:
         """The page's DOM. tapped: the repeater whose card is open."""
-        with tempfile.TemporaryDirectory() as tmp:
-            static = STATIC_ROOT
-            if tapped is not None:         # --dump-dom can't tap, so serve a copy that starts with the card open
-                static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
-                opens = "function renderDetail(v) {"
-                script = (static / "app.js").read_text()
-                self.assertIn(opens, script)
-                (static / "app.js").write_text(script.replace(opens, f"{opens} selectedId = {tapped};"))
-            served = Served(Path(tmp) / "missing.pmtiles", static_root=static)
-            served.state = state
-            try:
-                return self.dump(tmp, served)
-            finally:
-                served.close()
+        return self.act("" if tapped is None else f"openCard({tapped});", state)
 
     def dump(self, tmp: str, served: Served) -> str:
         return subprocess.run(
@@ -506,13 +493,14 @@ class PageRenderTest(unittest.TestCase):
         return self.act("""
                   selectedId = 11;
                   render();
-                  $("tune").click();""" + more, ends, phone, **waits)
+                  $("tune").click();""" + more, ends=ends, phone=phone, **waits)
 
-    def act(self, steps: str, ends: ScoutState | None = None, phone: str = "paired", **waits) -> str:
-        """The page 5 s after the script `steps` ran on it, once it had the scout's state.
-        phone: "paired" (it holds a key), "new" (no key) or "removed" (a key scout no
-        longer knows). TEST_CODE in steps is a code waiting for a phone called New phone;
-        self.paired has the phones paired once the page is done."""
+    def act(self, steps: str, state: ScoutState | None = None, ends: ScoutState | None = None,
+            phone: str = "paired", **waits) -> str:
+        """The page 5 s after the script `steps` ran on it, once it had the scout's state:
+        `state`, or proposing() by default. phone: "paired" (it holds a key), "new" (no key)
+        or "removed" (a key scout no longer knows). TEST_CODE in steps is a code waiting for
+        a phone called New phone; self.paired has the phones paired once the page is done."""
         self.asked = []
         with tempfile.TemporaryDirectory() as tmp:
             static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
@@ -539,6 +527,7 @@ class PageRenderTest(unittest.TestCase):
                 served.state = ends or served.state
                 return 202, "Tuning."
             served = Served(Path(tmp) / "missing.pmtiles", static_root=static, tuner=tune, phones=self.phones)
+            served.state = state or served.state
             try:
                 return self.dump(tmp, served)
             finally:
