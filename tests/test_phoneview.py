@@ -31,7 +31,7 @@ from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
 from scout.pairing import Phones  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
-from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
+from scout.state import Health, Mode, NearbySite, Phase, Position, ScoutState, Target  # noqa: E402
 
 THIS_YEAR = date.today().year
 
@@ -40,9 +40,8 @@ def target(listing_id, out_mhz, offset_mhz, tone, name, miles, last_heard, mode=
     lat, lon = geo.destination(42.40, -123.35, 0.0, (miles or 0) * geo.METRES_PER_MILE)
     return Target(
         listing_id=listing_id, output_hz=round(out_mhz * 1e6), input_hz=round((out_mhz + offset_mhz) * 1e6),
-        mode=mode, tone=tone, tone_confirmed=False, name=name, callsign=f"KX0T{listing_id}", dv_rpt1=None,
-        lat=lat, lon=lon, distance_m=None if miles is None else miles * geo.METRES_PER_MILE,
-        heard_trips=0 if last_heard is None else 1, trips=2, last_heard=last_heard)
+        mode=mode, tone=tone, tone_confirmed=False, name=name, lat=lat, lon=lon,
+        distance_m=None if miles is None else miles * geo.METRES_PER_MILE, last_heard=last_heard)
 
 
 TARGETS = (
@@ -56,7 +55,7 @@ HERE = Position(lat=42.40, lon=-123.35, speed_mps=61 * geo.MPS_PER_MPH, track_de
 
 
 def proposing(proposal=TARGETS[0], fix_age_s=2.0) -> ScoutState:
-    return ScoutState(Phase.PROPOSING, Mode.FULL, Health(fix_age_s, Link.OK, Sdr.OK), proposal=proposal,
+    return ScoutState(Phase.PROPOSING, Mode.FULL, Health(fix_age_s), proposal=proposal,
                       targets_ahead=TARGETS, position=HERE)
 
 
@@ -75,7 +74,7 @@ NEARBY = (replace(site(21, 145.430, 25, 90, 20, True), times_heard=7), site(22, 
 
 def no_position(fix_age_s=45.0) -> ScoutState:
     unplaced = tuple(replace(t, distance_m=None) for t in TARGETS[:3])
-    return ScoutState(Phase.NO_POSITION, Mode.FULL, Health(fix_age_s, Link.OK, Sdr.OK), targets_ahead=unplaced)
+    return ScoutState(Phase.NO_POSITION, Mode.FULL, Health(fix_age_s), targets_ahead=unplaced)
 
 
 class ApiJsonTest(unittest.TestCase):
@@ -117,7 +116,7 @@ class ApiJsonTest(unittest.TestCase):
         self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
-        bench = replace(proposing(fix_age_s=0.0), health=Health(0.0, Link.OK, Sdr.OK, gps_bench=True))
+        bench = replace(proposing(fix_age_s=0.0), health=Health(0.0, gps_bench=True))
         got = state_json(bench)
         self.assertEqual((got["bench"], got["no_position"]), (True, False))
         self.assertFalse(state_json(proposing())["bench"])
@@ -366,7 +365,7 @@ class TuneTest(unittest.TestCase):
                                                                "tone": "unconfirmed"}))
         self.assertIsNone(state_json(proposing())["sub"])
 
-    def test_the_state_names_the_band_accept_tunes(self):  # ISC-84
+    def test_the_state_names_the_band_scout_tunes(self):  # ISC-84
         self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="A"))], ["B", "A"])
 
 
@@ -415,7 +414,7 @@ class AttachTest(unittest.TestCase):
             port = server.server_address[1]
             try:
                 self.assertEqual(self.get(port, "/api/state"), (503, b""))  # before the first step
-                scout.latest = Output(state=proposing(), buzz=(), halt=False)
+                scout.latest = Output(state=proposing(), halt=False)
                 status, body = self.get(port, "/api/state")
                 self.assertEqual((status, json.loads(body)), (200, state_json(proposing())))
             finally:
@@ -492,7 +491,7 @@ class PageRenderTest(unittest.TestCase):
         # .detail is the pop-up card, placed over the page: a row using it lands on the card's spot
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
 
-    def test_the_card_names_the_band_accept_tunes(self):  # ISC-78, ISC-84
+    def test_the_card_names_the_band_scout_tunes(self):  # ISC-78, ISC-84
         for band in ("B", "channel"):
             tuned = replace(proposing(), phase=Phase.TUNED, band=band)
             waiting = replace(tuned, phase=Phase.NOT_YET, not_yet_reason="band busy")

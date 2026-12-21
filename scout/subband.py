@@ -1,18 +1,18 @@
-"""The controller of the band Accept tunes (ISC-8, ISC-9, ISC-11, ISC-28,
+"""The controller of the band Scout tunes (ISC-8, ISC-9, ISC-11, ISC-28,
 ISC-31, ISC-55, ISC-85). That's always the same band, B unless the config's
 accept_tunes says "A", whichever one you're on (ISC-84). A radio with one band
 has that one tuned. The guards apply to whichever it is.
 
-Accept is the only thing that moves the band (the approved G1 design). An
-accepted repeater goes on it at once unless a guard holds it back, and then it
-waits as "not yet" until the guards clear or Skip cancels it:
+A tune from the phone view is the only thing that moves the band. The
+repeater goes on it at once unless a guard holds it back, and then it waits
+as "not yet" until the guards clear:
 
 - never while the band's squelch is open (ISC-8);
 - never within 10 s after a transmission ends, or during one (ISC-9);
 - never when the radio fails to say whether either is happening: on doubt,
   do nothing (the "fail quiet and safe" principle). A radio that has no way to
   say it's transmitting (reports_tx) can't be held to that, and stays tunable;
-- never in collect mode, where no button sends anything to a radio (ISC-55).
+- never in collect mode, where nothing is sent to a radio (ISC-55).
 
 Some radios can only read the band's squelch in the middle of a tune (the
 ID-5100A). Their drivers set checks_squelch and refuse the tune with RadioBusy
@@ -44,8 +44,8 @@ QUIET_AFTER_TX_S = 10.0
 
 
 class Outcome(Enum):
-    TUNED = "tuned"          # the band is on it: buzz one short
-    NOT_YET = "not_yet"      # waiting for the guards: buzz one long
+    TUNED = "tuned"          # the band is on it
+    NOT_YET = "not_yet"      # waiting for the guards
     NO_RADIO = "no_radio"    # collect mode, or the link is down: nothing sent
     FAILED = "failed"        # the radio refused or stopped answering
 
@@ -64,7 +64,7 @@ class SubBandController:
 
     @property
     def band(self) -> str:
-        """The band Accept tunes, as the screens name it: "Tune B", "On B now"."""
+        """The band Scout tunes, as the phone view names it: "Tune B", "On B now"."""
         tunes = Band.B if self.radio is None else self.radio.tunes
         return "channel" if tunes is None else tunes.value
 
@@ -96,14 +96,14 @@ class SubBandController:
         return None
 
     async def accept(self, request: TuneRequest, now: float) -> Outcome:
-        """The operator pressed Accept on a proposal."""
+        """The operator asked for this repeater."""
         if self.radio is None or self._state is None or not self._state.link_up:
             return Outcome.NO_RADIO
         self.pending = request
         return await self.tick(now) or Outcome.NOT_YET
 
     def cancel(self) -> None:
-        """Skip, or the proposal went away: drop a waiting retune."""
+        """Drops a waiting retune."""
         self.pending = None
 
     def link_returned(self) -> None:

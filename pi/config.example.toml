@@ -11,7 +11,7 @@
 #   ls -l /dev/serial/by-id/
 # A paired Bluetooth radio is "bluetooth:AA:BB:CC:DD:EE:FF", with its own address.
 # device = "/dev/serial/by-id/usb-..."
-# The band Accept always tunes, "B" or "A", whichever one you're on. The other
+# The band Scout always tunes, "B" or "A", whichever one you're on. The other
 # is never changed. A radio with one band has that one tuned.
 # accept_tunes = "B"
 # Only if the radio isn't set to its usual ones:
@@ -27,7 +27,7 @@
 
 [sdr]
 # enabled = true
-# gain_db = 44.5        # lower it only if the head unit often shows SDR BLINDED
+# gain_db = 44.5        # lower it only if the observation log's blinded table often says "clipping"
 # threshold_db = 10.0   # how far above the noise counts as a signal: the window's, or beside the channel if higher
 
 [proposer]
@@ -43,9 +43,6 @@
 # seventy_cm_km = 30.0
 # approximate_extra_km = 10.0
 # min_silent_dwell_s = 300.0
-
-[headunit]
-# device = ""           # empty: the head unit is found under /dev/serial/by-id/
 
 [phoneview]
 # enabled = true

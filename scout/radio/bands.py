@@ -3,7 +3,7 @@ you were on (ISC-31, ISC-84).
 
 On many two-band radios every command acts on the selected band, which is the
 one you talk on. Selecting is absolute: a radio told to select B is on B,
-wherever it was. So a driver selects the band Accept tunes before it writes
+wherever it was. So a driver selects the band Scout tunes before it writes
 anything, and never writes to the other. While that band is selected, PTT
 transmits on it.
 
@@ -53,7 +53,7 @@ class FixedBand(Generic[What]):
 
     @asynccontextmanager
     async def _tuned_band(self) -> AsyncIterator[None]:
-        """Has the band Accept tunes selected for the length of the block,
+        """Has the band Scout tunes selected for the length of the block,
         then selects the one you were on and checks that it reads as it did."""
         if self.tunes is None:
             yield
@@ -67,7 +67,7 @@ class FixedBand(Generic[What]):
                 await self._give_back(yours)
 
     async def _go_to_tuned(self) -> Reading | None:
-        """Selects the band Accept tunes. Returns what the other band reads if
+        """Selects the band Scout tunes. Returns what the other band reads if
         it's the one to select afterwards, or None if you were on this one."""
         selected = await self._selected()
         if selected is self.tunes:

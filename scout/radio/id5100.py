@@ -5,7 +5,7 @@ waits for the bench.
 The ID-5100A has an A band (left) and a B band (right). In Dualwatch one of
 them is MAIN, the band you transmit on, and the other is SUB. Every CI-V read
 and write acts on MAIN. The only way to reach SUB is command 07 D0 or 07 D1,
-which makes A or B the MAIN band. Accept always tunes one of them, B unless
+which makes A or B the MAIN band. Scout always tunes one of them, B unless
 the config says A (ISC-84). The driver makes that band MAIN, tunes it, and
 makes the band you were on MAIN again (scout/radio/bands.py). It never writes
 to the other band (ISC-31), and it has no command that keys the transmitter
@@ -146,7 +146,7 @@ class ID5100Driver(FixedBand[Cmd]):
 
     async def poll(self) -> RadioState:
         """MAIN's frequency and whether the radio is transmitting. Reading the
-        other band would make it MAIN, so tuned_hz is what the band Accept
+        other band would make it MAIN, so tuned_hz is what the band Scout
         tunes read back at the last tune, and its squelch is unknown (tune()
         checks it)."""
         async with self._lock:
@@ -159,7 +159,7 @@ class ID5100Driver(FixedBand[Cmd]):
                           transmitting=None if meter is None else civ.from_bcd(meter) > 0)
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
-        """Puts the band Accept tunes on the request's repeater, or raises
+        """Puts the band Scout tunes on the request's repeater, or raises
         RadioError. Refuses while the radio transmits and while that band
         receives a signal. A failure after the first write can leave the band
         partly tuned; the band you were on is made MAIN again either way."""

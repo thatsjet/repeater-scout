@@ -18,7 +18,7 @@ import logging
 from dataclasses import dataclass, field
 
 from scout.radio.driver import RadioDriver, RadioState
-from scout.state import Link, Mode
+from scout.state import Mode
 
 log = logging.getLogger(__name__)
 LOST_AFTER_S = 5.0
@@ -31,7 +31,6 @@ class ModeSupervisor:
     lost_after_s: float = LOST_AFTER_S
     start_grace_s: float = START_GRACE_S
     mode: Mode = Mode.COLLECT
-    link: Link = Link.NONE
     ever_connected: bool = False
     last_state: RadioState = field(default_factory=lambda: RadioState(link_up=False))
     _last_ok: float | None = None
@@ -52,10 +51,10 @@ class ModeSupervisor:
             if self.last_state.link_up:
                 self._last_ok = now
                 if self.mode is Mode.COLLECT:
-                    self.mode, self.link, self.ever_connected = Mode.FULL, Link.OK, True
+                    self.mode, self.ever_connected = Mode.FULL, True
                     events.append("radio_connected")
             elif self.mode is Mode.FULL and (self._last_ok is None or now - self._last_ok >= self.lost_after_s):
-                self.mode, self.link = Mode.COLLECT, Link.LOST
+                self.mode = Mode.COLLECT
                 events.append("radio_lost")
         missing = self.driver is None or now - self._started >= self.start_grace_s
         if missing and not self.ever_connected and not self._announced_none:

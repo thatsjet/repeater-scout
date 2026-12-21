@@ -9,7 +9,8 @@ the phone's own key. POST /api/tune puts the radio on a repeater picked on the
 map, and only with a paired phone's key in its X-Scout-Key header. Custom
 headers also keep other web pages from sending either, since the browser asks
 first and this server never says yes.
-Everything the head unit does still works with no phone (ISC-62). Standard
+
+Scout listens and logs the same with no phone connected (ISC-62). Standard
 library only.
 """
 
@@ -78,7 +79,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
 
 
 def _sub_json(state: ScoutState) -> dict | None:
-    """What the band Accept tunes is doing for a repeater just tuned, or one waiting for it to be quiet."""
+    """What the band Scout tunes is doing for a repeater just tuned, or one waiting for it to be quiet."""
     p = state.proposal
     if p is None or state.phase not in (Phase.TUNED, Phase.NOT_YET):
         return None

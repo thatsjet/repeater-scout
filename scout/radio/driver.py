@@ -88,9 +88,9 @@ class RadioState:
     """What a driver last learned from its radio. None means the radio
     doesn't report it, or hasn't yet."""
     link_up: bool
-    tuned_hz: int | None = None          # the band Accept tunes, as last read
+    tuned_hz: int | None = None          # the band Scout tunes, as last read
     main_hz: int | None = None           # the selected band, which is the one you talk on
-    squelch_open: bool | None = None     # on the band Accept tunes
+    squelch_open: bool | None = None     # on the band Scout tunes
     transmitting: bool | None = None
 
 
@@ -101,7 +101,7 @@ class RadioDriver(Protocol):
     again after a loss, so poll() is the only thing a caller needs to repeat."""
 
     profile: RadioProfile
-    tunes: Band | None     # the band Accept tunes, whichever one you're on; None: the radio has only one
+    tunes: Band | None     # the band Scout tunes, whichever one you're on; None: the radio has only one
     checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know (ISC-8)
     reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 

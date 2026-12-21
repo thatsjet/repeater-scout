@@ -1,12 +1,11 @@
 """Repeater Scout's service: the asyncio shell around ScoutCore.
 
 Edges, each its own supervised task: gpsd (position), a fast radio poll, SDR
-sweeps and listens through rtl_tcp, the head unit's serial link, and the
-phone view's web server. Once a second the main loop hands the core what the
-edges gathered and passes the result to the head unit and the phone view.
-A task that fails is logged and started again; nothing an edge does can stop
-the service mid-drive. Nothing here needs the network beyond localhost
-(ISC-25).
+sweeps and listens through rtl_tcp, and the phone view's web server. Once a
+second the main loop hands the core what the edges gathered and keeps the
+result for the phone view. A task that fails is logged and started again;
+nothing an edge does can stop the service mid-drive. Nothing here needs the
+network beyond localhost (ISC-25).
 
 Run from the repo:  python3 -m scout.daemon [--config PATH]
 """
@@ -21,24 +20,21 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable
 
 from scout import config as config_module
 from scout import geo, listings as listings_module
-from scout.core import Inputs, Output, ScoutCore
-from scout.headunit import Action, TuneTo
+from scout.core import Inputs, Output, ScoutCore, TuneTo
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd
 from scout.radio import choose
-from scout.state import Mode, Sdr
+from scout.state import Mode
 from scout.subband import SubBandController
 from scout.supervisor import ModeSupervisor
 
 log = logging.getLogger("scout")
 STEP_S = 1.0
-SDR_STALE_S = 15.0        # no good sweep for this long: the SDR is shown as missing
 RESTART_S = 5.0
 
 
@@ -49,7 +45,7 @@ class Gathered:
     listened: dict[int, float] = field(default_factory=dict)
     blinded: bool = False
     confirmations: list = field(default_factory=list)
-    actions: list[Action] = field(default_factory=list)
+    actions: list[TuneTo] = field(default_factory=list)
 
 
 class Scout:
@@ -65,10 +61,7 @@ class Scout:
         self.gathered = Gathered()
         self.stop = asyncio.Event()
         self.latest: Output | None = None
-        self.sdr_state = Sdr.NONE
-        self._sdr_ok_at: float | None = None
         self._tx_seen = False      # a transmission seen by the fast poll since the last step
-        self.headunit = None       # set by start_headunit() when its module is present
         self.phoneview = None
         self._loop: asyncio.AbstractEventLoop | None = None   # for the phone view's thread (request_tune)
 
@@ -82,7 +75,6 @@ class Scout:
                  self._supervised("radio poll", self._fast_radio_poll)]
         if self.cfg.sdr.enabled:
             tasks.append(self._supervised("SDR", self._sdr_loop))
-        self.start_headunit(tasks)
         self.start_phoneview()
         halted = False
         try:
@@ -128,7 +120,6 @@ class Scout:
                 log.exception("a step failed")
                 out = None
             if out is not None and out.halt:
-                await asyncio.sleep(2.0)    # let the head unit show "Shutting down"
                 return True
             next_step = max(next_step + STEP_S, time.monotonic())
             try:
@@ -144,24 +135,12 @@ class Scout:
         if self._tx_seen and radio_state.link_up:
             radio_state = replace(radio_state, transmitting=True)   # a key-up shorter than a step still counts
         self._tx_seen = False
-        if self.cfg.sdr.enabled and (self._sdr_ok_at is None or now - self._sdr_ok_at > SDR_STALE_S):
-            self.sdr_state = Sdr.NONE
-        fix = self.position.current()
         out = await self.core.step(now, Inputs(
-            fix=fix, fix_age_s=self.position.fix_age(), heard=got.heard, listened=got.listened,
+            fix=self.position.current(), fix_age_s=self.position.fix_age(), heard=got.heard, listened=got.listened,
             blinded=got.blinded, confirmations=got.confirmations, actions=got.actions, radio_events=events,
-            radio_state=radio_state, mode=self.supervisor.mode, link=self.supervisor.link,
-            sdr=self.sdr_state, night=self._night(fix)))
+            radio_state=radio_state, mode=self.supervisor.mode))
         self.latest = out
-        if self.headunit is not None:
-            await self.headunit.show(out)
         return out
-
-    def _night(self, fix) -> bool:
-        if fix is None:
-            return False
-        from scout.sun import is_night
-        return is_night(fix.lat, fix.lon, datetime.now(timezone.utc))
 
     def _near(self) -> list:
         """Listings within the look-ahead of the last fix."""
@@ -224,8 +203,6 @@ class Scout:
 
     def _report(self, heard, blinded: bool, listened: dict[int, float]) -> None:
         """Adds what the SDR heard and listened to, to what the next step gets."""
-        self._sdr_ok_at = time.monotonic()
-        self.sdr_state = Sdr.BLINDED if blinded else Sdr.OK
         g = self.gathered
         g.blinded = g.blinded or blinded
         for hz, reading in heard.items():
@@ -247,8 +224,8 @@ class Scout:
         from scout.confirm import build
         return build(self.cfg)
 
-    def act(self, action: Action | TuneTo) -> None:
-        """Called by the head unit link for each press that does something."""
+    def act(self, action: TuneTo) -> None:
+        """Hands the next step a tune, on the event loop's thread."""
         self.gathered.actions.append(action)
 
     def request_tune(self, listing_id: int) -> tuple[int, str]:
@@ -265,10 +242,6 @@ class Scout:
             return 422, f"The {self.profile.name} can't use that repeater."
         self._loop.call_soon_threadsafe(self.act, TuneTo(listing_id))
         return 202, f"Tuning {self.subband.band} to {listing.output_hz / 1e6:.3f}."
-
-    def start_headunit(self, tasks: list) -> None:
-        from scout import headunit_link
-        self.headunit = headunit_link.attach(self, self.cfg.headunit.device, tasks)
 
     def start_phoneview(self) -> None:
         if not self.cfg.phoneview.enabled:

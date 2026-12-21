@@ -244,7 +244,7 @@ class TuneTest(unittest.TestCase):
 
 
 class FixedBandTest(unittest.TestCase):
-    """Accept tunes one band, whichever one you're on (ISC-84, ISC-31)."""
+    """Scout tunes one band, whichever one you're on (ISC-84, ISC-31)."""
 
     BANDS = {"A": Band(146_520_000, tone=1, ctcss_hz=77.0), "B": Band(446_000_000, mode="DV")}
 

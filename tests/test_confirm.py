@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import sdr  # noqa: E402
 from scout.confirm import Clip, analyse  # noqa: E402
-from scout.state import Link, Mode  # noqa: E402
+from scout.state import Mode  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 
 np = sdr.np
@@ -65,7 +65,7 @@ class SupervisorSafetyTest(unittest.TestCase):  # review finding 8
             await sup.close()
             return events, sup
         events, sup = asyncio.run(go())
-        self.assertEqual((sup.mode, sup.link), (Mode.COLLECT, Link.NONE))
+        self.assertIs(sup.mode, Mode.COLLECT)
         self.assertEqual(sum(e.count("no_radio") for e in events), 1)
 
 

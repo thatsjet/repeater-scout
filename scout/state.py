@@ -1,41 +1,26 @@
-"""What Repeater Scout is doing right now, in one immutable snapshot. The head
-unit and the phone view both draw from a ScoutState; neither reaches into the
-rest of the program. The phases map one to one onto the screens in the
-approved G1 design pack (Direction A)."""
+"""What Repeater Scout is doing right now, in one immutable snapshot. The phone
+view draws from a ScoutState and never reaches into the rest of the program."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 
 
 class Phase(Enum):
     STARTING = "starting"            # listings, SDR, radio and GPS coming up
     WATCHING = "watching"            # nothing better ahead
-    PROPOSING = "proposing"          # a repeater ahead is proposed (Accept pulses)
-    NOT_YET = "not_yet"              # accepted, waiting for the band to be quiet (ISC-8, ISC-9)
-    TUNED = "tuned"                  # the band just went to the accepted repeater (a few seconds)
+    PROPOSING = "proposing"          # a repeater ahead is proposed
+    NOT_YET = "not_yet"              # a tune waiting for the band to be quiet (ISC-8, ISC-9)
+    TUNED = "tuned"                  # the band just went to the picked repeater (a few seconds)
     NO_POSITION = "no_position"      # GPS fix older than 30 s (ISC-12)
-    COUNTDOWN = "countdown"          # drive-end countdown; any button cancels (ISC-29, ISC-41)
-    SHUTTING_DOWN = "shutting_down"  # halting; the screen goes dark when it's safe
+    COUNTDOWN = "countdown"          # drive-end countdown; only the truck moving cancels it (ISC-29)
+    SHUTTING_DOWN = "shutting_down"  # halting
 
 
 class Mode(Enum):
     COLLECT = "collect"              # no radio: listen, confirm, log, propose for hand tuning
-    FULL = "full"                    # radio answering: Accept tunes it
-
-
-class Link(Enum):
-    OK = "ok"
-    NONE = "none"                    # no radio this session (collect mode)
-    LOST = "lost"                    # it was there and stopped answering (ISC-7)
-
-
-class Sdr(Enum):
-    OK = "ok"
-    NONE = "none"                    # no SDR plugged in
-    BLINDED = "blinded"              # a nearby transmission is clipping it (ISC-56)
-    FAULT = "fault"
+    FULL = "full"                    # radio answering: the phone's Tune button tunes it
 
 
 @dataclass(frozen=True)
@@ -48,13 +33,9 @@ class Target:
     tone: str | None                 # as listed: "136.5", "D023"; None for no tone
     tone_confirmed: bool             # ID or decoded tone matched this listing (ISC-18)
     name: str                        # RepeaterBook's location, "Grants Pass"
-    callsign: str | None
-    dv_rpt1: str | None
     lat: float
     lon: float
     distance_m: float | None         # None with no position
-    heard_trips: int                 # trips on which it was heard
-    trips: int                       # trips that passed through its coverage
     last_heard: str | None           # date it was last heard, ISO 8601; None if never
     tone_set_unconfirmed: bool = False  # the operator picked it on the phone's map: its listed tone went out unconfirmed (ISC-78)
 
@@ -67,9 +48,6 @@ class Target:
 @dataclass(frozen=True)
 class Health:
     gps_fix_age_s: float | None      # None: no fix since start
-    radio: Link
-    sdr: Sdr
-    radio_name: str | None = None    # "ID-5100A" when one answers
     gps_bench: bool = False          # the position is the configured bench position, not a fix
 
 
@@ -110,15 +88,8 @@ class ScoutState:
     mode: Mode
     health: Health
     proposal: Target | None = None
-    same_frequency: tuple[Target, ...] = ()   # other listings on the proposal's frequency (ISC-19)
-    more_candidates: int = 0                  # how many Skip could step through
-    targets_ahead: tuple[Target, ...] = ()    # nearest first, for the phone view and "next up"
+    targets_ahead: tuple[Target, ...] = ()    # nearest first
     position: Position | None = None
-    countdown_s: int | None = None
-    quiet: bool = False                       # Quiet is on (ISC-70)
-    night: bool = False                       # between sunset and sunrise (ISC-47)
     not_yet_reason: str | None = None         # "band busy" or "just transmitted"
-    band: str = "B"                           # the band Accept tunes: "A", "B", or "channel" on a radio with only one
-    listings_count: int = 0
+    band: str = "B"                           # the band Scout tunes: "A", "B", or "channel" on a radio with only one
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
-    notes: dict = field(default_factory=dict) # anything else a screen may show, by name

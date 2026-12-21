@@ -53,7 +53,6 @@ async def main_async(args) -> int:
                   gps=replace(cfg.gps, host="127.0.0.1", port=gps_port),
                   sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1", rtl_tcp_port=rtl_port, dwell_s=0.5),
                   phoneview=replace(cfg.phoneview, enabled=True, port=args.port),
-                  headunit=replace(cfg.headunit, device="/nonexistent"),
                   paths=replace(cfg.paths, observations_db=str(demo_log)))
     print(f"Simulated drive at {args.speedup:g}x. Phone view: http://scout.local:{args.port}/  (Ctrl-C to stop)",
           flush=True)

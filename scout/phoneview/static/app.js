@@ -543,7 +543,7 @@ function followTune(v, now) {
   }
 }
 
-// What the card says about the band Accept tunes: tuned or waiting for this repeater, or what the
+// What the card says about the band Scout tunes: tuned or waiting for this repeater, or what the
 // last Tune press came to, or that tuning needs the radio.
 function subText(v, id) {
   if (v.sub && v.sub.listing_id === id) {

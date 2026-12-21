@@ -1,5 +1,4 @@
-"""The proposer: the best confirmed repeater ahead (ISC-55, ISC-64, ISC-10,
-ISC-69).
+"""The proposer: the best confirmed repeater ahead (ISC-55, ISC-64, ISC-10).
 
 Each tick it looks at the listings the operator's radio can use (ISC-64)
 within the look-ahead distance that are either within coverage now or ahead
@@ -9,12 +8,10 @@ trip, so every proposal is one Repeater Scout has heard identify itself.
 Among those it prefers a high liveness score and a short distance.
 
 A new best must stay best for the hold time (20 s by default) before it
-replaces the proposal (ISC-10), so the screen and the buzzer don't flap.
+replaces the proposal (ISC-10), so the phone view doesn't flap.
 When the current proposal stops being a candidate (it's behind you), the next
 best takes over at once. The current proposal counts as ahead in a wider cone
-than a newcomer does, so a curve in the road doesn't flip it away and back. Skip replaces the proposal with the next best at
-once, just this once (ISC-69): the skipped repeater can come back, but only
-by staying best for a full hold time again.
+than a newcomer does, so a curve in the road doesn't flip it away and back.
 """
 
 from __future__ import annotations
@@ -45,11 +42,7 @@ class ProposerConfig:
 @dataclass(frozen=True)
 class Proposal:
     proposal: Target | None
-    same_frequency: tuple[Target, ...]   # other candidates on the proposal's frequency (ISC-19)
-    more_candidates: int                 # other confirmed candidates Skip could step through
     targets_ahead: tuple[Target, ...]    # nearest first, confirmed or not
-    changed: bool                        # a new proposal this tick: buzz two short
-    candidate_ids: frozenset[int] = frozenset()   # every listing ahead or in range now
 
 
 @dataclass
@@ -66,13 +59,13 @@ class Proposer:
         self.listings = [x for x in self.listings if self.profile.can_use(x)]
 
     def tick(self, now: float, fix: Fix | None, live: dict[int, Liveness],
-             confirmed_now: set[int] = frozenset(), skip: bool = False, no_tone: set[int] = frozenset()) -> Proposal:
+             confirmed_now: set[int] = frozenset(), no_tone: set[int] = frozenset()) -> Proposal:
         """One evaluation. fix is PositionService.current() (None with no valid
         fix: no proposals, ISC-12). confirmed_now holds listings whose ID or
         tone matched this session."""
         if fix is None:
             self._current = self._challenger = self._challenger_since = None
-            return Proposal(None, (), 0, (), False)
+            return Proposal(None, ())
         scored = self._candidates(fix, live, confirmed_now, keep_id=self._current)
         targets = tuple(sorted((t for t, _ in scored), key=lambda t: t.distance_m)[: self.config.targets_listed])
         eligible = [(t, s) for t, s in scored
@@ -80,13 +73,8 @@ class Proposer:
                     or live.get(t.listing_id, NO_EVIDENCE).confirmed]
         eligible.sort(key=lambda ts: (-ts[1], ts[0].distance_m, ts[0].listing_id))
         ids = [t.listing_id for t, _ in eligible]
-        before = self._current
 
-        if skip and self._current is not None:
-            rest = [i for i in ids if i != self._current]
-            if rest:
-                self._current, self._challenger, self._challenger_since = rest[0], None, None
-        elif self._current not in ids:
+        if self._current not in ids:
             self._current = ids[0] if ids else None   # the old one is gone: take the best at once
             self._challenger = self._challenger_since = None
         elif ids and ids[0] != self._current:
@@ -105,9 +93,7 @@ class Proposer:
             t.listing_id in confirmed_now for t in same)
         if current is not None and ((same and not told_apart) or current.listing_id in no_tone):
             current = _without_tone(current)  # shared and not told apart (ISC-19), or its tone was disputed
-        others = len([i for i in ids if i != self._current])
-        return Proposal(current, same, others, targets, self._current is not None and self._current != before,
-                        frozenset(t.listing_id for t, _ in scored))
+        return Proposal(current, targets)
 
     def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int],
                     keep_id: int | None = None) -> list[tuple[Target, float]]:
@@ -135,9 +121,8 @@ def target_for(x, profile: RadioProfile, lv: Liveness, confirmed: bool, distance
     """Listing x as the operator sees it."""
     return Target(
         listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=profile.mode_for(x),
-        tone=x.tone_up, tone_confirmed=confirmed, name=x.location, callsign=x.callsign,
-        dv_rpt1=getattr(x, "dstar_repeater", None), lat=x.latitude, lon=x.longitude, distance_m=distance_m,
-        heard_trips=lv.heard_trips, trips=lv.trips, last_heard=lv.last_heard)
+        tone=x.tone_up, tone_confirmed=confirmed, name=x.location, lat=x.latitude, lon=x.longitude,
+        distance_m=distance_m, last_heard=lv.last_heard)
 
 
 def _without_tone(t: Target) -> Target:

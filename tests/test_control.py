@@ -1,5 +1,5 @@
 """Tests for scout/subband.py, scout/supervisor.py and scout/driveend.py
-(ISC-7 to ISC-9, ISC-29, ISC-30, ISC-31, ISC-41, ISC-42, ISC-51, ISC-52,
+(ISC-7 to ISC-9, ISC-29, ISC-30, ISC-31, ISC-42, ISC-51, ISC-52,
 ISC-55, ISC-84, ISC-85)."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import Band, RadioState, TuneRequest  # noqa: E402
 from scout.radio.sim import SimulatedRadio  # noqa: E402
-from scout.state import Link, Mode  # noqa: E402
+from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 
@@ -61,7 +61,7 @@ class SubBandTest(unittest.TestCase):
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.assertEqual(self.radio.commands, [])
 
-    def test_skip_cancels_a_waiting_retune(self):
+    def test_cancel_drops_a_waiting_retune(self):
         self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         run(self.sub.accept(REQ, 0))
         self.sub.cancel()
@@ -126,7 +126,7 @@ class LinkReturnedTest(unittest.TestCase):
     def test_it_is_tuned_again_once(self):
         for t in (20, 21, 22):
             self.sub.observe(QUIET, t)
-            self.assertIsNone(run(self.sub.tick(t)))      # no buzz: the operator did nothing
+            self.assertIsNone(run(self.sub.tick(t)))      # no outcome: the operator did nothing
         self.assertEqual(self.tunes(), [REQ, REQ])
 
     def test_it_waits_for_the_same_guards(self):
@@ -185,7 +185,7 @@ class SupervisorTest(unittest.TestCase):
             events = [await sup.tick(t) for t in range(10)]
             return sup, events
         sup, events = run(go())
-        self.assertEqual((sup.mode, sup.link), (Mode.COLLECT, Link.NONE))
+        self.assertIs(sup.mode, Mode.COLLECT)
         self.assertEqual(sum(e.count("no_radio") for e in events), 1)
 
     def test_radio_appearing_and_dropping_switches_modes_without_restart(self):  # ISC-52, ISC-7
@@ -245,19 +245,9 @@ class DriveEndTest(unittest.TestCase):
         d = driven()
         events = {t: d.update(t, fix(0)) for t in range(0, 15 * 60 + 19)}
         self.assertEqual(events[15 * 60], "countdown")
-        self.assertEqual(d.remaining(15 * 60 + 18), 42)
         events.update({t: d.update(t, fix(0)) for t in range(15 * 60 + 19, 15 * 60 + 61)})
         self.assertEqual(events[15 * 60 + 60], "halt")
         self.assertEqual([e for e in events.values() if e], ["countdown", "halt"])
-
-    def test_any_button_cancels_and_parked_time_starts_over(self):  # ISC-41
-        d = driven()
-        for t in range(15 * 60 + 1):
-            d.update(t, fix(0))
-        d.cancel(15 * 60 + 10)
-        self.assertFalse(d.counting)
-        self.assertIsNone(d.update(15 * 60 + 70, fix(0)))
-        self.assertEqual(d.update(30 * 60 + 10, fix(0)), "countdown")
 
     def test_a_parked_gps_jittering_past_5_mph_never_counts_down(self):
         # Parked in a window, the scout's GPS read up to 4.1 mph. Single readings
@@ -333,7 +323,6 @@ class DriveEndTest(unittest.TestCase):
         d.update(0, fix(0))
         d.radio_dropped()
         self.assertEqual(d.update(1, fix(0)), "countdown")
-        self.assertEqual(d.reason, "radio")
 
 
 if __name__ == "__main__":

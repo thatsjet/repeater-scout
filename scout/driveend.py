@@ -1,9 +1,9 @@
-"""Drive-end shutdown (ISC-29, ISC-41, ISC-42).
+"""Drive-end shutdown (ISC-29, ISC-42).
 
 The drive has ended when GPS has shown no movement for 15 minutes, or when a
 radio that was connected this session drops off CI-V. Then a 60 s countdown
-starts; any button press cancels it (ISC-41), and so does the truck moving.
-It never starts while GPS shows the truck moving faster than 5 mph (ISC-42).
+starts, and only the truck moving cancels it. It never starts while GPS
+shows the truck moving faster than 5 mph (ISC-42).
 
 In a garage the GPS fix usually goes away. Time with no fix counts as parked
 only if the last fix showed the truck slower than 5 mph, so losing the sky
@@ -44,18 +44,10 @@ class DriveEnd:
     _radio_dropped: bool = False
     _run_from: tuple[float, Fix] | None = None   # when and where the fixes running over 5 mph began
     _moved: bool = False              # has the truck driven this session?
-    reason: str | None = None
 
     def radio_dropped(self) -> None:
         """A radio connected earlier this session stopped answering."""
         self._radio_dropped = True
-
-    def cancel(self, now: float) -> None:
-        """Any button press (ISC-41). Parked time starts over."""
-        self._countdown_ends = None
-        self._radio_dropped = False
-        self._still_since = now
-        self.reason = None
 
     @property
     def counting(self) -> bool:
@@ -77,7 +69,7 @@ class DriveEnd:
             self._still_since = None
             self._radio_dropped = False       # a radio dropping mid-drive is a fault, not the drive ending
             if self.counting:
-                self._countdown_ends, self.reason = None, None
+                self._countdown_ends = None
                 return "cancelled"
             return None
         if self._last_speed is None or not self._moved:
@@ -89,16 +81,7 @@ class DriveEnd:
                 self._countdown_ends = None
                 return "halt"
             return None
-        if self._radio_dropped:
-            self.reason = "radio"
-        elif now - self._still_since >= self.parked_s:
-            self.reason = "parked"
-        else:
+        if not self._radio_dropped and now - self._still_since < self.parked_s:
             return None
         self._countdown_ends = now + self.countdown_s
         return "countdown"
-
-    def remaining(self, now: float) -> int | None:
-        if self._countdown_ends is None:
-            return None
-        return max(0, int(round(self._countdown_ends - now)))

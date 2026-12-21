@@ -1,7 +1,7 @@
 """Writes tests/fixtures/atkinson_widths.json: the advance width of each
-character in headunit/font-characters.txt (the characters the board's font
-carries) in Atkinson Hyperlegible Bold. tests/test_headunit.py
-measures text with it to check that every screen fits the 320x240 panel.
+printable ASCII character, the middle dot and the minus sign in Atkinson
+Hyperlegible Bold, the phone view's font. tests/test_phoneview.py measures
+the map's labels with it to check that none covers another.
 
 Usage: python3 tools/font_widths.py AtkinsonHyperlegible-Bold.ttf
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "tests" / "fixtures" / "atkinson_widths.json"
-CHARS = (ROOT / "headunit" / "font-characters.txt").read_text(encoding="utf-8")
+CHARS = "".join(chr(c) for c in range(0x20, 0x7F)) + "·−"
 
 
 def _u16(data: bytes, at: int) -> int:

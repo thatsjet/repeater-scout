@@ -20,7 +20,7 @@ class RadioConfig:
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
-    accept_tunes: str = "B"         # or "A": the band Accept always tunes, whichever one you're on (ISC-84)
+    accept_tunes: str = "B"         # or "A": the band Scout always tunes, whichever one you're on (ISC-84)
 
 
 @dataclass(frozen=True)
@@ -58,11 +58,6 @@ class CoverageConfig:
 
 
 @dataclass(frozen=True)
-class HeadUnitConfig:
-    device: str = ""                # empty: the first /dev/serial/by-id/ entry naming a Pico
-
-
-@dataclass(frozen=True)
 class PhoneViewConfig:
     enabled: bool = True
     bind: str = "0.0.0.0"
@@ -93,7 +88,6 @@ class Config:
     sdr: SdrConfig = field(default_factory=SdrConfig)
     proposer: ProposerSettings = field(default_factory=ProposerSettings)
     coverage: CoverageConfig = field(default_factory=CoverageConfig)
-    headunit: HeadUnitConfig = field(default_factory=HeadUnitConfig)
     phoneview: PhoneViewConfig = field(default_factory=PhoneViewConfig)
     drive_end: DriveEndConfig = field(default_factory=DriveEndConfig)
     paths: Paths = field(default_factory=Paths)
@@ -153,6 +147,6 @@ def _radio_problem(radio: RadioConfig) -> str | None:
     if not whole(radio.civ_address) or not (radio.civ_address is None or 0x01 <= radio.civ_address <= 0xDF):
         return f"civ_address must be 0x01 to 0xDF, not {radio.civ_address!r}"
     if not isinstance(radio.accept_tunes, str) or radio.accept_tunes.upper() not in ("A", "B"):
-        return (f'accept_tunes must be "B" or "A", the band Accept always tunes, not {radio.accept_tunes!r}. '
+        return (f'accept_tunes must be "B" or "A", the band Scout always tunes, not {radio.accept_tunes!r}. '
                 'Use "B" where it said "second", and "A" where it said "main"')
     return None

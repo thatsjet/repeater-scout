@@ -1,5 +1,5 @@
-"""Tests for scout/proposer.py (ISC-10, ISC-12, ISC-19, ISC-55, ISC-64,
-ISC-69). Every record here is made up."""
+"""Tests for scout/proposer.py (ISC-10, ISC-12, ISC-19, ISC-55, ISC-64).
+Every record here is made up."""
 
 from __future__ import annotations
 
@@ -61,8 +61,7 @@ class ProposerTest(unittest.TestCase):
         out = p.tick(0, fix(), {1: heard(1), 5: heard(5)})
         self.assertEqual(out.proposal.listing_id, 1)
         self.assertNotIn(5, [t.listing_id for t in out.targets_ahead])
-        self.assertTrue(out.changed)
-        self.assertEqual((out.proposal.heard_trips, out.proposal.trips, out.proposal.last_heard), (2, 2, "2026-11-28"))
+        self.assertEqual(out.proposal.last_heard, "2026-11-28")
 
     def test_unconfirmed_listings_are_listed_but_not_proposed(self):
         out = self.proposer([A, B]).tick(0, fix(), {})
@@ -89,8 +88,8 @@ class ProposerTest(unittest.TestCase):
         self.assertEqual(p.tick(1, fix(), live).proposal.listing_id, 2)
         self.assertEqual(p.tick(20, fix(), live).proposal.listing_id, 2)
         out = p.tick(21, fix(), live)
-        self.assertEqual((out.proposal.listing_id, out.changed), (1, True))
-        self.assertFalse(p.tick(22, fix(), live).changed)
+        self.assertEqual(out.proposal.listing_id, 1)
+        self.assertEqual(p.tick(22, fix(), live).proposal.listing_id, 1)
 
     def test_a_challenger_that_drops_back_resets_the_hold(self):
         p = self.proposer([A, B])
@@ -104,29 +103,12 @@ class ProposerTest(unittest.TestCase):
         live = {1: heard(1), 2: heard(2)}
         self.assertEqual(p.tick(0, fix(), live).proposal.listing_id, 1)
         out = p.tick(1, fix(lat=45.6), live)   # A is 44 km behind, out of coverage; B 22 km behind, still in it
-        self.assertEqual((out.proposal.listing_id, out.changed), (2, True))
-
-    def test_skip_just_this_once(self):  # ISC-69
-        p = self.proposer([A, B])
-        live = {1: heard(1), 2: heard(2)}
-        first = p.tick(0, fix(), live)
-        self.assertEqual((first.proposal.listing_id, first.more_candidates), (1, 1))
-        skipped = p.tick(1, fix(), live, skip=True)
-        self.assertEqual((skipped.proposal.listing_id, skipped.changed), (2, True))
-        self.assertEqual(p.tick(2, fix(), live).proposal.listing_id, 2)
-        self.assertEqual(p.tick(21, fix(), live).proposal.listing_id, 2)
-        self.assertEqual(p.tick(22, fix(), live).proposal.listing_id, 1)   # back after a full hold
-
-    def test_skip_with_nothing_else_keeps_the_proposal(self):
-        p = self.proposer([A])
-        p.tick(0, fix(), {1: heard(1)})
-        self.assertEqual(p.tick(1, fix(), {1: heard(1)}, skip=True).proposal.listing_id, 1)
+        self.assertEqual(out.proposal.listing_id, 2)
 
     def test_two_listings_on_one_frequency_send_no_tone(self):  # ISC-19
         p = self.proposer([A, TWIN])
         out = p.tick(0, fix(), {1: heard(1)})
         self.assertEqual(out.proposal.listing_id, 1)
-        self.assertEqual([t.listing_id for t in out.same_frequency], [6])
         self.assertFalse(out.proposal.tone_confirmed)
         told_apart = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
         self.assertTrue(told_apart.proposal.tone_confirmed)
@@ -140,7 +122,7 @@ class ProposerTest(unittest.TestCase):
         p = self.proposer([side])
         self.assertEqual(p.tick(0, fix(track=90.0), {9: heard(9)}).proposal.listing_id, 9)
         out = p.tick(1, fix(track=0.0), {9: heard(9)})       # the road turns north: 90 degrees off
-        self.assertEqual((out.proposal.listing_id, out.changed), (9, False))
+        self.assertEqual(out.proposal.listing_id, 9)
         self.assertIsNone(p.tick(2, fix(track=200.0), {9: heard(9)}).proposal)   # now it's behind
 
     def test_targets_are_nearest_first_and_capped(self):

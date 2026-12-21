@@ -184,7 +184,7 @@ class HamlibDriver(FixedBand[Read]):
 
     async def poll(self) -> RadioState:
         """The frequency you're on and whether the radio is transmitting. Of
-        two bands, tuned_hz is what the one Accept tunes read back at the last
+        two bands, tuned_hz is what the one Scout tunes read back at the last
         tune, and its squelch is unknown: reading them could take you off yours.
 
         One missed answer ends a run of rigctld, so a tune can break off with
@@ -205,7 +205,7 @@ class HamlibDriver(FixedBand[Read]):
                           transmitting=transmitting)
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
-        """Puts the band Accept tunes on the request's repeater, or raises
+        """Puts the band Scout tunes on the request's repeater, or raises
         RadioError. Refuses while the radio transmits and while that band
         receives a signal. A failure after the first write can leave the band
         partly tuned; the band you were on is selected again either way."""
@@ -366,7 +366,7 @@ class HamlibDriver(FixedBand[Read]):
             return
         self._told_limits = True
         if self.radio.one_band:
-            log.info("it has one receiver, so Accept tunes the channel you're on")
+            log.info("it has one receiver, so Scout tunes the channel you're on")
         if not self.reports_tx:
             log.warning("it can't report when it's transmitting, so nothing holds back a tune while you talk")
         if not self._reports_squelch:
