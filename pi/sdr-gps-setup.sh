@@ -36,7 +36,7 @@ echo "GPS: $gps"
 # pulls in GTK and matplotlib, over a hundred packages on a headless box.
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  rtl-sdr gpsd gpsd-tools chrony sox
+  rtl-sdr gpsd gpsd-tools chrony
 
 # Keep the kernel's DVB-T driver off the dongle so librtlsdr owns it.
 echo 'blacklist dvb_usb_rtl28xxu' > /etc/modprobe.d/blacklist-rtlsdr.conf

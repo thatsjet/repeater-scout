@@ -11,14 +11,14 @@
 # reboot goes through sysrq, and logging goes to the journal socket.
 set -uo pipefail
 
-CANARY_DIR="${NVME_WD_DIR:-/var/lib/nvme-watchdog}"
+CANARY_DIR=/var/lib/nvme-watchdog
 CANARY="${CANARY_DIR}/canary"
 REBOOTLOG="${CANARY_DIR}/reboots.log"
-INTERVAL="${NVME_WD_INTERVAL:-30}"         # seconds between probes
-TIMEOUT="${NVME_WD_TIMEOUT:-15}"           # a probe slower than this counts as stalled
-THRESHOLD="${NVME_WD_THRESHOLD:-4}"        # consecutive stalls before a reboot
-FLAP_WINDOW="${NVME_WD_FLAP_WINDOW:-3600}" # seconds
-FLAP_MAX="${NVME_WD_FLAP_MAX:-3}"          # this many self-reboots in the window stops the rebooting
+INTERVAL=30        # seconds between probes
+TIMEOUT=15         # a probe slower than this counts as stalled
+THRESHOLD=4        # consecutive stalls before a reboot
+FLAP_WINDOW=3600   # seconds
+FLAP_MAX=3         # this many self-reboots in the window stops the rebooting
 
 log() { echo "[nvme-io-watchdog] $*"; }
 
