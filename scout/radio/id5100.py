@@ -122,8 +122,6 @@ class ID5100Driver(FixedBand[Cmd]):
     5 s, and every 0.4 s to see the transmitter key within 0.5 s.
     """
 
-    profile = ID_5100A
-    checks_squelch = True   # a band can only be read while it's MAIN; tune() refuses while it receives
     reports_tx = True
     fingerprint = FINGERPRINT
 
@@ -140,28 +138,23 @@ class ID5100Driver(FixedBand[Cmd]):
         self.tunes = tunes
         self._port: SerialPort | None = None
         self._lock = asyncio.Lock()
-        self._tuned_hz: int | None = None
 
     async def poll(self) -> RadioState:
-        """MAIN's frequency and whether the radio is transmitting. Reading the
-        other band would make it MAIN, so tuned_hz is what the band Scout
-        tunes read back at the last tune, and its squelch is unknown (tune()
-        checks it)."""
+        """Whether the radio is transmitting. The band Scout tunes isn't
+        read: reading it would make it MAIN."""
         async with self._lock:
             try:
-                main = civ.freq_from(await self._ask(Cmd.READ_FREQ))
                 meter = await self._read_or_none(Cmd.RF_METER)
             except NoReply:
                 return RadioState(link_up=False)
-        return RadioState(True, tuned_hz=self._tuned_hz, main_hz=main,
-                          transmitting=None if meter is None else civ.from_bcd(meter) > 0)
+        return RadioState(True, transmitting=None if meter is None else civ.from_bcd(meter) > 0)
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         """Puts the band Scout tunes on the request's repeater, or raises
         RadioError. Refuses while the radio transmits and while that band
         receives a signal. A failure after the first write can leave the band
         partly tuned; the band you were on is made MAIN again either way."""
-        if not self.profile.covers(request.output_hz):
+        if not ID_5100A.covers(request.output_hz):
             raise ValueError(f"{request.output_hz} Hz is outside the ID-5100A's bands")
         settings = plan(request)
         async with self._lock:
@@ -169,7 +162,6 @@ class ID5100Driver(FixedBand[Cmd]):
                 raise RadioBusy("the radio is transmitting", reason="transmitting")
             async with self._tuned_band():
                 await self._put(settings, only_if_there)
-            self._tuned_hz = request.output_hz
 
     async def close(self) -> None:
         self._drop_port()
@@ -181,7 +173,6 @@ class ID5100Driver(FixedBand[Cmd]):
             raise MovedOff("the band isn't on this repeater any more")
         if await self._ask(Cmd.SQUELCH) == OPEN:
             raise RadioBusy("the band is receiving a signal")
-        self._tuned_hz = None
         await self._ask(Cmd.SELECT)
         for s in settings:
             await self._ask(s.write, s.value)

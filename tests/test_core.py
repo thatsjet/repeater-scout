@@ -45,7 +45,7 @@ class L:
 
 A = L(1, 147_250_000, 147_850_000, 45.0, -122.05, location="Alpha Peak", callsign="KX0AAA")
 B = L(2, 444_500_000, 449_500_000, 45.3, -121.95, tone_up="D023", location="Bravo Hill", callsign="KX0BBB")
-QUIET_RADIO = RadioState(True, 446_000_000, 146_520_000, squelch_open=False, transmitting=False)
+QUIET_RADIO = RadioState(True, transmitting=False)
 LISTENED = {A.output_hz: 1.0, B.output_hz: 1.0}     # the SDR covered both frequencies every second
 
 
@@ -216,7 +216,7 @@ class StepTest(unittest.TestCase):
     def test_transmitting_blinds_the_sdr_in_full_mode(self):
         core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
-        tx = RadioState(True, 1, 1, squelch_open=False, transmitting=True)
+        tx = RadioState(True, transmitting=True)
 
         async def go():
             for t in range(5):
@@ -249,7 +249,7 @@ class StepTest(unittest.TestCase):
 
     def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1
         core, radio = self.full_core()
-        busy = RadioState(True, 1, 1, squelch_open=True, transmitting=False)
+        busy = RadioState(True, transmitting=True)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0, 3)
         asyncio.run(core.step(0.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))   # quiet a second ago
         self.assertIs(self.pick(core, B.id, radio_state=busy, t=1.0).state.phase, Phase.NOT_YET)
@@ -265,13 +265,14 @@ class StepTest(unittest.TestCase):
 
     def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):
         core, radio = self.full_core()
-        busy = RadioState(True, 1, 1, squelch_open=True, transmitting=False)
-        self.assertIs(self.pick(core, B.id, radio_state=busy).state.phase, Phase.NOT_YET)
+        radio.squelch_open = True
+        self.assertIs(self.pick(core, B.id).state.phase, Phase.NOT_YET)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 5.0, 27.0, 180.0, 3)
         for t in range(1, 6):   # B is never a proposal here, and the pick still waits
-            out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=busy, mode=Mode.FULL)))
+            out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
             self.assertIs(out.state.phase, Phase.NOT_YET)
         self.assertEqual(radio.commands, [])
+        radio.squelch_open = False
         out = asyncio.run(core.step(6.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
         self.assertEqual(([c[1].output_hz for c in radio.commands], out.state.phase), ([B.output_hz], Phase.TUNED))
 
@@ -284,10 +285,11 @@ class StepTest(unittest.TestCase):
             return asyncio.run(core.step(t, Inputs(fix=near_a, **inputs)))
         at(1.0, radio_events=["radio_lost"], radio_state=RadioState(link_up=False))
         self.assertEqual(len(radio.commands), 1)
-        busy = RadioState(True, 1, 1, squelch_open=True, transmitting=False)
-        at(20.0, radio_events=["radio_connected"], radio_state=busy, mode=Mode.FULL)
+        radio.squelch_open = True
+        at(20.0, radio_events=["radio_connected"], radio_state=QUIET_RADIO, mode=Mode.FULL)
         self.assertEqual(len(radio.commands), 1)
-        at(21.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
+        radio.squelch_open = False
+        at(22.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
         first, again = radio.commands
         self.assertEqual(again, first)
 

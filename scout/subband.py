@@ -13,10 +13,9 @@ as "not yet" until the guards clear:
   say it's transmitting (reports_tx) can't be held to that, and stays tunable;
 - never in collect mode, where nothing is sent to a radio.
 
-Some radios can only read the band's squelch in the middle of a tune (the
-ID-5100A). Their drivers set checks_squelch and refuse the tune with RadioBusy
-when the band is receiving; the controller then keeps the request waiting and
-tries again, so the rule holds either way.
+A radio can read the band's squelch only once that band is selected, in the
+middle of a tune. So the driver refuses the tune with RadioBusy when the band
+is receiving, and the controller keeps the request waiting and tries again.
 
 A radio that was off can come back with its tone switched off. So once a lost
 link returns, the last repeater tuned is put back in full, behind the same
@@ -68,7 +67,7 @@ class SubBandController:
         return "channel" if tunes is None else tunes.value
 
     def observe(self, state: RadioState, now: float) -> None:
-        """Feed every poll result here, so the guards know squelch and TX state."""
+        """Feed every poll result here, so the guards know the TX state."""
         was_tx = bool(self._state and self._state.transmitting)
         if state.transmitting:
             self._tx_ended_at = None
@@ -81,15 +80,12 @@ class SubBandController:
         s = self._state
         if self.radio is None or s is None or not s.link_up:
             return "no radio"
-        if (s.transmitting is None and self.radio.reports_tx) or (
-                s.squelch_open is None and not self.radio.checks_squelch):
+        if s.transmitting is None and self.radio.reports_tx:
             return "radio state unknown"
         if s.transmitting:
             return "transmitting"
         if self._tx_ended_at is not None and now - self._tx_ended_at < self.quiet_after_tx_s:
             return "just transmitted"
-        if s.squelch_open:
-            return "band busy"
         if now < self._busy_until:
             return self.busy_reason or "band busy"    # the radio refused a moment ago: wait before asking again
         return None

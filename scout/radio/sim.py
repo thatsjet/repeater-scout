@@ -5,20 +5,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from scout.radio.driver import Band, MovedOff, RadioError, RadioState, TuneRequest
-from scout.radio.profile import ID_5100A, RadioProfile
+from scout.radio.driver import Band, MovedOff, RadioBusy, RadioError, RadioState, TuneRequest
 
 
 @dataclass
 class SimulatedRadio:
-    profile: RadioProfile = ID_5100A
     tunes: Band | None = Band.B
-    checks_squelch: bool = False
     reports_tx: bool = True
     link_up: bool = True
-    main_hz: int = 146_520_000
-    tuned_hz: int = 446_000_000
-    squelch_open: bool = False
+    tuned_hz: int = 446_000_000      # what the band Scout tunes is on
+    squelch_open: bool = False       # on that band: tune() refuses, as a real driver does
     transmitting: bool = False
     commands: list[tuple[str, object]] = field(default_factory=list)
     tuned: TuneRequest | None = None
@@ -26,13 +22,15 @@ class SimulatedRadio:
     async def poll(self) -> RadioState:
         if not self.link_up:
             return RadioState(link_up=False)
-        return RadioState(True, self.tuned_hz, self.main_hz, self.squelch_open, self.transmitting)
+        return RadioState(True, self.transmitting)
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         if not self.link_up:
             raise RadioError("no reply from the radio")
         if only_if_there and self.tuned_hz != request.output_hz:
             raise MovedOff(f"it's on {self.tuned_hz} Hz")
+        if self.squelch_open:
+            raise RadioBusy("the band is receiving a signal")
         self.commands.append(("tune", request))
         self.tuned = request
         self.tuned_hz = request.output_hz

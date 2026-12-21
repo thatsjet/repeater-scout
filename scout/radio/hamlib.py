@@ -154,13 +154,10 @@ class HamlibDriver(FixedBand[Read]):
     background: until it answers, and again after it stops, poll() says the
     link is down without waiting."""
 
-    checks_squelch = True      # tune() refuses while the band receives
-
     def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, tunes: Band = Band.B,
                  baud: int | None = None, civ_address: int | None = None, *, reply_timeout: float = REPLY_TIMEOUT_S,
                  first_reply_timeout: float = FIRST_REPLY_TIMEOUT_S, retry_s: tuple[float, ...] = RETRY_S):
         self.radio = radio
-        self.profile = radio.profile
         self.tunes = None if radio.one_band else tunes
         self.reports_tx = radio.can("get PTT")
         self.fingerprint = tuple(r for r in FINGERPRINT if r.possible(radio))
@@ -180,12 +177,10 @@ class HamlibDriver(FixedBand[Read]):
         self._finished: Rigctld | None = None      # missed an answer: to be closed before the next one starts
         self._connecting: asyncio.Task | None = None
         self._told_limits = False
-        self._tuned_hz: int | None = None
 
     async def poll(self) -> RadioState:
-        """The frequency you're on and whether the radio is transmitting. Of
-        two bands, tuned_hz is what the one Scout tunes read back at the last
-        tune, and its squelch is unknown: reading them could take you off yours.
+        """Whether the radio is transmitting. Of two bands, the one Scout
+        tunes isn't read: reading it could take you off yours.
 
         One missed answer ends a run of rigctld, so a tune can break off with
         the wrong band selected and the radio back a second later. The first
@@ -197,12 +192,11 @@ class HamlibDriver(FixedBand[Read]):
                 transmitting = await self._flag(Command.GET_PTT) if self.reports_tx else None
                 if transmitting is not True:
                     await self._return_owed()
-                main = int((await self._ask(Command.GET_FREQ))[0])
+                await self._ask(Command.GET_FREQ)       # shows that it still answers
             except RadioError as e:
                 log.debug("poll: %s", e)
                 return RadioState(link_up=False)
-        return RadioState(True, tuned_hz=main if self.tunes is None else self._tuned_hz, main_hz=main,
-                          transmitting=transmitting)
+        return RadioState(True, transmitting)
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         """Puts the band Scout tunes on the request's repeater, or raises
@@ -217,7 +211,6 @@ class HamlibDriver(FixedBand[Read]):
                 raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
             async with self._tuned_band():
                 await self._put(settings, only_if_there)
-            self._tuned_hz = request.output_hz
 
     async def close(self) -> None:
         if self._connecting is not None:
@@ -240,7 +233,6 @@ class HamlibDriver(FixedBand[Read]):
         if sends_dcs and DCS_ON.possible(self.radio) and await self._read_or_none(DCS_ON) is None:
             raise RadioError(f"the {self.radio.name} refused to say whether it sends DCS, so it isn't tuned")
         settings = (*settings[:-1], *await self._other_squelches_off(sends_dcs), settings[-1])
-        self._tuned_hz = None
         for s in settings:
             await self._ask(s.write, *s.arguments)
         for s in settings:
@@ -373,7 +365,7 @@ class HamlibDriver(FixedBand[Read]):
             log.warning("it can't report its squelch, so nothing holds back a tune while the band receives")
         unread = [name for name, read in (("mode", MODE), ("offset direction", SHIFT), ("offset", OFFSET),
                                           ("tone", CTCSS), ("tone on or off", TONE_ON)) if not read.possible(self.radio)]
-        if self.radio.speaks_civ and "FM-N" in self.profile.modes and "FMN" not in self.radio.modes:
+        if self.radio.speaks_civ and "FM-N" in self.radio.profile.modes and "FMN" not in self.radio.modes:
             unread.append("FM width")
         if unread:
             log.warning("it can't report its %s, so that's set without checking", ", ".join(unread))

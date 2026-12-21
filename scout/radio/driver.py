@@ -85,13 +85,9 @@ def tune_request(listing: ListingLike, profile: RadioProfile, tone_confirmed: bo
 
 @dataclass(frozen=True)
 class RadioState:
-    """What a driver last learned from its radio. None means the radio
-    doesn't report it, or hasn't yet."""
+    """What a driver last learned from its radio."""
     link_up: bool
-    tuned_hz: int | None = None          # the band Scout tunes, as last read
-    main_hz: int | None = None           # the selected band, which is the one you talk on
-    squelch_open: bool | None = None     # on the band Scout tunes
-    transmitting: bool | None = None
+    transmitting: bool | None = None     # None: the radio doesn't report it, or hasn't yet
 
 
 class RadioDriver(Protocol):
@@ -100,9 +96,7 @@ class RadioDriver(Protocol):
     A driver lives as long as the service. It opens its own link, and opens it
     again after a loss, so poll() is the only thing a caller needs to repeat."""
 
-    profile: RadioProfile
     tunes: Band | None     # the band Scout tunes, whichever one you're on; None: the radio has only one
-    checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know
     reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 
     async def poll(self) -> RadioState:
@@ -111,8 +105,10 @@ class RadioDriver(Protocol):
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         """Puts the band the operator chose on the request's repeater. Raises
-        RadioError on failure. only_if_there: raises MovedOff, and writes
-        nothing, when that band isn't on the repeater's frequency already."""
+        RadioError on failure, and RadioBusy, writing nothing, while the radio
+        transmits or that band receives a signal. only_if_there: raises
+        MovedOff, and writes nothing, when that band isn't on the repeater's
+        frequency already."""
         ...
 
     async def close(self) -> None:

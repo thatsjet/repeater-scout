@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio import civ  # noqa: E402
 from scout.radio.civ_sim import SELECT, WRITE, Band, CivSimulator  # noqa: E402
-from scout.radio.driver import MovedOff, RadioBusy, RadioError, TuneRequest  # noqa: E402
+from scout.radio.driver import MovedOff, RadioBusy, RadioError, RadioState, TuneRequest  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.id5100 import Cmd, ID5100Driver, dstar_field  # noqa: E402
 from scout.radio.serial_port import SerialPort  # noqa: E402
@@ -304,19 +304,14 @@ class FixedBandTest(unittest.TestCase):
 
 
 class PollTest(unittest.TestCase):
-    def test_reports_main_the_band_last_tuned_and_transmit_state(self):
+    def test_reports_the_transmit_state(self):
         async def scenario(sim, driver):
-            before = await driver.poll()
-            await driver.tune(FM_TONE)
-            after = await driver.poll()
+            quiet = await driver.poll()
             sim.transmitting = True
-            return before, after, await driver.poll()
+            return quiet, await driver.poll()
 
-        (before, after, keyed), _ = drive(scenario)
-        self.assertEqual((before.link_up, before.main_hz, before.tuned_hz, before.transmitting),
-                         (True, 146_520_000, None, False))
-        self.assertEqual((after.main_hz, after.tuned_hz, after.squelch_open), (146_520_000, 147_250_000, None))
-        self.assertTrue(keyed.transmitting)
+        (quiet, keyed), _ = drive(scenario)
+        self.assertEqual((quiet, keyed), (RadioState(True, False), RadioState(True, True)))
 
 
 class RefusalTest(unittest.TestCase):

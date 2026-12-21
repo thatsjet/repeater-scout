@@ -160,12 +160,7 @@ These come from the documents. Each one is to confirm on the bench.
 
 ### What `poll()` reports
 
-- `main_hz` from `03`.
 - `transmitting` from `15 11`, or None if the radio answers NG.
-- `tuned_hz` as the tuned band read back at the last tune. `poll()` doesn't read that band, because it isn't always MAIN.
-- `squelch_open` as None, for the same reason.
-
-So the tuned band's frequency comes from the read-back during each tune, not from polling. If you turn that band's dial by hand, `tuned_hz` stays at the last tuned frequency until the next tune.
 
 `poll()` reports `link_up` as False after the first read that gets no reply within `reply_timeout`, 0.5 s by default. A caller that polls at least every 4 s sees a lost link within 5 s. A caller that polls every 0.4 s sees the transmitter key within 0.5 s, if `15 11` behaves as the driver assumes.
 

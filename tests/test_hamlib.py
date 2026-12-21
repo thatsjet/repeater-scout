@@ -241,7 +241,7 @@ class ChooseTest(unittest.TestCase):
 class TuneTest(unittest.TestCase):
     def test_b_gets_the_repeater_and_a_is_left_alone(self):
         bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        state = drive(bench.driver(ID_52), tune(FM_TONE))
+        drive(bench.driver(ID_52), tune(FM_TONE))
         after = bench.state
         got = after["bands"]["Sub"]
         self.assertEqual({k: got[k] for k in ("freq", "mode", "shift", "offset", "ctcss", "TONE", "TSQL")},
@@ -249,7 +249,6 @@ class TuneTest(unittest.TestCase):
                           "TONE": 1, "TSQL": 0})
         self.assertEqual((after["selected"], after["bands"]["Main"]), ("Main", CALLING))
         self.assertEqual(bench.written_to("Main"), [])
-        self.assertEqual((state.main_hz, state.tuned_hz, state.transmitting), (146_520_000, 147_320_000, False))
 
     def test_two_tunes_in_a_row_land_on_the_chosen_band_whichever_one_youre_on(self):
         """On a radio that can't say which band is selected, and on one that can."""
@@ -331,16 +330,6 @@ class TuneTest(unittest.TestCase):
         bench = Bench(self, radio(CALLING, band(446_000_000), names=("VFOA", "VFOB"), reports_band=True))
         drive(bench.driver(TM_V71), tune(NARROW))
         self.assertEqual(bench.state["bands"]["VFOB"]["mode"], "FMN")
-
-    def test_the_knob_you_turn_is_seen(self):
-        """Hamlib would go on answering from memory."""
-        async def scenario(driver):
-            before = (await driver.poll()).main_hz
-            bench.change_band("Main", freq=146_460_000)
-            return before, (await driver.poll()).main_hz
-
-        bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        self.assertEqual(drive(bench.driver(ID_52), scenario), (146_520_000, 146_460_000))
 
     def test_the_operators_baud_and_address_reach_hamlib_and_nothing_else_does(self):
         bench = Bench(self, radio(CALLING, DSTAR_BAND))
@@ -455,7 +444,7 @@ class LinkTest(unittest.TestCase):
                 await driver.close()
 
         bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        self.assertEqual(asyncio.run(go()).main_hz, 146_520_000)
+        self.assertTrue(asyncio.run(go()).link_up)
 
     def test_a_hung_rigctld_is_killed_and_started_again(self):
         async def scenario(driver):
@@ -611,11 +600,10 @@ class RealHamlibTest(unittest.TestCase):
                     await driver.tune(request)
                 except RadioBusy:              # it says its squelch is open every second time it's asked
                     await driver.tune(request)
-            return await driver.poll()
+            return int((await driver._ask(Command.GET_FREQ))[0])       # the band you're on
 
-        for tunes, main_hz in ((Which.B, 145_000_000), (Which.A, 146_960_000)):      # it starts on A
-            state = drive(self.driver("Dummy", "/dev/null", tunes), scenario)
-            self.assertEqual((state.main_hz, state.tuned_hz), (main_hz, 146_960_000))
+        for tunes, yours in ((Which.B, 145_000_000), (Which.A, 146_960_000)):      # it starts on A
+            self.assertEqual(drive(self.driver("Dummy", "/dev/null", tunes), scenario), yours)
 
     def test_icoms_by_model_name_alone(self):
         """The CI-V simulator at three radios' addresses, by what reached each band."""

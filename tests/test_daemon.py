@@ -104,7 +104,7 @@ class DaemonTest(unittest.TestCase):
         bench = Bench(self, radio(band(146_520_000), band(446_000_000)))
         self.run_scout(fake_gpsd, radio={"model": "ID-52A/E PLUS", "device": str(bench.path)}, hamlib_bin=str(bench.bin))
         self.assertIs(self.scout.supervisor.mode, Mode.FULL)
-        self.assertEqual(self.scout.supervisor.last_state.main_hz, 146_520_000)
+        self.assertTrue(self.scout.supervisor.last_state.link_up)
         self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
 
     def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin=""):
