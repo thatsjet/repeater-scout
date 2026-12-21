@@ -71,7 +71,7 @@ class ScoutCore:
         coverage_m = coverage_from(cfg)
         self.cfg, self.log, self.profile, self.subband = cfg, log, profile, subband
         self.listings = {x.id: x for x in listings}
-        self.tracker = PassTracker(log, listings, coverage_m, min_dwell_s=cfg.coverage.min_silent_dwell_s)
+        self.tracker = PassTracker(log, listings, coverage_m, cfg.coverage.min_silent_dwell_s)
         p = cfg.proposer
         self.proposer = Proposer(profile, listings, ProposerConfig(
             lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,

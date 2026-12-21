@@ -24,7 +24,7 @@ class ReportTest(unittest.TestCase):
             import_route(list(test_listings.write_route(Path(tmp))), db)
             log = ObservationLog(log_path)
             for _ in range(3):
-                log.start_session()
+                log.start_session(min_silent_dwell_s=0)     # a new log
                 log.record_pass(1, "collect", True, 600, 30, True, "2026-12-13T20:00:00Z", STAMP)
                 log.record_pass(4, "collect", False, 600, 0, False, "2026-12-13T20:00:00Z", STAMP)
                 log.end_session()

@@ -17,11 +17,10 @@ than a newcomer does, so a curve in the road doesn't flip it away and back.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
+from typing import Callable, Iterable
 
 from scout import geo
 from scout.liveness import NO_EVIDENCE, Liveness
-from scout.observations import default_coverage_m
 from scout.position import Fix
 from scout.radio.profile import RadioProfile
 from scout.state import Target
@@ -50,7 +49,7 @@ class Proposer:
     profile: RadioProfile
     listings: Iterable
     config: ProposerConfig = field(default_factory=ProposerConfig)
-    coverage_m: object = default_coverage_m
+    coverage_m: Callable[[object], float] = field(kw_only=True)   # core.coverage_from(cfg)
     _current: int | None = None
     _challenger: int | None = None
     _challenger_since: float | None = None

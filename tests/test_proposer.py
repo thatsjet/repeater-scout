@@ -10,6 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scout.config import Config  # noqa: E402
+from scout.core import coverage_from  # noqa: E402
 from scout.liveness import Liveness  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.proposer import Proposer, ProposerConfig  # noqa: E402
@@ -46,11 +48,12 @@ BEHIND = L(3, 145_290_000, 44.50, -122.0)                      # 56 km behind
 NEAR_BEHIND = L(4, 444_500_000, 44.90, -122.0)                 # 11 km behind, in coverage
 DMR = L(5, 443_000_000, 45.10, -122.0, modes="DMR")
 TWIN = L(6, 147_250_000, 45.25, -122.05, tone_up="131.8", location="Twin")  # A's frequency
+COVERAGE_M = coverage_from(Config())                           # 40 km on 2 m, 30 km on 70 cm
 
 
 class ProposerTest(unittest.TestCase):
     def proposer(self, listings, **cfg):
-        return Proposer(ID_5100A, listings, ProposerConfig(**cfg))
+        return Proposer(ID_5100A, listings, ProposerConfig(**cfg), coverage_m=COVERAGE_M)
 
     def test_no_position_no_proposal(self):
         out = self.proposer([A]).tick(0, None, {1: heard(1)})
@@ -110,11 +113,11 @@ class ProposerTest(unittest.TestCase):
         out = p.tick(0, fix(), {1: heard(1)})
         self.assertEqual(out.proposal.listing_id, 1)
         self.assertFalse(out.proposal.tone_confirmed)
-        told_apart = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
+        told_apart = Proposer(ID_5100A, [A, TWIN], coverage_m=COVERAGE_M).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
         self.assertTrue(told_apart.proposal.tone_confirmed)
 
     def test_twins_both_confirmed_still_send_no_tone(self):  # review finding 7
-        out = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1, 6})
+        out = Proposer(ID_5100A, [A, TWIN], coverage_m=COVERAGE_M).tick(0, fix(), {1: heard(1)}, confirmed_now={1, 6})
         self.assertFalse(out.proposal.tone_confirmed)
 
     def test_a_curve_doesnt_flip_the_proposal(self):  # review finding 12

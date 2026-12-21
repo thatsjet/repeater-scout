@@ -44,7 +44,6 @@ from typing import Callable, Iterable
 from scout import geo
 
 DEFAULT_LOG = Path(__file__).resolve().parent.parent / "data" / "observations.sqlite"
-MIN_SILENT_LISTEN_S = 120.0   # a silent pass needs this much listening to count
 HEARD_SPAN_S = 60.0           # unconfirmed, a signal must be heard twice this far apart to count
 CHECKPOINT_S = 60.0
 
@@ -141,7 +140,7 @@ class ObservationLog:
             self.con.execute("ALTER TABLE open_passes ADD COLUMN heard_span_s REAL NOT NULL DEFAULT 0")
         self.session_id: int | None = None
 
-    def start_session(self, min_silent_dwell_s: float = MIN_SILENT_LISTEN_S) -> int:
+    def start_session(self, min_silent_dwell_s: float) -> int:
         """Records what a power cut left open, then starts a new session."""
         self._recover_open_passes(min_silent_dwell_s)
         cur = self.con.execute("INSERT INTO sessions (started_at) VALUES (?)", (self._now(),))
@@ -238,7 +237,7 @@ class PassTracker:
     log: ObservationLog
     listings: Iterable
     coverage_m: Callable[[object], float]
-    min_dwell_s: float = MIN_SILENT_LISTEN_S     # listening seconds a silent pass needs to count
+    min_silent_dwell_s: float     # listening seconds a silent pass needs to count
     _open: dict[int, _OpenPass] = field(default_factory=dict)
     _last_stamp: dict | None = None
     _checkpoint_at: float | None = None
@@ -306,14 +305,6 @@ class PassTracker:
     def _close(self, listing_id: int, mode: str, stamp: dict) -> None:
         p = self._open.pop(listing_id)
         self.log.drop_open_pass(listing_id)
-        if not p.heard and (p.dwell_s < self.min_dwell_s or p.shared_carrier):
+        if not p.heard and (p.dwell_s < self.min_silent_dwell_s or p.shared_carrier):
             return  # too little listening to call it silent, or a carrier that may have been this one
         self.log.record_pass(listing_id, mode, p.heard, p.dwell_s, p.heard_s, p.confirmed, p.started_at, stamp)
-
-
-def default_coverage_m(listing) -> float:
-    """How close the truck must be to expect to hear a repeater: 40 km on
-    2 m and below, 30 km above, plus 10 km when RepeaterBook marks the
-    position approximate. A guess to be tuned from real drives."""
-    base = 40_000.0 if listing.output_hz < 300_000_000 else 30_000.0
-    return base + (10_000.0 if not getattr(listing, "position_exact", True) else 0.0)

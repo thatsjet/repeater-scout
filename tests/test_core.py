@@ -65,7 +65,7 @@ def heard_at(fix):
 class Replay:
     def __init__(self, tmp: Path, full: bool):
         self.log = ObservationLog(tmp / f"obs-{'full' if full else 'collect'}.sqlite")
-        self.log.start_session()
+        self.log.start_session(Config().coverage.min_silent_dwell_s)
         self.radio = SimulatedRadio() if full else None
         self.full = full
         self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(self.radio), now=0.0)
@@ -140,7 +140,7 @@ class StepTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.log = ObservationLog(Path(tmp.name) / "obs.sqlite")
         self.addCleanup(self.log.close)
-        self.log.start_session()
+        self.log.start_session(Config().coverage.min_silent_dwell_s)
         self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
 
     def step(self, t, fix=None, actions=()):

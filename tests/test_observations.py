@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.liveness import TimesHeard, liveness  # noqa: E402
-from scout.observations import ObservationLog, PassTracker, default_coverage_m  # noqa: E402
+from scout.observations import ObservationLog, PassTracker  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -57,10 +57,10 @@ class PassTest(unittest.TestCase):
         self.path = Path(tmp.name) / "obs.sqlite"
         self.log = ObservationLog(self.path)
         self.addCleanup(self.log.close)
-        self.log.start_session()
+        self.log.start_session(min_silent_dwell_s=20)
 
     def tracker(self, **kw):
-        return PassTracker(self.log, [NORTH, EAST, FAR], coverage_m=lambda x: 30_000, min_dwell_s=20, **kw)
+        return PassTracker(self.log, [NORTH, EAST, FAR], coverage_m=lambda x: 30_000, min_silent_dwell_s=20, **kw)
 
     def rows(self):
         con = sqlite3.connect(self.path)
@@ -84,7 +84,7 @@ class PassTest(unittest.TestCase):
                 self.assertIsNotNone(row[column])
 
     def test_a_short_silent_pass_is_not_recorded(self):
-        drive(PassTracker(self.log, [NORTH], coverage_m=lambda x: 30_000, min_dwell_s=1000))
+        drive(PassTracker(self.log, [NORTH], coverage_m=lambda x: 30_000, min_silent_dwell_s=1000))
         self.assertEqual(self.rows(), {})
 
     def test_blinded_seconds_record_nothing(self):
@@ -111,10 +111,10 @@ class PassTest(unittest.TestCase):
 
     def test_a_carrier_on_a_shared_frequency_is_pinned_on_neither(self):
         twin_a, twin_b = L(7, 146_940_000, 45.0, -122.02), L(8, 146_940_000, 45.05, -121.98)
-        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_dwell_s=20),
+        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_silent_dwell_s=20),
               heard={146_940_000})
         self.assertEqual(self.rows(), {})
-        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_dwell_s=20),
+        drive(PassTracker(self.log, [twin_a, twin_b], coverage_m=lambda x: 30_000, min_silent_dwell_s=20),
               heard={146_940_000}, confirm={7})
         self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {7: "heard"})
 
@@ -123,7 +123,7 @@ class PassTest(unittest.TestCase):
         self.assertEqual(self.rows(), {})
         self.log.close()
         log = ObservationLog(self.path)
-        log.start_session()
+        log.start_session(min_silent_dwell_s=20)
         log.close()
         self.assertEqual(self.rows()[1]["result"], "heard")
 
@@ -148,7 +148,7 @@ class PassTest(unittest.TestCase):
         self.assertEqual(self.rows(), {})
         self.log.close()
         log = ObservationLog(self.path)
-        log.start_session(min_silent_dwell_s=20)     # as the tracker's
+        log.start_session(min_silent_dwell_s=20)
         log.close()
         self.assertEqual(self.rows()[1]["result"], "silent")
 
@@ -162,14 +162,9 @@ class PassTest(unittest.TestCase):
                 (self.log.session_id, listing_id, "sdr", "collect", 600.0, 30.0, confirmed, "t0", "t1", *stamp))
         self.log.close()
         log = ObservationLog(self.path)
-        log.start_session()
+        log.start_session(min_silent_dwell_s=20)
         log.close()
         self.assertEqual({k: v["result"] for k, v in self.rows().items()}, {1: "silent", 2: "heard"})
-
-    def test_default_coverage(self):
-        self.assertEqual(default_coverage_m(L(1, 147_000_000, 0, 0)), 40_000)
-        self.assertEqual(default_coverage_m(L(1, 444_000_000, 0, 0)), 30_000)
-        self.assertEqual(default_coverage_m(L(1, 444_000_000, 0, 0, position_exact=False)), 40_000)
 
 
 class LivenessTest(unittest.TestCase):
@@ -181,8 +176,8 @@ class LivenessTest(unittest.TestCase):
         self.addCleanup(self.log.close)
 
     def trip(self, mode="collect", heard=(), confirm=()):
-        self.log.start_session()
-        drive(PassTracker(self.log, [NORTH, EAST], coverage_m=lambda x: 30_000, min_dwell_s=20),
+        self.log.start_session(min_silent_dwell_s=20)
+        drive(PassTracker(self.log, [NORTH, EAST], coverage_m=lambda x: 30_000, min_silent_dwell_s=20),
               mode=mode, heard=heard, confirm=confirm)
         self.log.end_session()
 
@@ -236,7 +231,7 @@ class TimesHeardTest(unittest.TestCase):
         self.path = Path(tmp.name) / "obs.sqlite"
         self.log = ObservationLog(self.path)
         self.addCleanup(self.log.close)
-        self.log.start_session()
+        self.log.start_session(min_silent_dwell_s=20)
 
     def detect(self, hz, lat, lon, n=1):
         for _ in range(n):
