@@ -1,7 +1,7 @@
 """Stand-ins for gpsd and rtl_tcp, for tests and for watching a simulated
 drive with no hardware: a gpsd that drives a path, and an rtl_tcp that puts a
 carrier, with the listing's CTCSS tone, on every repeater near the simulated
-truck."""
+truck. For tests, also a D-STAR transmitter."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ import json
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Callable
+from typing import Callable, Sequence
 
 import numpy as np
 
-from scout import geo
+from scout import dstar, geo
 
 SAMPLE_RATE = 2_400_000
 
@@ -145,6 +145,56 @@ class FakeRtlTcp:
         finally:
             task.cancel()
             writer.close()
+
+
+# A D-STAR transmitter, for the decoder's tests and tools/dstar_limit.py.
+# Repeater Scout never transmits.
+
+DEVIATION_HZ = 1200            # GMSK is MSK shaped: modulation index 0.5, so +-1/4 of the bit rate
+
+
+def make_header(rpt1: str, rpt2: str, my: str, ur: str = "CQCQCQ", my_suffix: str = "",
+                flags: bytes = b"\x00\x00\x00") -> dstar.Header:
+    """A header to transmit, padded with spaces and with its P_FCS computed."""
+    values = {"rpt2": rpt2, "rpt1": rpt1, "ur": ur, "my": my, "my_suffix": my_suffix}
+    for name, width in dstar.FIELDS:
+        if len(values[name]) > width:
+            raise ValueError(f"{name} {values[name]!r} is longer than {width} characters")
+        values[name] = values[name].ljust(width)
+    h = dstar.Header(flags=flags, fcs=0, **values)
+    return dstar.Header(flags=flags, fcs=dstar.crc(h.to_bytes()[:-2]), **values)
+
+
+def encode(data: bytes) -> list[int]:
+    """41 header bytes (fields and P_FCS) to the 660 bits sent after the frame sync."""
+    if len(data) != dstar.HEADER_BYTES:
+        raise ValueError(f"a radio header is {dstar.HEADER_BYTES} bytes, not {len(data)}")
+    bits = [(byte >> i) & 1 for byte in data for i in range(8)] + [0, 0]
+    coded, state = [], 0
+    for b in bits:
+        state, g1, g2 = dstar.TRELLIS[state][b]
+        coded += (g1, g2)
+    return [coded[k] ^ s for k, s in zip(dstar.ORDER, dstar.SCRAMBLE)]
+
+
+def modulate(bits: Sequence[int], rate: float, bt: float = 0.5):
+    """Unit-amplitude complex baseband GMSK at `rate` samples per second: a 1
+    is +1200 Hz and a 0 is -1200 Hz, through a Gaussian filter of
+    bandwidth-time product `bt`."""
+    fine = 32                                             # samples per bit before resampling
+    nrz = np.repeat(2.0 * np.asarray(bits, dtype=float) - 1.0, fine)
+    t = np.arange(-2 * fine, 2 * fine + 1) / fine         # in bits
+    sigma = np.sqrt(np.log(2)) / (2 * np.pi * bt)
+    g = np.exp(-t ** 2 / (2 * sigma ** 2))
+    freq = np.convolve(nrz, g / g.sum(), "same") * DEVIATION_HZ
+    phase = np.concatenate(([0.0], np.cumsum(freq) * 2 * np.pi / (dstar.BIT_RATE * fine)))
+    n = int(len(bits) * rate / dstar.BIT_RATE)
+    return np.exp(1j * np.interp(np.arange(n) * dstar.BIT_RATE * fine / rate, np.arange(len(phase)), phase))
+
+
+def decode_header(audio, rate: int) -> dstar.Header | None:
+    """The first header in the audio whose P_FCS checks, or None."""
+    return next((h for h in dstar.find_headers(audio, rate) if h.crc_ok), None)
 
 
 def tone_of(listing) -> float | None:

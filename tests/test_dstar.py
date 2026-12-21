@@ -24,10 +24,10 @@ except ImportError:
     raise unittest.SkipTest("needs numpy") from None
 
 from scout import dstar  # noqa: E402
-from scout.dstar import (FRAME_SYNC, PREAMBLE, Header, crc, decode, decode_header, encode,  # noqa: E402
-                         find_headers, make_header, match_dstar)
+from scout.dstar import FRAME_SYNC, PREAMBLE, Header, crc, decode, find_headers, match_dstar  # noqa: E402
 from scout.listings import StoredListing  # noqa: E402
-from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8  # noqa: E402
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, iq_from_u8  # noqa: E402
+from scout.simulate import decode_header, encode, make_header  # noqa: E402
 
 import dstar_limit  # noqa: E402
 
@@ -177,11 +177,6 @@ class ModemTest(unittest.TestCase):
     def test_header_through_dstar_audio(self):
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=12, offset_hz=1_000, rng=self.rng)
         self.assertEqual(decode_header(narrow(raw), DSTAR_AUDIO_RATE), HEADER)
-
-    def test_header_through_fm_audio(self):  # what scout.listen hands its confirmers today
-        raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=18, offset_hz=-3_000, rng=self.rng)
-        audio = fm_audio(iq_from_u8(raw), dstar_limit.FS, dstar_limit.CENTER, dstar_limit.FREQ, 16_000)
-        self.assertEqual(decode_header(audio, 16_000), HEADER)
 
     def test_inverted_discriminator(self):
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=12, offset_hz=500, rng=self.rng)

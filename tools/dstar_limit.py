@@ -1,10 +1,9 @@
 """Measures where scout/dstar.py stops decoding headers, on synthetic signals
 through the same path a real capture takes: GMSK at 2.4 MS/s with a frequency
-offset, white noise, 8-bit IQ as rtl_tcp sends it, then either
-scout.sdr.fm_audio at 16 kHz (--path fm) or scout.dstar.dstar_audio
-(--path dstar), then decode_header.
+offset, white noise, 8-bit IQ as rtl_tcp sends it, then scout.sdr.dstar_audio
+and the header decoder.
 
-  python3 tools/dstar_limit.py [--path dstar] [--trials 100] [--ebn0 6 8 10] [--offset 500]
+  python3 tools/dstar_limit.py [--trials 100] [--ebn0 6 8 10] [--offset 500]
 
 For each Eb/N0 it prints the share of headers decoded with a good P_FCS, the
 share with no sync found near the header, and the channel bit error rate
@@ -23,20 +22,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np  # noqa: E402
 
 from scout import dstar  # noqa: E402
-from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8  # noqa: E402
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, iq_from_u8  # noqa: E402
+from scout.simulate import decode_header, encode, make_header, modulate  # noqa: E402
 
 FS = 2_400_000
 CENTER, FREQ = 146_100_000, 146_000_000   # the channel sits 100 kHz off centre, as scout.listen tunes
 NOISE_RMS = 0.25                          # complex noise rms in the 8-bit range, clear of clipping
-PATHS = {
-    "fm": lambda iq: (fm_audio(iq, FS, CENTER, FREQ, 16_000), 16_000),
-    "dstar": lambda iq: (dstar_audio(iq, FS, CENTER, FREQ), DSTAR_AUDIO_RATE),
-}
 
 
 def capture(bits, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0) -> bytes:
     """8-bit IQ bytes holding a quiet lead-in, the transmission, and a tail."""
-    sig = dstar.modulate(bits, FS / (1 + clock_ppm * 1e-6))
+    sig = modulate(bits, FS / (1 + clock_ppm * 1e-6))
     lead, tail = int(0.05 * FS), int(0.05 * FS)
     n = lead + len(sig) + tail
     x = np.zeros(n, dtype=complex)
@@ -51,17 +47,17 @@ def capture(bits, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0)
     return out.tobytes()
 
 
-def trial(path: str, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0):
+def trial(ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0):
     """(decoded, channel bit errors, or None when no sync was found near the header)."""
-    header = dstar.make_header("KX0ABC B", "KX0ABC G", f"KX0{rng.integers(100, 999)}")
-    channel = dstar.encode(header.to_bytes())
+    header = make_header("KX0ABC B", "KX0ABC G", f"KX0{rng.integers(100, 999)}")
+    channel = encode(header.to_bytes())
     bits = list(dstar.PREAMBLE + dstar.FRAME_SYNC) + channel + list(rng.integers(0, 2, 480))
-    audio, rate = PATHS[path](iq_from_u8(capture(bits, ebn0_db, offset_hz, rng, clock_ppm)))
+    audio = dstar_audio(iq_from_u8(capture(bits, ebn0_db, offset_hz, rng, clock_ppm)), FS, CENTER, FREQ)
     seen = []
     real_decode = dstar.decode
     dstar.decode = lambda soft: (seen.append(soft), real_decode(soft))[1]
     try:
-        got = dstar.decode_header(audio, rate)
+        got = decode_header(audio, DSTAR_AUDIO_RATE)
     finally:
         dstar.decode = real_decode
     errors = min((sum((s > 0) != b for s, b in zip(soft, channel)) for soft in seen), default=None)
@@ -72,7 +68,6 @@ def trial(path: str, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--path", choices=sorted(PATHS), default="dstar")
     p.add_argument("--trials", type=int, default=100)
     p.add_argument("--ebn0", type=float, nargs="+", default=[5, 6, 7, 8, 9, 10, 12, 14])
     p.add_argument("--offset", type=float, default=500.0, help="carrier offset from the listing, Hz")
@@ -80,11 +75,11 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=1)
     args = p.parse_args()
     rng = np.random.default_rng(args.seed)
-    print(f"path {args.path}, {args.trials} trials per row, offset {args.offset:+.0f} Hz, "
+    print(f"{args.trials} trials per row, offset {args.offset:+.0f} Hz, "
           f"clock {args.clock_ppm:+.0f} ppm")
     print("Eb/N0 dB  decoded  no sync  channel BER")
     for ebn0 in args.ebn0:
-        results = [trial(args.path, ebn0, args.offset, rng, args.clock_ppm) for _ in range(args.trials)]
+        results = [trial(ebn0, args.offset, rng, args.clock_ppm) for _ in range(args.trials)]
         decoded = sum(ok for ok, _ in results)
         synced = [e for _, e in results if e is not None]
         ber = sum(synced) / (len(synced) * dstar.CHANNEL_BITS) if synced else float("nan")

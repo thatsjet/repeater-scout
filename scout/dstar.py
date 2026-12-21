@@ -1,40 +1,11 @@
 """D-STAR radio header decoder: confirms a D-STAR repeater by the
 callsigns in the header that starts every D-STAR transmission.
 
-A DV transmission starts with 64 bits of bit sync (1010...), the 15-bit frame
-sync 111011001010000, then the radio header: 3 flag bytes, the destination
-repeater (RPT2), departure repeater (RPT1), companion (UR) and own (MY)
-callsigns of 8 characters each, a 4-character MY suffix, and the 16-bit
-P_FCS. Those 41 bytes go out least significant bit first through a rate 1/2,
-constraint length 3 convolutional code (G1 = 1 + D + D^2, G2 = 1 + D^2, two
-zero tail bits: 660 bits), the 24 x 28 interleaver, and the x^7 + x^4 + 1
-scrambler seeded with all ones. The modulation is GMSK at 4800 bit/s, with a 1
-as a positive frequency deviation.
-
-The demodulator works on FM-discriminator audio: either the 16-bit PCM that
-scout.sdr.fm_audio makes for every confirmer, or dstar_audio's, which cuts
-the channel to D-STAR's width before the discriminator and decodes headers
-about 4 dB weaker. It resamples to 10 samples per bit, finds the preamble
-tail and frame sync by normalized correlation (which also gives the bit
-timing and the polarity), takes the frequency offset and amplitude from that
-same stretch, and feeds soft bits to a Viterbi decoder. Only a header whose
-P_FCS checks counts.
-
-Sources, all published prose or tables; no code was copied from any project:
-  - JARL, "Digitalization Technology Standard for Amateur Radio" (D-STAR),
-    English edition 6.0a: https://www.jarl.org/English/7_dstar/STD6_0_E.pdf
-    4.1.1 (bit sync, frame sync, header fields, P_FCS polynomial),
-    4.1.2 (voice packet frame), Ap1 (scrambler, LSB-first order, 1 is a
-    positive deviation) and Ap2 (encoder figure, interleave matrix).
-  - P. Loveall AE5PL, "D-STAR Uncovered":
-    https://www.qsl.net/kb9mwr/projects/dv/dstar/DSTARUncovered.pdf
-    (RPT1 and RPT2 use, and that repeaters must not alter the header).
-  - RFC 1662, Appendix C (the reflected CRC-CCITT FCS-16: initial 0xFFFF,
-    ones' complement, least significant octet first, good residue 0xF0B8).
-  - G. Cook, CRC RevEng catalogue, CRC-16/IBM-SDLC (X-25): check 0x906E.
-docs/dstar.md lists what the spec leaves open and what a real recording settles.
-
-numpy does the demodulation (Debian's python3-numpy).
+find_headers() takes FM-discriminator audio, as scout.sdr.dstar_audio makes
+it, and decodes the header after each frame sync. match_dstar() confirms a
+listing only from a header whose P_FCS checks. docs/dstar.md gives the
+receive chain step by step, the JARL standard and the other sources it
+follows (no code was copied from any project), and its measured limits.
 """
 
 from __future__ import annotations
@@ -47,16 +18,15 @@ from typing import Iterable, Iterator, Sequence, TypeVar
 import numpy as np
 
 from scout.listings import Listing
-from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, iq_from_u8
 
 BIT_RATE = 4800
-DEVIATION_HZ = 1200            # GMSK is MSK shaped: modulation index 0.5, so +-1/4 of the bit rate
 PREAMBLE = (1, 0) * 32         # bit sync, 64 bits as the standard
 FRAME_SYNC = (1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0)
 HEADER_BYTES = 41
 CHANNEL_BITS = 660             # (41 * 8 + 2 tail bits) * 2
 
-_FIELDS = (("rpt2", 8), ("rpt1", 8), ("ur", 8), ("my", 8), ("my_suffix", 4))
+FIELDS = (("rpt2", 8), ("rpt1", 8), ("ur", 8), ("my", 8), ("my_suffix", 4))
 
 
 def crc(data: bytes) -> int:
@@ -87,28 +57,16 @@ class Header:
         return crc(self.to_bytes()[:-2]) == self.fcs
 
     def to_bytes(self) -> bytes:
-        body = self.flags + "".join(getattr(self, name) for name, _ in _FIELDS).encode("latin-1")
+        body = self.flags + "".join(getattr(self, name) for name, _ in FIELDS).encode("latin-1")
         return body + self.fcs.to_bytes(2, "little")
 
     @classmethod
     def from_bytes(cls, data: bytes) -> Header:
         fields, i = {}, 3
-        for name, width in _FIELDS:
+        for name, width in FIELDS:
             fields[name] = data[i:i + width].decode("latin-1")
             i += width
         return cls(flags=data[:3], fcs=int.from_bytes(data[39:41], "little"), **fields)
-
-
-def make_header(rpt1: str, rpt2: str, my: str, ur: str = "CQCQCQ", my_suffix: str = "",
-                flags: bytes = b"\x00\x00\x00") -> Header:
-    """A header to transmit, padded with spaces and with its P_FCS computed."""
-    values = {"rpt2": rpt2, "rpt1": rpt1, "ur": ur, "my": my, "my_suffix": my_suffix}
-    for name, width in _FIELDS:
-        if len(values[name]) > width:
-            raise ValueError(f"{name} {values[name]!r} is longer than {width} characters")
-        values[name] = values[name].ljust(width)
-    h = Header(flags=flags, fcs=0, **values)
-    return Header(flags=flags, fcs=crc(h.to_bytes()[:-2]), **values)
 
 
 # The convolutional encoder's trellis. State is (X1 << 1) | X2, X1 the newer bit.
@@ -118,11 +76,11 @@ def _branch(state: int, bit: int) -> tuple[int, int, int]:
     return (bit << 1) | x1, bit ^ x1 ^ x2, bit ^ x2
 
 
-_TRELLIS = tuple(tuple(_branch(s, b) for b in (0, 1)) for s in range(4))
+TRELLIS = tuple(tuple(_branch(s, b) for b in (0, 1)) for s in range(4))
 
 # Ap2.2: encoded bit k sits at row k % 24, column k // 24 of the matrix, and the
 # rows go out in order (12 rows of 28 bits, then 12 of 27).
-_ORDER = tuple(c * 24 + r for r in range(24) for c in range(28) if c * 24 + r < CHANNEL_BITS)
+ORDER = tuple(c * 24 + r for r in range(24) for c in range(28) if c * 24 + r < CHANNEL_BITS)
 
 
 def _scramble_sequence(n: int) -> tuple[int, ...]:
@@ -135,19 +93,7 @@ def _scramble_sequence(n: int) -> tuple[int, ...]:
     return tuple(out)
 
 
-_SCRAMBLE = _scramble_sequence(CHANNEL_BITS)
-
-
-def encode(data: bytes) -> list[int]:
-    """41 header bytes (fields and P_FCS) to the 660 bits sent after the frame sync."""
-    if len(data) != HEADER_BYTES:
-        raise ValueError(f"a radio header is {HEADER_BYTES} bytes, not {len(data)}")
-    bits = [(byte >> i) & 1 for byte in data for i in range(8)] + [0, 0]
-    coded, state = [], 0
-    for b in bits:
-        state, g1, g2 = _TRELLIS[state][b]
-        coded += (g1, g2)
-    return [coded[k] ^ s for k, s in zip(_ORDER, _SCRAMBLE)]
+SCRAMBLE = _scramble_sequence(CHANNEL_BITS)
 
 
 def decode(soft: Sequence[float]) -> bytes:
@@ -155,7 +101,7 @@ def decode(soft: Sequence[float]) -> bytes:
     header bytes the soft-decision Viterbi decoder finds likeliest. Bit
     errors it can't correct show up as a failed P_FCS."""
     coded = [0.0] * CHANNEL_BITS
-    for j, (k, s) in enumerate(zip(_ORDER, _SCRAMBLE)):
+    for j, (k, s) in enumerate(zip(ORDER, SCRAMBLE)):
         coded[k] = -soft[j] if s else soft[j]
     metric = [0.0, float("-inf"), float("-inf"), float("-inf")]
     history = []
@@ -167,7 +113,7 @@ def decode(soft: Sequence[float]) -> bytes:
             if metric[state] == float("-inf"):
                 continue
             for bit in (0, 1):
-                nxt, g1, g2 = _TRELLIS[state][bit]
+                nxt, g1, g2 = TRELLIS[state][bit]
                 m = metric[state] + (r1 if g1 else -r1) + (r2 if g2 else -r2)
                 if m > new[nxt]:
                     new[nxt], back[nxt] = m, (state, bit)
@@ -181,23 +127,6 @@ def decode(soft: Sequence[float]) -> bytes:
     return bytes(sum(bits[i * 8 + j] << j for j in range(8)) for i in range(HEADER_BYTES))
 
 
-# The GMSK modem.
-
-def modulate(bits: Sequence[int], rate: float, bt: float = 0.5):
-    """Unit-amplitude complex baseband GMSK at `rate` samples per second: a 1
-    is +1200 Hz and a 0 is -1200 Hz, through a Gaussian filter of
-    bandwidth-time product `bt`. For tests; Repeater Scout never transmits."""
-    fine = 32                                             # samples per bit before resampling
-    nrz = np.repeat(2.0 * np.asarray(bits, dtype=float) - 1.0, fine)
-    t = np.arange(-2 * fine, 2 * fine + 1) / fine         # in bits
-    sigma = np.sqrt(np.log(2)) / (2 * np.pi * bt)
-    g = np.exp(-t ** 2 / (2 * sigma ** 2))
-    freq = np.convolve(nrz, g / g.sum(), "same") * DEVIATION_HZ
-    phase = np.concatenate(([0.0], np.cumsum(freq) * 2 * np.pi / (BIT_RATE * fine)))
-    n = int(len(bits) * rate / BIT_RATE)
-    return np.exp(1j * np.interp(np.arange(n) * BIT_RATE * fine / rate, np.arange(len(phase)), phase))
-
-
 SPB = 10                                      # samples per bit the demodulator works at
 _PREAMBLE_TAIL = 16                           # bits of bit sync the sync search also matches
 _TEMPLATE = PREAMBLE[-_PREAMBLE_TAIL:] + FRAME_SYNC
@@ -206,8 +135,8 @@ SYNC_THRESHOLD = 0.6                          # normalized correlation that coun
 
 def find_headers(audio, rate: int) -> Iterator[Header]:
     """Every header after a frame sync in FM-discriminator audio (16-bit PCM
-    bytes, as scout.sdr.fm_audio returns, or an array), earliest first, with
-    or without a good P_FCS."""
+    bytes, as scout.sdr.dstar_audio returns, or an array), earliest first,
+    with or without a good P_FCS."""
     if isinstance(audio, (bytes, bytearray, memoryview)):
         x = np.frombuffer(audio, dtype="<i2").astype(float)
     else:
@@ -228,11 +157,6 @@ def find_headers(audio, rate: int) -> Iterator[Header]:
         # Clipping at the nominal level keeps FM clicks from outvoting good bits.
         soft = np.clip((samples - offset) / level, -1.0, 1.0)
         yield Header.from_bytes(decode(soft.tolist()))
-
-
-def decode_header(audio, rate: int) -> Header | None:
-    """The first header in the audio whose P_FCS checks, or None."""
-    return next((h for h in find_headers(audio, rate) if h.crc_ok), None)
 
 
 def _resample(x, rate: int, out_rate: int):
@@ -294,10 +218,10 @@ def match_dstar(header: Header, listings: Iterable[ListingT]) -> ListingT | None
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Lists the headers in an IQ recording (rtl_sdr's 8-bit format), through
-    both dstar_audio and fm_audio, for checking the decoder against a real
-    repeater. Noise and voice frames make a few false syncs a second, so
-    headers with a bad P_FCS are only counted unless --all is given."""
+    """Lists the headers in an IQ recording (rtl_sdr's 8-bit format), for
+    checking the decoder against a real repeater. Noise and voice frames make
+    a few false syncs a second, so headers with a bad P_FCS are only counted
+    unless --all is given."""
     p = argparse.ArgumentParser(prog="python3 -m scout.dstar", description=main.__doc__)
     p.add_argument("recording", help="8-bit IQ file, as rtl_sdr writes")
     p.add_argument("--center", type=int, required=True, help="frequency the recording was tuned to, Hz")
@@ -307,16 +231,13 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     with open(args.recording, "rb") as f:
         iq = iq_from_u8(f.read())
-    paths = (("dstar_audio", dstar_audio(iq, args.rate, args.center, args.freq), DSTAR_AUDIO_RATE),
-             ("fm_audio", fm_audio(iq, args.rate, args.center, args.freq, 16_000), 16_000))
-    for name, audio, rate in paths:
-        headers = list(find_headers(audio, rate))
-        for h in headers:
-            if h.crc_ok or args.all:
-                print(f"{name}: {'CRC ok ' if h.crc_ok else 'CRC bad'}  RPT1 {h.rpt1!r}  RPT2 {h.rpt2!r}  "
-                      f"UR {h.ur!r}  MY {h.my!r}/{h.my_suffix!r}  flags {h.flags.hex()}")
-        good = sum(h.crc_ok for h in headers)
-        print(f"{name}: {good} header(s) with a good P_FCS, {len(headers) - good} sync(s) without")
+    headers = list(find_headers(dstar_audio(iq, args.rate, args.center, args.freq), DSTAR_AUDIO_RATE))
+    for h in headers:
+        if h.crc_ok or args.all:
+            print(f"{'CRC ok ' if h.crc_ok else 'CRC bad'}  RPT1 {h.rpt1!r}  RPT2 {h.rpt2!r}  "
+                  f"UR {h.ur!r}  MY {h.my!r}/{h.my_suffix!r}  flags {h.flags.hex()}")
+    good = sum(h.crc_ok for h in headers)
+    print(f"{good} header(s) with a good P_FCS, {len(headers) - good} sync(s) without")
     return 0
 
 

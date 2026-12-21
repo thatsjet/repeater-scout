@@ -6,7 +6,7 @@
 
 The receive chain runs in this order. Each step names the part of the JARL standard it follows.
 
-1. `dstar_audio()` shifts the listing's channel to 0 Hz, filters it to 4 kHz either side, and FM-demodulates it to 48 kHz audio. `scout.sdr.fm_audio()` output also works, with less sensitivity. See [Measured limits](#measured-limits).
+1. `scout.sdr.dstar_audio()` shifts the listing's channel to 0 Hz, filters it to 4 kHz either side, and FM-demodulates it to 48 kHz audio. `scout.sdr.fm_audio()` output also works, with less sensitivity. See [Measured limits](#measured-limits).
 2. `find_headers()` resamples the audio to 10 samples per bit at 4800 bit/s and averages over one bit.
 3. It looks for the last 16 bits of the bit sync (`1010...`) followed by the 15-bit frame sync `111011001010000` (4.1.1). It uses normalized correlation, so the match ignores the signal level and the frequency offset. The best match sets the bit timing and the polarity.
 4. A straight-line fit of those 31 samples against their bits gives the deviation and the frequency offset. The 660 samples after the frame sync become soft bits, clipped at the nominal level.
@@ -15,12 +15,11 @@ The receive chain runs in this order. Each step names the part of the JARL stand
 7. A soft-decision Viterbi decoder undoes the rate 1/2, constraint length 3 convolutional code, with G1 = 1 + D + D^2 and G2 = 1 + D^2 and two zero tail bits (Ap2.1 figure). The result is 41 bytes, least significant bit first (Ap1.4).
 8. `Header.from_bytes()` splits the 41 bytes into fields in the order of 4.1.1. The fields are 3 flag bytes, the destination repeater (RPT2), the departure repeater (RPT1), the companion (UR), and the own callsign (MY), each 8 characters. A 4-character MY suffix and the 2-byte P_FCS follow.
 9. `Header.crc_ok` checks P_FCS. P_FCS is CRC-CCITT, x^16 + x^12 + x^5 + 1, processed least significant bit first (0x8408), from 0xFFFF, inverted at the end, and stored low byte first.
-10. `decode_header()` returns the first header whose P_FCS checks, or `None`.
-11. `match_dstar()` returns the listing whose `dstar_repeater` is the header's RPT1 or RPT2, compared as base callsign and module letter. A header with a bad P_FCS matches nothing.
+10. `match_dstar()` returns the listing whose `dstar_repeater` is the header's RPT1 or RPT2, compared as base callsign and module letter. A header with a bad P_FCS matches nothing.
 
-The transmit side exists for tests. `make_header()` builds a header with its P_FCS, `encode()` produces the 660 channel bits, and `modulate()` produces GMSK at any sample rate.
+The transmit side exists for tests, in `scout/simulate.py`. `make_header()` builds a header with its P_FCS, `encode()` produces the 660 channel bits, `modulate()` produces GMSK at any sample rate, and `decode_header()` returns the first header whose P_FCS checks.
 
-`python3 -m scout.dstar RECORDING --center HZ --freq HZ` lists the headers in an 8-bit IQ recording through both audio paths.
+`python3 -m scout.dstar RECORDING --center HZ --freq HZ` lists the headers in an 8-bit IQ recording.
 
 The module needs numpy, as `scout/sdr.py` does.
 
@@ -49,7 +48,7 @@ The standard is terse in places. Each choice below is a reading, and `tests/test
 
 ## Measured limits
 
-`tools/dstar_limit.py` reproduces these numbers. It builds each transmission as 8-bit IQ at 2.4 MS/s, as `rtl_tcp` sends it. The listing sits 100 kHz off the tuned frequency, as `scout.listen` tunes it, with white noise across the capture. Eb/N0 is the signal's energy per bit over the noise density. Each row is 100 transmissions with a +500 Hz carrier offset and seed 1.
+`tools/dstar_limit.py` reproduces the `dstar_audio` numbers. The `fm_audio` numbers came from a path it no longer has. It builds each transmission as 8-bit IQ at 2.4 MS/s, as `rtl_tcp` sends it. The listing sits 100 kHz off the tuned frequency, as `scout.listen` tunes it, with white noise across the capture. Eb/N0 is the signal's energy per bit over the noise density. Each row is 100 transmissions with a +500 Hz carrier offset and seed 1.
 
 | Eb/N0 | Decoded via `dstar_audio` | Channel bit errors | Decoded via `fm_audio` at 16 kHz | Channel bit errors |
 |------:|------:|------:|------:|------:|
@@ -77,7 +76,6 @@ An 8-second listen takes about 0.45 s in `dstar_audio` and 0.02 s in `find_heade
 
 These notes are for integrating the decoder into `scout/listen.py`.
 
-- `decode_header(audio, 16_000)` works on the `fm_audio` output that `scout.listen` hands its confirmers today. It is about 4 dB less sensitive than `decode_header(dstar_audio(cap.iq, rate, center, freq), DSTAR_AUDIO_RATE)`, which needs the capture's IQ.
 - Run `match_dstar()` on every header from `find_headers()` whose `crc_ok` is true, not only the first. One listen can hold headers from two repeaters on the same frequency, and each one needs its own match.
 - `match_dstar()` accepts RPT1 or RPT2. A local user's header names the repeater module in RPT1, and Loveall says repeaters pass it on unchanged. Traffic the gateway sends to the repeater names the module in RPT2. A gateway callsign ("KX0ABC  G") alone confirms nothing.
 - A header comes only at the start of a transmission. A listen that begins after someone keyed up hears voice frames and no header. Icom radios repeat the header in the slow data of the voice frames, but that copy has no error correction and isn't in the spec. This decoder doesn't read it.
@@ -100,4 +98,4 @@ sudo systemctl start rtl-tcp repeater-scout
 python3 -m scout.dstar dstar.cu8 --center 145290000 --freq 145190000
 ```
 
-Key up on the repeater, or wait for traffic, while `rtl_sdr` runs. The tool prints each header with a good P_FCS, for each audio path. If it reports syncs but no good P_FCS while a transmission was on the air, one of the readings above is probably wrong. Keep the recording, and try each alternative reading against it. Don't commit the recording, because it holds real callsigns.
+Key up on the repeater, or wait for traffic, while `rtl_sdr` runs. The tool prints each header with a good P_FCS. If it reports syncs but no good P_FCS while a transmission was on the air, one of the readings above is probably wrong. Keep the recording, and try each alternative reading against it. Don't commit the recording, because it holds real callsigns.
