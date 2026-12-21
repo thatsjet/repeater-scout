@@ -58,7 +58,7 @@ class Proposer:
         self.listings = [x for x in self.listings if self.profile.can_use(x)]
 
     def tick(self, now: float, fix: Fix | None, live: dict[int, Liveness],
-             confirmed_now: set[int] = frozenset(), no_tone: set[int] = frozenset()) -> Proposal:
+             confirmed_now: set[int] = frozenset()) -> Proposal:
         """One evaluation. fix is PositionService.current() (None with no valid
         fix: no proposals). confirmed_now holds listings whose ID or
         tone matched this session."""
@@ -84,15 +84,7 @@ class Proposer:
         else:
             self._challenger = self._challenger_since = None
 
-        by_id = {t.listing_id: t for t, _ in eligible}
-        current = by_id.get(self._current)
-        same = tuple(t for t, _ in scored if current and t.output_hz == current.output_hz
-                     and t.listing_id != current.listing_id)
-        told_apart = current is not None and current.listing_id in confirmed_now and not any(
-            t.listing_id in confirmed_now for t in same)
-        if current is not None and ((same and not told_apart) or current.listing_id in no_tone):
-            current = _without_tone(current)  # shared and not told apart, or its tone was disputed
-        return Proposal(current, targets)
+        return Proposal({t.listing_id: t for t, _ in eligible}.get(self._current), targets)
 
     def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int],
                     keep_id: int | None = None) -> list[tuple[Target, float]]:
@@ -122,7 +114,3 @@ def target_for(x, profile: RadioProfile, lv: Liveness, confirmed: bool, distance
         listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=profile.mode_for(x),
         tone=x.tone_up, tone_confirmed=confirmed, name=x.location, lat=x.latitude, lon=x.longitude,
         distance_m=distance_m, last_heard=lv.last_heard, callsign=x.callsign)
-
-
-def _without_tone(t: Target) -> Target:
-    return Target(**{**t.__dict__, "tone_confirmed": False})

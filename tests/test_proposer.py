@@ -47,7 +47,6 @@ B = L(2, 146_940_000, 45.40, -122.0, input_hz=146_340_000)     # 44 km ahead
 BEHIND = L(3, 145_290_000, 44.50, -122.0)                      # 56 km behind
 NEAR_BEHIND = L(4, 444_500_000, 44.90, -122.0)                 # 11 km behind, in coverage
 DMR = L(5, 443_000_000, 45.10, -122.0, modes="DMR")
-TWIN = L(6, 147_250_000, 45.25, -122.05, tone_up="131.8", location="Twin")  # A's frequency
 COVERAGE_M = coverage_from(Config())                           # 40 km on 2 m, 30 km on 70 cm
 
 
@@ -107,18 +106,6 @@ class ProposerTest(unittest.TestCase):
         self.assertEqual(p.tick(0, fix(), live).proposal.listing_id, 1)
         out = p.tick(1, fix(lat=45.6), live)   # A is 44 km behind, out of coverage; B 22 km behind, still in it
         self.assertEqual(out.proposal.listing_id, 2)
-
-    def test_two_listings_on_one_frequency_send_no_tone(self):
-        p = self.proposer([A, TWIN])
-        out = p.tick(0, fix(), {1: heard(1)})
-        self.assertEqual(out.proposal.listing_id, 1)
-        self.assertFalse(out.proposal.tone_confirmed)
-        told_apart = Proposer(ID_5100A, [A, TWIN], coverage_m=COVERAGE_M).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
-        self.assertTrue(told_apart.proposal.tone_confirmed)
-
-    def test_twins_both_confirmed_still_send_no_tone(self):  # review finding 7
-        out = Proposer(ID_5100A, [A, TWIN], coverage_m=COVERAGE_M).tick(0, fix(), {1: heard(1)}, confirmed_now={1, 6})
-        self.assertFalse(out.proposal.tone_confirmed)
 
     def test_a_curve_doesnt_flip_the_proposal(self):  # review finding 12
         side = L(9, 444_100_000, 45.0, -121.5)                # ~39 km east, outside 70 cm coverage (30 km)

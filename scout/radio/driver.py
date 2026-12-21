@@ -54,33 +54,20 @@ class TuneRequest:
             raise ValueError("a D-STAR tune request carries no tone")
 
 
-class ToneNotConfirmed(Exception):
-    """Raised by tune_request() when asked to send a tone that isn't confirmed."""
-
-
-def tune_request(listing: ListingLike, profile: RadioProfile, tone_confirmed: bool,
-                 label: str = "", operator_pick: bool = False) -> TuneRequest:
-    """The request that puts a radio with this profile on the listing.
-
-    tone_confirmed says whether the repeater's ID or decoded tone matched this
-    listing. Without that, the request carries no tone at all: a
-    frequency match alone never writes a tone, and the operator can
-    still listen for the repeater's ID. operator_pick is the exception: the
-    operator chose this repeater on the phone's map, so its listed tone goes
-    out, shown as unconfirmed.
-    """
+def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, label: str = "") -> TuneRequest:
+    """The request that puts a radio with this profile on the listing. Without
+    send_tone it carries no tone at all, and the operator can still listen
+    for the repeater's ID."""
     mode = profile.mode_for(listing)
     if mode is None:
         raise ValueError(f"{profile.name} can't use the listing on {listing.output_hz} Hz")
-    input_hz = getattr(listing, "input_hz")
     if mode == "DV":
-        return TuneRequest(listing.output_hz, input_hz, mode,
-                           dv_rpt1=getattr(listing, "dstar_repeater", None),
-                           dv_rpt2=getattr(listing, "dstar_gateway", None), label=label)
-    tone = getattr(listing, "tone_up", None) if tone_confirmed or operator_pick else None
+        return TuneRequest(listing.output_hz, listing.input_hz, mode, dv_rpt1=listing.dstar_repeater,
+                           dv_rpt2=listing.dstar_gateway, label=label)
+    tone = listing.tone_up if send_tone else None
     ctcss = float(tone) if tone and _CTCSS.fullmatch(tone) else None
     dcs = m.group(1) if tone and (m := _DCS.fullmatch(tone)) else None
-    return TuneRequest(listing.output_hz, input_hz, mode, ctcss_hz=ctcss, dcs_code=dcs, label=label)
+    return TuneRequest(listing.output_hz, listing.input_hz, mode, ctcss_hz=ctcss, dcs_code=dcs, label=label)
 
 
 @dataclass(frozen=True)

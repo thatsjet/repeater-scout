@@ -21,8 +21,12 @@ _RB_MODES = {"FM": "FM", "DSTAR": "DV", "D-STAR": "DV", "DMR": "DMR", "FUSION": 
 
 class ListingLike(Protocol):
     output_hz: int
+    input_hz: int
     icom_mode: str
     modes: str
+    tone_up: str | None
+    dstar_repeater: str | None
+    dstar_gateway: str | None
 
 
 def modes_of(listing: ListingLike) -> frozenset[str]:

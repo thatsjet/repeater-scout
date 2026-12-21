@@ -65,12 +65,12 @@ class ProfileTest(unittest.TestCase):
 
 class TuneRequestTest(unittest.TestCase):
     def test_a_confirmed_ctcss_listing(self):
-        req = tune_request(FM, ID_5100A, tone_confirmed=True)
+        req = tune_request(FM, ID_5100A, send_tone=True)
         self.assertEqual((req.mode, req.ctcss_hz, req.dcs_code, req.offset_hz), ("FM", 136.5, None, 600_000))
 
-    def test_a_frequency_only_match_never_carries_a_tone(self):
+    def test_without_send_tone_it_carries_no_tone(self):
         for listing in (FM, DCS, NARROW):
-            req = tune_request(listing, ID_5100A, tone_confirmed=False)
+            req = tune_request(listing, ID_5100A, send_tone=False)
             self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
 
     def test_dcs_and_narrow(self):
@@ -79,7 +79,7 @@ class TuneRequestTest(unittest.TestCase):
         self.assertEqual((req.mode, req.ctcss_hz, req.offset_hz), ("FM-N", 100.0, -600_000))
 
     def test_dstar_carries_routing_and_no_tone(self):
-        req = tune_request(DSTAR, ID_5100A, tone_confirmed=True)
+        req = tune_request(DSTAR, ID_5100A, send_tone=True)
         self.assertEqual((req.mode, req.dv_rpt1, req.dv_rpt2, req.ctcss_hz), ("DV", "KX0CCC B", "KX0CCC G", None))
 
     def test_unusable_listing_is_refused(self):

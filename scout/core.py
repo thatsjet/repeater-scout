@@ -143,7 +143,7 @@ class ScoutCore:
         elif outcome is Outcome.FAILED:
             self._pending = None
 
-        proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now, no_tone=self.tone_blocked)
+        proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now)
         if self.subband.pending is not None and (
                 inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S or self._pending is None):
             self.subband.cancel()                    # it waited too long, or the radio is gone
@@ -203,7 +203,7 @@ class ScoutCore:
                                                                listing.latitude, listing.longitude)
         target = replace(target_for(listing, self.profile, lv, confirmed, distance),
                          tone_set_unconfirmed=tone_ok and not confirmed and listing.tone_up is not None)
-        request = tune_request(listing, self.profile, tone_confirmed=confirmed, operator_pick=tone_ok,
+        request = tune_request(listing, self.profile, send_tone=tone_ok,
                                label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
         self._pending, self._pending_since = target, now
         outcome = await self.subband.accept(request, now)
