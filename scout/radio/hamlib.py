@@ -181,8 +181,10 @@ class HamlibDriver:
             transmitting = await self._transmitting()
             if transmitting or (transmitting is None and self.reports_tx):
                 raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
-            if only_if_there and await self._ask(FREQ.command) != body[0].want:
-                raise MovedOff("the band isn't on this repeater any more")
+            if only_if_there:
+                if await self._ask(FREQ.command) != body[0].want:
+                    raise MovedOff("the band isn't on this repeater any more")
+                body = body[1:]                 # the band is on its frequency already
             if self._reports_squelch and await self._flag(Command.GET_SQUELCH) is not False:
                 raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
             sends_dcs = tone_switch.read == DCS_ON

@@ -17,10 +17,11 @@ The driver reads the band's squelch as a tune starts, and refuses the tune
 with RadioBusy when the band is receiving. The controller keeps the request
 waiting and tries again.
 
-A radio that was off can come back with its tone switched off. So once a lost
-link returns, the last repeater tuned is put back in full, behind the same
-guards, but only if the selected band is still on the repeater's frequency:
-what you talk on changes only with your touch.
+A radio that was off can come back on the same frequency with its tone
+switched off. So once a lost link returns, the last repeater's mode, offset
+and tone are sent again, behind the same guards, but only if the selected
+band is still on its frequency: what you talk on changes only with your
+touch.
 
 The controller only ever calls RadioDriver.tune, which can't reach the
 transmitter or select a band.

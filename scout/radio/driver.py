@@ -64,8 +64,9 @@ class RadioDriver(Protocol):
         """Puts the band selected on the radio on the request's repeater.
         Raises RadioError on failure, and RadioBusy, writing nothing, while
         the radio transmits or the band receives a signal. only_if_there:
+        puts back a repeater the band may have lost some settings of. It
         raises MovedOff, and writes nothing, when the band isn't on the
-        repeater's frequency already."""
+        repeater's frequency, and otherwise writes all but the frequency."""
         ...
 
     async def close(self) -> None:

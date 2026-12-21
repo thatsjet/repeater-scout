@@ -227,8 +227,10 @@ class TuneTest(unittest.TestCase):
         async def scenario(driver):
             await driver.tune(FM_TONE)
             bench.change_band("Sub", TONE=0)        # as a radio switched off and on can
+            sent = len(bench.sent)
             await driver.tune(FM_TONE, only_if_there=True)
-            again = bench.state["bands"]["Sub"]["TONE"]
+            written = [line[1] for _, line in bench.sent[sent:] if line[1] in "FMROCDU"]
+            again = bench.state["bands"]["Sub"]["TONE"], written
             bench.change(selected="Main")
             with self.assertRaises(MovedOff):
                 await driver.tune(FM_TONE, only_if_there=True)
@@ -239,7 +241,7 @@ class TuneTest(unittest.TestCase):
             return again
 
         bench = Bench(self, radio(CALLING, DSTAR_BAND, selected="Sub"))
-        self.assertEqual(drive(bench.driver(ID_52), scenario), 1)
+        self.assertEqual(drive(bench.driver(ID_52), scenario), (1, ["M", "R", "O", "C", "U"]))
         self.assertEqual((bench.state["bands"]["Sub"]["freq"], bench.state["bands"]["Main"]), (146_460_000, CALLING))
         self.assertEqual(bench.written_to("Main"), [])
 
