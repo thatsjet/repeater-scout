@@ -7,11 +7,10 @@ from __future__ import annotations
 import logging
 
 from scout.config import BLUETOOTH, Config, ConfigError
-from scout.radio import models
+from scout.radio import id5100, models
 from scout.radio.bluetooth import BluetoothLink, Rfcomm
 from scout.radio.driver import Band, RadioDriver
 from scout.radio.hamlib import HamlibDriver
-from scout.radio.id5100 import ID5100Driver
 from scout.radio.profile import ID_5100A, RadioProfile
 
 log = logging.getLogger(__name__)
@@ -33,8 +32,8 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
         if not r.device:
             return ID_5100A, None
         try:
-            return ID_5100A, ID5100Driver(r.device, tunes=tunes, **{
-                k: v for k, v in (("baud", r.baud), ("address", r.civ_address)) if v is not None})
+            return ID_5100A, id5100.ID5100Driver(r.device, r.baud or id5100.BAUD, r.civ_address or id5100.ADDRESS,
+                                                 tunes=tunes)
         except ValueError as e:
             raise ConfigError(f"[radio] {e}") from None
     try:

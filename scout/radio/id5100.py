@@ -53,6 +53,7 @@ SIMPLEX, DUP_MINUS, DUP_PLUS = b"\x10", b"\x11", b"\x12"
 TONE_OFF, TONE_ENCODE, DTCS_ENCODE = b"\x00", b"\x01", b"\x06"
 UR_CQCQCQ = b"CQCQCQ  "   # the only UR the driver writes
 BAUD_RATES = (4800, 9600, 19200)
+BAUD, ADDRESS = 19200, 0x8C       # the radio's defaults
 MAX_OFFSET_HZ = 59_995_000
 
 # What MAIN reads like, for telling the bands apart and for checking that the
@@ -128,12 +129,10 @@ class ID5100Driver(FixedBand[Cmd, tuple[Setting, ...]]):
     fingerprint = FINGERPRINT
     _plan = staticmethod(plan)
 
-    def __init__(self, path: str, baud: int = 19200, address: int = 0x8C, reply_timeout: float = 0.5,
+    def __init__(self, path: str, baud: int = BAUD, address: int = ADDRESS, reply_timeout: float = 0.5,
                  tunes: Band = Band.B):
         if baud not in BAUD_RATES:
             raise ValueError(f"the ID-5100A's CI-V runs at {BAUD_RATES} bps, not {baud}")
-        if not 0x01 <= address <= 0xDF:
-            raise ValueError(f"a CI-V address is 01h to DFh, not {address:02X}h")
         self.path = path
         self.baud = baud
         self.address = address
