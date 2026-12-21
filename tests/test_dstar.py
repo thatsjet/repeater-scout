@@ -1,5 +1,4 @@
-"""Tests for scout/dstar.py. The header coding and matching tests
-run anywhere; the modem tests need numpy and skip without it.
+"""Tests for scout/dstar.py. They need numpy and skip without it.
 
 Expected values come from the JARL D-STAR standard (Ap1, Ap2), RFC 1662 and
 the CRC RevEng catalogue, worked by hand, not from the code under test.
@@ -17,17 +16,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+try:
+    import numpy as np
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
 
 from scout import dstar  # noqa: E402
 from scout.dstar import (FRAME_SYNC, PREAMBLE, Header, crc, decode, decode_header, encode,  # noqa: E402
                          find_headers, make_header, match_dstar)
 from scout.listings import StoredListing  # noqa: E402
+from scout.sdr import fm_audio, iq_from_u8  # noqa: E402
 
-np = dstar.np
-if np is not None:
-    sys.path.insert(0, str(ROOT / "tools"))
-    import dstar_limit  # noqa: E402
-    from scout.sdr import fm_audio, iq_from_u8  # noqa: E402
+import dstar_limit  # noqa: E402
 
 HEADER = make_header(rpt1="KX0ABC B", rpt2="KX0ABC G", my="KX0ZZZ", my_suffix="5100")
 
@@ -164,7 +166,6 @@ def narrow(raw: bytes) -> bytes:
     return dstar.dstar_audio(iq_from_u8(raw), dstar_limit.FS, dstar_limit.CENTER, dstar_limit.FREQ)
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class ModemTest(unittest.TestCase):
     """Whole transmissions as 8-bit IQ at 2.4 MS/s, through the real
     demodulation path. The Eb/N0 values sit about 4 dB above where 90% of

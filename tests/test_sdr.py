@@ -1,5 +1,5 @@
-"""Tests for scout/sdr.py on synthetic IQ. They need numpy
-and skip without it."""
+"""Tests for scout/sdr.py on synthetic IQ. They need numpy and skip
+without it."""
 
 from __future__ import annotations
 
@@ -11,11 +11,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+try:
+    import numpy as np
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
+
 from scout import sdr  # noqa: E402
 from scout.sdr import (CMD_FREQ, Discovery, RtlTcpClient, Window, channel_levels, clipped_fraction,  # noqa: E402
                        fm_audio, plan_windows)
 
-np = sdr.np
 FS = sdr.SAMPLE_RATE
 
 
@@ -68,7 +72,6 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(clipped_fraction(b""), 0.0)
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class SpectrumTest(unittest.TestCase):
     def test_a_carrier_stands_out_from_the_floor(self):
         center = 146_200_000
@@ -150,7 +153,6 @@ class FakeRtlTcp:
             writer.close()
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class RtlTcpTest(unittest.TestCase):
     def serve(self, fake, body):
         async def go():
@@ -234,7 +236,6 @@ class QueueingRtlTcp:
                 task.cancel()
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class NoGhostTest(unittest.TestCase):  # review finding 5
     def test_samples_from_before_a_retune_never_reach_the_next_window(self):
         import time as _time

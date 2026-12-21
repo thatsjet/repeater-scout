@@ -10,12 +10,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
+
 from scout import sdr  # noqa: E402
 from scout.confirm import Confirmation  # noqa: E402
 from scout.listen import Listener  # noqa: E402
 from scout.sdr import ChannelReading, RtlTcpClient  # noqa: E402
-
-np = sdr.np
 
 
 @dataclass(frozen=True)
@@ -24,7 +27,6 @@ class L:
     output_hz: int
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class ListenerTest(unittest.TestCase):
     def run_listener(self, heard, candidates, confirmed, clock_values):
         from tests.test_sdr import FakeRtlTcp

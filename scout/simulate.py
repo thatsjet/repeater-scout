@@ -1,7 +1,7 @@
 """Stand-ins for gpsd and rtl_tcp, for tests and for watching a simulated
 drive with no hardware: a gpsd that drives a path, and an rtl_tcp that puts a
 carrier, with the listing's CTCSS tone, on every repeater near the simulated
-truck. Needs numpy for the rtl_tcp side."""
+truck."""
 
 from __future__ import annotations
 
@@ -12,12 +12,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
 
-from scout import geo
+import numpy as np
 
-try:
-    import numpy as np
-except ImportError:
-    np = None
+from scout import geo
 
 SAMPLE_RATE = 2_400_000
 

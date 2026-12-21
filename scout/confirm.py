@@ -57,15 +57,12 @@ def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confi
     found: list[Confirmation] = []
     dstar = [x for x in candidates if _is_dstar(x)]
     if dstar:
-        try:
-            from scout.dstar import DSTAR_AUDIO_RATE, dstar_audio, find_headers, match_dstar
-            narrow = dstar_audio(clip.iq, clip.sample_rate, clip.center_hz, clip.freq_hz)
-            for header in find_headers(narrow, DSTAR_AUDIO_RATE):
-                hit = match_dstar(header, dstar)
-                if hit is not None and hit.id not in {c.listing_id for c in found}:
-                    found.append(Confirmation(hit.id, "dstar", header.rpt1.strip()))
-        except RuntimeError as e:
-            log.debug("no D-STAR decoding: %s", e)
+        from scout.dstar import DSTAR_AUDIO_RATE, dstar_audio, find_headers, match_dstar
+        narrow = dstar_audio(clip.iq, clip.sample_rate, clip.center_hz, clip.freq_hz)
+        for header in find_headers(narrow, DSTAR_AUDIO_RATE):
+            hit = match_dstar(header, dstar)
+            if hit is not None and hit.id not in {c.listing_id for c in found}:
+                found.append(Confirmation(hit.id, "dstar", header.rpt1.strip()))
     pcm = fm_audio(clip.iq, clip.sample_rate, clip.center_hz, clip.freq_hz, AUDIO_RATE)
     audio = Audio(array("h", pcm), AUDIO_RATE)
     tone = ctcss.detect(audio)

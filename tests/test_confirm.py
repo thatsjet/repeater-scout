@@ -11,12 +11,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
+
 from scout import sdr  # noqa: E402
 from scout.confirm import Clip, analyse  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
-
-np = sdr.np
 
 
 @dataclass(frozen=True)
@@ -31,7 +34,6 @@ class L:
     dstar_repeater: str | None = None
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class ConfirmTest(unittest.TestCase):
     def clip(self, tone_hz, seconds=3.0):
         from scout.simulate import u8_iq

@@ -14,13 +14,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
+
 from scout import config as config_module  # noqa: E402
-from scout import sdr  # noqa: E402
 from scout.daemon import Scout  # noqa: E402
 from scout.listings import import_route  # noqa: E402
 from tests import test_listings  # noqa: E402
-
-np = sdr.np
 
 
 async def fake_gpsd(reader, writer):
@@ -51,7 +53,6 @@ async def gpsd_without_a_fix(reader, writer):
         pass
 
 
-@unittest.skipIf(np is None, "needs numpy")
 class DaemonTest(unittest.TestCase):
     def test_runs_steps_and_logs_a_detection(self):
         detections, sessions = self.run_scout(fake_gpsd)

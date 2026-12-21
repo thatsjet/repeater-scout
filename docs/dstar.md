@@ -22,7 +22,7 @@ The transmit side exists for tests. `make_header()` builds a header with its P_F
 
 `python3 -m scout.dstar RECORDING --center HZ --freq HZ` lists the headers in an 8-bit IQ recording through both audio paths.
 
-The header coding and `match_dstar()` use only the standard library. The demodulator needs numpy, as `scout/sdr.py` does.
+The module needs numpy, as `scout/sdr.py` does.
 
 ## Sources
 

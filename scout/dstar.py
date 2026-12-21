@@ -34,8 +34,7 @@ Sources, all published prose or tables; no code was copied from any project:
   - G. Cook, CRC RevEng catalogue, CRC-16/IBM-SDLC (X-25): check 0x906E.
 docs/dstar.md lists what the spec leaves open and what a real recording settles.
 
-numpy does the demodulation (Debian's python3-numpy); the header coding and
-the listing match run without it.
+numpy does the demodulation (Debian's python3-numpy).
 """
 
 from __future__ import annotations
@@ -45,10 +44,7 @@ import sys
 from dataclasses import dataclass
 from typing import Iterable, Iterator, Sequence, TypeVar
 
-try:
-    import numpy as np
-except ImportError:  # the coding chain and match_dstar don't need it; the demodulator does
-    np = None
+import numpy as np
 
 from scout.listings import Listing
 from scout.sdr import _lowpass_decimate, fm_audio, iq_from_u8
@@ -185,18 +181,12 @@ def decode(soft: Sequence[float]) -> bytes:
     return bytes(sum(bits[i * 8 + j] << j for j in range(8)) for i in range(HEADER_BYTES))
 
 
-# The GMSK modem. It needs numpy.
-
-def _need_numpy() -> None:
-    if np is None:
-        raise RuntimeError("the D-STAR demodulator needs numpy: sudo apt install python3-numpy")
-
+# The GMSK modem.
 
 def modulate(bits: Sequence[int], rate: float, bt: float = 0.5):
     """Unit-amplitude complex baseband GMSK at `rate` samples per second: a 1
     is +1200 Hz and a 0 is -1200 Hz, through a Gaussian filter of
     bandwidth-time product `bt`. For tests; Repeater Scout never transmits."""
-    _need_numpy()
     fine = 32                                             # samples per bit before resampling
     nrz = np.repeat(2.0 * np.asarray(bits, dtype=float) - 1.0, fine)
     t = np.arange(-2 * fine, 2 * fine + 1) / fine         # in bits
@@ -218,7 +208,6 @@ def find_headers(audio, rate: int) -> Iterator[Header]:
     """Every header after a frame sync in FM-discriminator audio (16-bit PCM
     bytes, as scout.sdr.fm_audio returns, or an array), earliest first, with
     or without a good P_FCS."""
-    _need_numpy()
     if isinstance(audio, (bytes, bytearray, memoryview)):
         x = np.frombuffer(audio, dtype="<i2").astype(float)
     else:
@@ -257,7 +246,6 @@ def dstar_audio(iq, sample_rate: int, center_hz: int, freq_hz: int) -> bytes:
     Headers decode about 4 dB weaker than through fm_audio's 12.5 kHz
     channel, but the carrier must be within about 2 kHz of the listed
     frequency, where fm_audio's channel takes 8 kHz (docs/dstar.md)."""
-    _need_numpy()
     t = np.arange(len(iq), dtype=np.float64) / sample_rate
     x = iq * np.exp(-2j * np.pi * (freq_hz - center_hz) * t).astype(np.complex64)
     stage1 = sample_rate // 240_000 or 1                    # to 240 kHz

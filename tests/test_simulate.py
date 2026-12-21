@@ -12,6 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("needs numpy") from None
+
 from scout import geo  # noqa: E402
 from scout.simulate import FakeGpsd, Truck, near_carriers, route_path, tone_of  # noqa: E402
 

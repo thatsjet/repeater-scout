@@ -26,10 +26,7 @@ import struct
 from dataclasses import dataclass, field
 from typing import Iterable
 
-try:
-    import numpy as np
-except ImportError:  # the rest of Repeater Scout runs without it; SDR discovery doesn't
-    np = None
+import numpy as np
 
 log = logging.getLogger(__name__)
 
@@ -76,14 +73,8 @@ def _centre(lo: int, hi: int, freqs: Iterable[int]) -> int:
     return c
 
 
-def _need_numpy() -> None:
-    if np is None:
-        raise RuntimeError("SDR discovery needs numpy: sudo apt install python3-numpy")
-
-
 def iq_from_u8(raw: bytes):
     """rtl_tcp's interleaved unsigned 8-bit I and Q, as complex samples in -1..1."""
-    _need_numpy()
     a = np.frombuffer(raw, dtype=np.uint8).astype(np.float32)
     a = (a - 127.5) / 127.5
     return a[0::2] + 1j * a[1::2]
@@ -110,7 +101,6 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
     fills its own channel and leaves both stretches quiet. Noise from a power
     supply fills at least one of them too. A median, because a busy repeater
     in a stretch fills too little of it to move one."""
-    _need_numpy()
     nfft = 4096
     n = (len(iq) // nfft) * nfft
     if n == 0:
@@ -142,7 +132,6 @@ def fm_audio(iq, sample_rate: int, center_hz: int, freq_hz: int, audio_rate: int
     """FM-demodulates one channel to 16-bit PCM audio (bytes) for the ID and
     tone confirmers: shift the channel to 0 Hz, filter and decimate in two
     stages, discriminate, then filter and decimate to the audio rate."""
-    _need_numpy()
     t = np.arange(len(iq), dtype=np.float64) / sample_rate
     x = iq * np.exp(-2j * np.pi * (freq_hz - center_hz) * t).astype(np.complex64)
     stage1 = sample_rate // 240_000 or 1                    # to 240 kHz
