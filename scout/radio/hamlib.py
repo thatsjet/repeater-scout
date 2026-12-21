@@ -32,15 +32,8 @@ RETRY_S = (1.0, 2.0, 4.0)   # between tries to reach the radio; the last one rep
 log = logging.getLogger(__name__)
 
 
-class Vfo(Enum):
-    MAIN = "Main"
-    SUB = "Sub"
-    A = "VFOA"
-    B = "VFOB"
-
-
 # What Hamlib calls the A and B bands. On the ID-52, Main and Sub are A and B, whichever one is selected.
-VFO_PAIRS = ({Band.A: Vfo.MAIN, Band.B: Vfo.SUB}, {Band.A: Vfo.A, Band.B: Vfo.B})
+VFO_PAIRS = ({Band.A: "Main", Band.B: "Sub"}, {Band.A: "VFOA", Band.B: "VFOB"})
 
 
 class Func(Enum):
@@ -48,12 +41,6 @@ class Func(Enum):
     TONE = "TONE"               # send the CTCSS tone
     TONE_SQUELCH = "TSQL"       # send it, and stay silent unless it comes back
     DCS = "CSQL"                # send the DCS code, and stay silent unless it comes back
-
-
-class Shift(Enum):
-    NONE = "None"
-    MINUS = "-"
-    PLUS = "+"
 
 
 @dataclass(frozen=True)
@@ -128,10 +115,10 @@ def plan(request: TuneRequest, radio: Capabilities) -> tuple[Setting, ...]:
     if not radio.profile.covers(request.output_hz) or request.mode not in radio.profile.modes:
         raise ValueError(f"the {radio.name} can't use {request.mode} on {request.output_hz} Hz")
     offset = request.offset_hz
-    shift = Shift.PLUS if offset > 0 else Shift.MINUS if offset < 0 else Shift.NONE
+    shift = "+" if offset > 0 else "-" if offset < 0 else "None"
     settings = [Setting(Command.SET_FREQ, (request.output_hz,), FREQ, (str(request.output_hz),)),
                 mode_setting(request.mode, radio),
-                Setting(Command.SET_SHIFT, (shift.value,), SHIFT, (shift.value,))]
+                Setting(Command.SET_SHIFT, (shift,), SHIFT, (shift,))]
     if offset:
         settings.append(Setting(Command.SET_OFFSET, (abs(offset),), OFFSET, (str(abs(offset)),)))
     if request.dcs_code is not None:
@@ -161,7 +148,7 @@ class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
         self.tunes = None if radio.one_band else tunes
         self.reports_tx = radio.can("get PTT")
         self.fingerprint = tuple(r for r in FINGERPRINT if r.possible(radio))
-        self._vfo_pairs = [pair for pair in VFO_PAIRS if {v.value for v in pair.values()} <= radio.vfos]
+        self._vfo_pairs = [pair for pair in VFO_PAIRS if set(pair.values()) <= radio.vfos]
         self._program = rigctld
         self._options = ["-m", str(radio.number)]
         if baud is not None:
@@ -231,8 +218,8 @@ class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
                 off.append(set_func(read.func, False))
         return off
 
-    async def _select(self, band: Vfo) -> None:
-        await self._ask(Command.SET_VFO, self._vfo_pairs[0][band].value)
+    async def _select(self, band: Band) -> None:
+        await self._ask(Command.SET_VFO, self._vfo_pairs[0][band])
 
     async def _selected(self) -> Band | None:
         """The selected band, or None on a radio that can't say. Some that
@@ -246,7 +233,7 @@ class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
             return None
         for pair in self._vfo_pairs:
             for band, vfo in pair.items():
-                if vfo.value == said:
+                if vfo == said:
                     self._vfo_pairs = [pair]       # a radio with both pairs of names is asked in the one it uses
                     return band
         raise RadioError(f"the radio says it's on {said}, which isn't one of its two bands")
