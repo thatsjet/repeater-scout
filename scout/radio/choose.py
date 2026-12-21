@@ -8,14 +8,14 @@ import logging
 from scout.config import BLUETOOTH, Config, ConfigError
 from scout.radio import models
 from scout.radio.bluetooth import BluetoothLink, Rfcomm
-from scout.radio.driver import Band, RadioDriver
+from scout.radio.driver import RadioDriver
 from scout.radio.hamlib import HamlibDriver
 from scout.radio.profile import ANY_FM, RadioProfile
 
 log = logging.getLogger(__name__)
 # Radios Hamlib knows but Scout refuses, by Hamlib's model name, with why.
-REFUSED = {"ID-5100": "through Hamlib 4.7.2, reading its frequency switches bands, which would change the band "
-                      "you didn't choose"}
+REFUSED = {"ID-5100": "through Hamlib 4.7.2, setting its frequency selects the other band and back, and can "
+                      "leave you on the other band"}
 
 
 def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
@@ -27,7 +27,6 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     r = cfg.radio
     if not r.model:
         return ANY_FM, None
-    tunes = Band(r.tune_band)
     bluetooth = BLUETOOTH.fullmatch(r.device)
     try:
         about = models.look_up(cfg.paths.hamlib_bin, r.model)
@@ -45,4 +44,4 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     if not r.device:
         return about.profile, None
     device = BluetoothLink(Rfcomm(bluetooth[1].upper()), civ_radio=about.speaks_civ) if bluetooth else r.device
-    return about.profile, HamlibDriver(about, rigctld, device, tunes, r.baud, r.civ_address)
+    return about.profile, HamlibDriver(about, rigctld, device, r.baud, r.civ_address)

@@ -5,15 +5,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from scout.radio.driver import Band, MovedOff, RadioBusy, RadioError, RadioState, TuneRequest
+from scout.radio.driver import MovedOff, RadioBusy, RadioError, RadioState, TuneRequest
 
 
 @dataclass
 class SimulatedRadio:
-    tunes: Band | None = Band.SUB
     reports_tx: bool = True
     link_up: bool = True
-    tuned_hz: int = 446_000_000      # what the band Scout tunes is on
+    tuned_hz: int = 446_000_000      # what the selected band is on
     squelch_open: bool = False       # on that band: tune() refuses, as a real driver does
     transmitting: bool = False
     commands: list[tuple[str, object]] = field(default_factory=list)

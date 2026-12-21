@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.listings import Ctcss  # noqa: E402
-from scout.radio.driver import Band, RadioState, TuneRequest  # noqa: E402
+from scout.radio.driver import RadioState, TuneRequest  # noqa: E402
 from tests.sim import SimulatedRadio  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
@@ -99,17 +99,6 @@ class SubBandTest(unittest.TestCase):
         self.sub.observe(RadioState(True, transmitting=None), 0)
         self.assertEqual(ask(self.sub), Outcome.TUNED)
 
-    def test_the_guards_hold_for_main_too(self):
-        self.radio.tunes, self.radio.squelch_open = Band.MAIN, True
-        self.sub.observe(QUIET, 0)
-        self.assertIsNone(ask(self.sub))
-        self.radio.squelch_open = False
-        self.sub.observe(RadioState(True, transmitting=True), 1)
-        self.sub.observe(QUIET, 2)
-        self.assertIsNone(run(self.sub.tick(11.9)))
-        self.assertEqual(self.radio.commands, [])
-        self.assertEqual(run(self.sub.tick(12)), Outcome.TUNED)
-
     def test_only_tunes_ever_reach_the_radio(self):
         self.sub.observe(QUIET, 0)
         ask(self.sub)
@@ -159,16 +148,15 @@ class LinkReturnedTest(unittest.TestCase):
             run(self.sub.tick(t))
         self.assertEqual(self.tunes(), [REQ, other])
 
-    def test_on_main_or_an_only_band_it_isnt_put_back_once_youve_moved_off_it(self):
-        for tunes, moved, count in ((Band.MAIN, True, 1), (None, True, 1), (Band.MAIN, False, 2), (None, False, 2), (Band.SUB, True, 2)):
+    def test_it_isnt_put_back_once_youve_moved_off_it(self):
+        for moved, count in ((True, 1), (False, 2)):
             self.setUp()
-            self.radio.tunes = tunes
             if moved:
                 self.radio.tuned_hz = 146_520_000
             for t in (20, 23, 26):
                 self.sub.observe(QUIET, t)
                 self.assertIsNone(run(self.sub.tick(t)))
-            self.assertEqual(len(self.tunes()), count, (tunes, moved))
+            self.assertEqual(len(self.tunes()), count, moved)
 
     def test_a_radio_that_keeps_refusing_is_given_up_on_and_said(self):
         self.radio.link_up = False

@@ -252,7 +252,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(self.pick(core, B.id, radio_state=busy, t=1.0).state.tune.waiting, "transmitting")
         self.assertEqual(radio.commands, [])
 
-    def test_a_phone_pick_tunes_sub_with_its_listed_tone_unconfirmed(self):
+    def test_a_phone_pick_tunes_with_its_listed_tone_unconfirmed(self):
         core, radio = self.full_core()
         out = self.pick(core, B.id)
         [(what, request)] = radio.commands

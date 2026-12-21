@@ -1,30 +1,18 @@
 """The interface every radio driver implements, and the one request
-Repeater Scout ever sends a radio: put a band on a repeater.
+Repeater Scout ever sends a radio: put the band selected on it on a repeater.
 
-There is deliberately no way to key the transmitter, and no way for a
-caller to pick the band: the operator's config does that once, when the driver
-is made. The other band is never written.
+There is deliberately no way to key the transmitter, and no way to select a
+band: the operator selects the band to tune on the radio, and nothing else
+is written.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 from typing import Protocol
 
 from scout.listings import Ctcss, Dcs, parse_tone
 from scout.radio.profile import ListingLike, RadioProfile
-
-
-class Band(Enum):
-    """A radio's two bands: Main, the one the radio's Main select picks, and
-    Sub, the other."""
-    MAIN = "Main"
-    SUB = "Sub"
-
-    @property
-    def other(self) -> Band:
-        return Band.SUB if self is Band.MAIN else Band.MAIN
 
 
 @dataclass(frozen=True)
@@ -66,7 +54,6 @@ class RadioDriver(Protocol):
     A driver lives as long as the service. It opens its own link, and opens it
     again after a loss, so poll() is the only thing a caller needs to repeat."""
 
-    tunes: Band | None     # the band Scout tunes, whichever one you're on; None: the radio has only one
     reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 
     async def poll(self) -> RadioState:
@@ -74,11 +61,11 @@ class RadioDriver(Protocol):
         ...
 
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
-        """Puts the band the operator chose on the request's repeater. Raises
-        RadioError on failure, and RadioBusy, writing nothing, while the radio
-        transmits or that band receives a signal. only_if_there: raises
-        MovedOff, and writes nothing, when that band isn't on the repeater's
-        frequency already."""
+        """Puts the band selected on the radio on the request's repeater.
+        Raises RadioError on failure, and RadioBusy, writing nothing, while
+        the radio transmits or the band receives a signal. only_if_there:
+        raises MovedOff, and writes nothing, when the band isn't on the
+        repeater's frequency already."""
         ...
 
     async def close(self) -> None:

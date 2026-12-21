@@ -6,8 +6,9 @@ the real ones.
     python3 fake_rigctld.py rigctld -m N -r RADIO.json -T ADDRESS -t PORT
 
 The "radio" is the JSON file given as the serial device. It outlives rigctld,
-as a radio does, and a test changes it to turn a knob or pull the power. Every
-line received is added to RADIO.json.log with the band that was selected.
+as a radio does, and a test changes it to turn a knob, select a band or pull
+the power. Every line received is added to RADIO.json.log with the band that
+was selected. It has no way to select a band: a driver that tries stops it.
 
 Like the real one, it answers a frequency read from memory until it's told
 set_cache 0, sends Morse for a word it doesn't know that starts with b, and
@@ -44,7 +45,7 @@ def radio(main: dict, second: dict | None = None, names=("Main", "Sub"), **setti
     names it says no to. ignores: names it accepts and does nothing about.
     silent_from: the first command it doesn't answer, and none after it."""
     bands = {names[0]: main} | ({names[1]: second} if second else {})
-    return {"bands": bands, "selected": names[0], "reports_band": False, "ptt": 0, "answering": True,
+    return {"bands": bands, "selected": names[0], "ptt": 0, "answering": True,
             "cannot": [], "refuses": [], "ignores": [], "silent_from": None, "ignores_sigterm": False} | settings
 
 
@@ -61,8 +62,8 @@ def answer(path: Path, line: str, memory: dict) -> str | None:
         log.write(f"{state['selected']}\t{line}\n")
     wire, *args = line.removeprefix("+").split()
     now = state["bands"][state["selected"]]
-    name = {"m": "get_mode", "M": "set_mode", "v": "get_vfo", "V": "set_vfo", "t": "get_ptt", "u": "get_func",
-            "U": "set_func"}.get(wire) or (READS | WRITES).get(wire, (wire.lstrip("\\"),))[0]
+    name = ({"m": "get_mode", "M": "set_mode", "t": "get_ptt", "u": "get_func", "U": "set_func"}.get(wire)
+            or (READS | WRITES).get(wire, (wire.lstrip("\\"),))[0])
     if name == state["silent_from"]:
         state["answering"] = False
         save(path, state)
@@ -86,19 +87,13 @@ def answer(path: Path, line: str, memory: dict) -> str | None:
         return reply(READS[wire][2] + str(now[READS[wire][1]]))
     if wire == "m":
         return reply(f"Mode: {now['mode']}", f"Passband: {now['width']}")
-    if wire == "v":
-        return reply(f"VFO: {state['selected']}") if state["reports_band"] else reply(code=-11)
     if wire == "t":
         return reply(f"PTT: {state['ptt']}")
     if name == "get_dcd":
         return reply(f"DCD: {now['squelch']}")
     if wire == "u":
         return reply(str(now[args[0]]))
-    if wire == "V":
-        if args[0] not in state["bands"]:
-            return reply(code=-1)
-        state["selected"] = args[0]
-    elif wire == "M":
+    if wire == "M":
         now |= {"mode": args[0], "width": int(args[1]) or 12000}
     elif wire == "U":
         now[args[0]] = int(args[1])

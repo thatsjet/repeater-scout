@@ -18,7 +18,6 @@ from pathlib import Path
 
 from scout.radio.profile import US_BANDS_HZ, RadioProfile
 
-HF_BELOW_HZ = 30_000_000
 CIV_MODELS = range(3000, 4000)     # Hamlib numbers a radio by the protocol it speaks: these speak Icom's CI-V
 RIGCTL_TIMEOUT_S = 20.0
 
@@ -73,10 +72,9 @@ class Capabilities:
     number: int
     maker: str
     model: str
-    abilities: frozenset[str]          # "set Frequency", "get VFO"...: every "Can ..." line answered Y or E
+    abilities: frozenset[str]          # "set Frequency", "get PTT"...: every "Can ..." line answered Y or E
     get_funcs: frozenset[str]          # TONE, TSQL, CSQL, DUAL_WATCH...
     set_funcs: frozenset[str]
-    vfos: frozenset[str]               # VFOA, VFOB, Main, Sub...
     modes: frozenset[str]
     ctcss_tenths: frozenset[int]
     dcs_codes: frozenset[int]          # 23 for code 023
@@ -101,20 +99,6 @@ class Capabilities:
         """Whether this is one of Icom's FM radios, which have two FM settings,
         FM and FM-N, and no filters to choose. Their two passbands set them apart."""
         return self.speaks_civ and "FMN" not in self.modes and (self.fm_normal_hz, self.fm_narrow_hz) == (12_000, 6_000)
-
-    @property
-    def one_band(self) -> bool:
-        """Whether the radio has one receiver, so there are no Main
-        and Sub to choose from. Hamlib doesn't say, so this is worked out from its 4.7.2 list.
-        Main and Sub are always two receivers. VFOA and VFOB are two on Kenwood's
-        dual-band mobiles and handhelds, and two settings of one receiver on
-        an Icom or on a radio that also covers HF."""
-        if not self.can("set VFO"):
-            return True
-        if {"Main", "Sub"} <= self.vfos:
-            return False
-        return (self.speaks_civ or not {"VFOA", "VFOB"} <= self.vfos
-                or any(lo < HF_BELOW_HZ for lo, _, _ in self.transmits))
 
     @property
     def sends_dcs(self) -> bool:
@@ -179,7 +163,7 @@ def parse_capabilities(text: str) -> Capabilities:
     return Capabilities(
         number, maker, model,
         abilities=frozenset(k.removeprefix("Can ") for k, v in fields.items() if k.startswith("Can ") and v in ("Y", "E")),
-        get_funcs=words("Get functions"), set_funcs=words("Set functions"), vfos=words("VFO list"),
+        get_funcs=words("Get functions"), set_funcs=words("Set functions"),
         modes=words("Mode list"), ctcss_tenths=frozenset(round(hz * 10) for hz in numbers("CTCSS")),
         dcs_codes=frozenset(int(c) for c in numbers("DCS")),
         fm_normal_hz=widths["Normal"], fm_narrow_hz=widths["Narrow"], transmits=tuple(transmits))

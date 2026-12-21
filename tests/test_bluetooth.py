@@ -230,7 +230,7 @@ class RealHamlibOverTheLinkTest(unittest.TestCase):
         request = TuneRequest(147_320_000, 147_920_000, "FM", Ctcss(100.0))
 
         async def go():
-            async with CivSimulator(address=RADIO, echo=False,
+            async with CivSimulator(address=RADIO, echo=False, selected="Sub",
                                     bands={"Main": Band(146_520_000), "Sub": Band(446_000_000, mode="DV")}) as sim:
                 ends: list[socket.socket] = []
 
@@ -260,7 +260,7 @@ class RealHamlibOverTheLinkTest(unittest.TestCase):
 
         sim, down, opened = asyncio.run(go())
         self.assertEqual((down.link_up, opened), (False, 2))
-        self.assertEqual((sim.selected, sim.bands["Main"]), ("Main", Band(146_520_000)))
+        self.assertEqual((sim.selected, sim.bands["Main"]), ("Sub", Band(146_520_000)))
         b = sim.bands["Sub"]
         self.assertEqual((b.hz, b.mode, b.duplex, b.tone, b.ctcss_hz), (147_320_000, "FM", "DUP+", 1, 100.0))
         self.assertFalse([r for r in sim.log if not civ_allowed(r.payload)])

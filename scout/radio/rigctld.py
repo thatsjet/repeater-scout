@@ -2,8 +2,9 @@
 
 rigctld takes any line of text, and what it doesn't know it can misread: one
 unknown word came back as "send Morse code". So everything sent is a Command
-below with checked arguments. None of them keys the transmitter, sends Morse,
-DTMF or a voice memory, switches the radio off, or passes raw bytes through.
+below with checked arguments. None of them keys the transmitter, selects a
+band, sends Morse, DTMF or a voice memory, switches the radio off, or passes
+raw bytes through.
 
 A rigctld whose radio is gone neither exits nor answers. So every command has
 a time limit, and after a miss this run is finished: the late answer would be
@@ -39,8 +40,6 @@ class Command(Enum):
     SET_FREQ = "F", "set_freq"
     GET_MODE = "m", "get_mode"
     SET_MODE = "M", "set_mode"
-    GET_VFO = "v", "get_vfo"
-    SET_VFO = "V", "set_vfo"
     GET_SHIFT = "r", "get_rptr_shift"
     SET_SHIFT = "R", "set_rptr_shift"
     GET_OFFSET = "o", "get_rptr_offs"

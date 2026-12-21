@@ -2,6 +2,9 @@
 rigctld. Nothing here is about one radio: what each can do comes from
 scout/radio/models.py, and docs/radios.md says what that means for operators.
 
+Every command goes to Hamlib's current VFO, the band selected on the radio,
+and none of them selects another (scout/radio/rigctld.py).
+
 Every setting the radio can report is read back after a tune, and a difference
 is a RadioError. A setting it can't report is written and logged as unchecked.
 
@@ -19,9 +22,8 @@ from dataclasses import dataclass
 from enum import Enum
 
 from scout.listings import Ctcss, Dcs
-from scout.radio.bands import FixedBand
 from scout.radio.bluetooth import BluetoothLink
-from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, Rejected, TuneRequest
+from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, RadioState, Rejected, TuneRequest
 from scout.radio.models import Capabilities
 from scout.radio.rigctld import Command, NotThere, Rigctld
 
@@ -31,10 +33,6 @@ ABOVE_NORMAL_HZ = 15_000
 RETRY_S = (1.0, 2.0, 4.0)   # between tries to reach the radio; the last one repeats
 
 log = logging.getLogger(__name__)
-
-
-# What Hamlib calls the Main and Sub bands: Main and Sub, or VFOA and VFOB.
-VFO_PAIRS = ({Band.MAIN: "Main", Band.SUB: "Sub"}, {Band.MAIN: "VFOA", Band.SUB: "VFOB"})
 
 
 class Func(Enum):
@@ -68,8 +66,6 @@ DCS = Read(Command.GET_DCS, needs="get DCS")
 TONE_ON = Read(Command.GET_FUNC, Func.TONE)
 TONE_SQUELCH_ON = Read(Command.GET_FUNC, Func.TONE_SQUELCH)
 DCS_ON = Read(Command.GET_FUNC, Func.DCS)
-# What a band reads like, for telling yours from the other and for checking it came back unchanged.
-FINGERPRINT = (FREQ, MODE, SHIFT, OFFSET, TONE_ON, CTCSS, TONE_SQUELCH_ON, DCS_ON, DCS)
 
 
 @dataclass(frozen=True)
@@ -138,20 +134,17 @@ def plan(request: TuneRequest, radio: Capabilities) -> tuple[tuple[Setting, ...]
     return tuple(settings), set_func(Func.TONE, False)
 
 
-class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
+class HamlibDriver:
     """RadioDriver for any radio Hamlib can set to a repeater. `device` is a
     serial device's path or a Bluetooth link. The radio is reached in the
     background: until it answers, and again after it stops, poll() says the
     link is down without waiting."""
 
-    def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, tunes: Band = Band.SUB,
-                 baud: int | None = None, civ_address: int | None = None, *, reply_timeout: float = REPLY_TIMEOUT_S,
+    def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, baud: int | None = None,
+                 civ_address: int | None = None, *, reply_timeout: float = REPLY_TIMEOUT_S,
                  first_reply_timeout: float = FIRST_REPLY_TIMEOUT_S, retry_s: tuple[float, ...] = RETRY_S):
         self.radio = radio
-        self.tunes = None if radio.one_band else tunes
         self.reports_tx = radio.can("get PTT")
-        self.fingerprint = tuple(r for r in FINGERPRINT if r.possible(radio))
-        self._vfo_pairs = [pair for pair in VFO_PAIRS if set(pair.values()) <= radio.vfos]
         self._program = rigctld
         self._options = ["-m", str(radio.number)]
         if baud is not None:
@@ -160,13 +153,50 @@ class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
             self._options += ["-c", str(civ_address)]
         self._device = device
         self._reply_timeout, self._first_reply_timeout, self._retry_s = reply_timeout, first_reply_timeout, retry_s
-        self._reports_band = radio.can("get VFO")
         self._reports_squelch = radio.can("get DCD")
         self._lock = asyncio.Lock()
         self._rig: Rigctld | None = None
         self._finished: Rigctld | None = None      # missed an answer: to be closed before the next one starts
         self._connecting: asyncio.Task | None = None
         self._told_limits = False
+
+    async def poll(self) -> RadioState:
+        """Whether the radio answers, and whether it's transmitting."""
+        async with self._lock:
+            try:
+                transmitting = await self._transmitting()
+            except RadioError as e:
+                log.debug("poll: %s", e)
+                return RadioState(link_up=False)
+        return RadioState(True, transmitting)
+
+    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
+        """Puts the selected band on the request's repeater, and reads back
+        each setting the radio can report, or raises RadioError. It raises
+        RadioBusy, and writes nothing, while the radio transmits or won't say
+        that it doesn't, and while the band receives a signal. A failure after
+        the first write can leave the band partly tuned."""
+        body, tone_switch = plan(request, self.radio)
+        async with self._lock:
+            transmitting = await self._transmitting()
+            if transmitting or (transmitting is None and self.reports_tx):
+                raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
+            if only_if_there and await self._ask(FREQ.command) != body[0].want:
+                raise MovedOff("the band isn't on this repeater any more")
+            if self._reports_squelch and await self._flag(Command.GET_SQUELCH) is not False:
+                raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
+            sends_dcs = tone_switch.read == DCS_ON
+            if sends_dcs and DCS_ON.possible(self.radio) and await self._read_or_none(DCS_ON) is None:
+                raise RadioError(f"the {self.radio.name} refused to say whether it sends DCS, so it isn't tuned")
+            settings = (*body, *await self._other_squelches_off(sends_dcs), tone_switch)
+            for s in settings:
+                await self._ask(s.write, *s.arguments)
+            for s in settings:
+                if s.read.possible(self.radio):
+                    got = await self._ask(s.read.command, *s.read.arguments)
+                    if got[:len(s.want)] != s.want:
+                        raise RadioError(f"{' '.join((s.read.command.value[1], *s.read.arguments))} read back "
+                                         f"{' '.join(got)}, not {' '.join(s.want)}")
 
     async def close(self) -> None:
         if self._connecting is not None:
@@ -179,37 +209,15 @@ class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
         if isinstance(self._device, BluetoothLink):
             await self._device.close()
 
-    def _plan(self, request: TuneRequest) -> tuple[tuple[Setting, ...], Setting]:
-        return plan(request, self.radio)
-
     async def _transmitting(self) -> bool | None:
-        """Raises NoReply at once while there's no radio to ask."""
+        """None when the radio can't or won't say. Raises NoReply at once
+        while there's no radio to ask."""
         if not self._connected():
             raise NoReply("the radio isn't connected")
         if self.reports_tx:
             return await self._flag(Command.GET_PTT)
         await self._ask(Command.GET_FREQ)       # nothing else shows that it still answers
         return None
-
-    async def _put(self, planned: tuple[tuple[Setting, ...], Setting], only_if_there: bool) -> None:
-        """Writes the plan to the selected band, and reads back each setting the radio can report."""
-        body, tone_switch = planned
-        if only_if_there and await self._ask(FREQ.command) != body[0].want:
-            raise MovedOff("the band isn't on this repeater any more")
-        if self._reports_squelch and await self._flag(Command.GET_SQUELCH) is not False:
-            raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
-        sends_dcs = tone_switch.read == DCS_ON
-        if sends_dcs and DCS_ON.possible(self.radio) and await self._read_or_none(DCS_ON) is None:
-            raise RadioError(f"the {self.radio.name} refused to say whether it sends DCS, so it isn't tuned")
-        settings = (*body, *await self._other_squelches_off(sends_dcs), tone_switch)
-        for s in settings:
-            await self._ask(s.write, *s.arguments)
-        for s in settings:
-            if s.read.possible(self.radio):
-                got = await self._ask(s.read.command, *s.read.arguments)
-                if got[:len(s.want)] != s.want:
-                    raise RadioError(f"{' '.join((s.read.command.value[1], *s.read.arguments))} read back "
-                                     f"{' '.join(got)}, not {' '.join(s.want)}")
 
     async def _other_squelches_off(self, sends_dcs: bool) -> list[Setting]:
         """What turns off a tone or DCS squelch left on from before. With one
@@ -221,26 +229,6 @@ class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
             if not read.possible(self.radio) or await self._read_or_none(read) == ("1",):
                 off.append(set_func(read.func, False))
         return off
-
-    async def _select(self, band: Band) -> None:
-        await self._ask(Command.SET_VFO, self._vfo_pairs[0][band])
-
-    async def _selected(self) -> Band | None:
-        """The selected band, or None on a radio that can't say. Some that
-        Hamlib lists as able to say it aren't."""
-        if not self._reports_band:
-            return None
-        try:
-            said = (await self._ask(Command.GET_VFO))[0]
-        except NotThere:
-            self._reports_band = False
-            return None
-        for pair in self._vfo_pairs:
-            for band, vfo in pair.items():
-                if vfo == said:
-                    self._vfo_pairs = [pair]       # a radio with both pairs of names is asked in the one it uses
-                    return band
-        raise RadioError(f"the radio says it's on {said}, which isn't one of its two bands")
 
     async def _read_or_none(self, what: Read) -> tuple[str, ...] | None:
         try:
@@ -326,8 +314,6 @@ class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
         if self._told_limits:
             return
         self._told_limits = True
-        if self.radio.one_band:
-            log.info("it has one receiver, so Scout tunes the channel you're on")
         if not self.reports_tx:
             log.warning("it can't report when it's transmitting, so nothing holds back a tune while you talk")
         if not self._reports_squelch:

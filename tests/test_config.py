@@ -33,7 +33,7 @@ class ConfigTest(unittest.TestCase):
     def test_every_setting_in_the_example_is_a_real_one(self):
         uncommented = re.sub(r"^# (\w+ = .*?)([ \t]+#.*)?$", r"\1", EXAMPLE.read_text(), flags=re.M)
         cfg = load(self.write(uncommented))
-        self.assertEqual((cfg.radio.civ_address, cfg.radio.tune_band), (0x88, "Sub"))
+        self.assertEqual(cfg.radio.civ_address, 0x88)
         self.assertTrue(cfg.radio.model)
         self.assertTrue(cfg.radio.device.startswith("/dev/serial/by-id/"))
 
@@ -41,24 +41,21 @@ class ConfigTest(unittest.TestCase):
         cfg = load(self.write("[sdr]\ngain_db = 30.0\n[proposer]\nhold_s = 10.0\n"))
         self.assertEqual((cfg.sdr.gain_db, cfg.proposer.hold_s, cfg.sdr.dwell_s), (30.0, 10.0, 1.0))
 
-    def test_the_radio_by_model_device_and_band(self):
-        cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'
-                              'tune_band = "main"\n'))
-        self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.tune_band, cfg.radio.baud),
-                         ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", "Main", None))
+    def test_the_radio_by_model_and_device(self):
+        cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'))
+        self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.baud),
+                         ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", None))
         self.assertEqual(load(self.write("[radio]\nmodel = 3093\n")).radio.model, "3093")
 
-    def test_a_file_that_still_says_accept_tunes_is_told_tune_band_and_its_values(self):
-        for value in ("B", "A"):
-            with self.assertRaisesRegex(ConfigError, r'accept_tunes is now tune_band, with "Sub" for "B" and "Main"'):
-                load(self.write(f'[radio]\naccept_tunes = "{value}"\n'))
-        for old, new in (("B", "Sub"), ("A", "Main")):
-            with self.assertRaisesRegex(ConfigError, f'"{new}" where it said "{old}"'):
-                load(self.write(f'[radio]\ntune_band = "{old}"\n'))
+    def test_a_file_that_still_chooses_a_band_is_told_to_select_it_on_the_radio(self):
+        for line in ('tune_band = "Sub"', 'tune_band = "Main"', 'accept_tunes = "B"'):
+            key = line.split()[0]
+            with self.assertRaisesRegex(ConfigError, f"{key} is gone: select the band you want tuned on the radio, "
+                                                     "then press Tune radio"):
+                load(self.write(f"[radio]\n{line}\n"))
 
     def test_mistakes_about_the_radio_are_named(self):
-        for text, word in (('tune_band = "second"', "tune_band"), ("tune_band = true", "tune_band"),
-                           ('device = "bluetooth:AA:BB"', "device"), ('device = "bluetooth:"', "device"),
+        for text, word in (('device = "bluetooth:AA:BB"', "device"), ('device = "bluetooth:"', "device"),
                            ("device = 3", "device"), ("model = true", "model"), ('model = ""\ndevice = "/dev/x"', "model"),
                            ('baud = "fast"', "baud"), ("baud = 0", "baud"), ("civ_address = 0xE0", "civ_address"),
                            ('profile = "x"', "profile"), ('civ_device = "/dev/x"', "civ_device")):

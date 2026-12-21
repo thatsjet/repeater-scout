@@ -26,11 +26,10 @@ from scout.config import Config, ConfigError  # noqa: E402
 from scout.radio import choose, models  # noqa: E402
 from tests.civ_sim import Band, CivSimulator  # noqa: E402
 from scout.listings import Ctcss, Dcs  # noqa: E402
-from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
 from scout.radio.profile import ANY_FM  # noqa: E402
-from scout.radio.rigctld import Command  # noqa: E402
+from scout.radio.rigctld import Command, Rigctld  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
@@ -97,9 +96,9 @@ class Bench:
         """Every line that could change a setting while that band was selected."""
         return [line for selected, line in self.sent if selected == name and line[1] in "FMROCDU"]
 
-    def driver(self, number: int, tunes: Which = Which.SUB, **settings) -> HamlibDriver:
+    def driver(self, number: int, **settings) -> HamlibDriver:
         quick = {"reply_timeout": 0.6, "first_reply_timeout": 5.0, "retry_s": (0.1,)}
-        return HamlibDriver(about(number), str(self.bin / "rigctld"), str(self.path), tunes, **(quick | settings))
+        return HamlibDriver(about(number), str(self.bin / "rigctld"), str(self.path), **(quick | settings))
 
 
 async def until(driver: HamlibDriver, up: bool = True, tries: int = 400):
@@ -172,12 +171,6 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual([about(n).profile.modes for n in (ID_52, TM_V71, FT_818)],
                          [("FM", "FM-N"), ("FM", "FM-N"), ("FM",)])
 
-    def test_a_second_band_is_only_claimed_for_two_receivers(self):
-        self.assertEqual({n: about(n).one_band for n in (ID_52, 3072, TM_V71, FT_818, 2046)},
-                         {ID_52: False, 3072: False, TM_V71: False, FT_818: True, 2046: True})
-        as_icom = replace(about(TM_V71), number=3090)      # the IC-905: VHF and up, and A and B on one receiver
-        self.assertTrue(as_icom.one_band)
-
     def test_a_radio_that_cant_be_put_on_a_repeater_says_what_it_lacks(self):
         self.assertEqual([about(n).lacks for n in (ID_52, TM_V71, FT_818, DUMMY)], [()] * 4)
         self.assertEqual(about(2046).lacks, ("a way to set the offset direction", "a way to set the offset",
@@ -200,16 +193,6 @@ class ChooseTest(unittest.TestCase):
     def test_with_no_model_named_scout_proposes_for_any_fm_radio_in_collect_mode(self):
         self.assertEqual(choose.radio(Config()), (ANY_FM, None))
 
-    def test_the_operator_picks_the_band_for_any_radio(self):
-        for model in ("ID-52A/E PLUS", "2035"):
-            for setting, tunes in (("Sub", Which.SUB), ("Main", Which.MAIN)):
-                _, driver = choose.radio(self.config(model=model, device="/dev/x", tune_band=setting))
-                self.assertIs(driver.tunes, tunes, (model, setting))
-
-    def test_a_radio_with_one_receiver_has_that_one_tuned(self):
-        _, driver = choose.radio(self.config(model="FT-818", device="/dev/x"))
-        self.assertIsNone(driver.tunes)
-
     def test_with_no_device_a_hamlib_radio_still_sets_the_profile(self):
         profile, driver = choose.radio(self.config(model="FT-818"))
         self.assertEqual((profile.name, profile.modes, driver), ("Yaesu FT-818", ("FM",), None))
@@ -224,7 +207,8 @@ class ChooseTest(unittest.TestCase):
             self.assertIn(words, line)
 
     def test_config_mistakes_are_config_errors(self):
-        for settings, words in (({"model": "TM-V71"}, "TM-V71(A)"), ({"model": "ID-5100"}, "switches bands"),
+        for settings, words in (({"model": "TM-V71"}, "TM-V71(A)"),
+                                ({"model": "ID-5100"}, "selects the other band and back"),
                                 ({"model": "FT-818", "civ_address": 0x8C}, "civ_address")):
             with self.assertRaisesRegex(ConfigError, re.escape(words)):
                 choose.radio(self.config(**settings))
@@ -239,86 +223,42 @@ class ChooseTest(unittest.TestCase):
 
 
 class TuneTest(unittest.TestCase):
-    def test_b_gets_the_repeater_and_a_is_left_alone(self):
-        bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        drive(bench.driver(ID_52), tune(FM_TONE))
-        after = bench.state
-        got = after["bands"]["Sub"]
-        self.assertEqual({k: got[k] for k in ("freq", "mode", "shift", "offset", "ctcss", "TONE", "TSQL")},
-                         {"freq": 147_320_000, "mode": "FM", "shift": "+", "offset": 600_000, "ctcss": 1000,
-                          "TONE": 1, "TSQL": 0})
-        self.assertEqual((after["selected"], after["bands"]["Main"]), ("Main", CALLING))
-        self.assertEqual(bench.written_to("Main"), [])
-
-    def test_two_tunes_in_a_row_land_on_the_chosen_band_whichever_one_youre_on(self):
-        """On a radio that can't say which band is selected, and on one that can."""
-        bands = (band(146_520_000, TONE=1, ctcss=770), dict(DSTAR_BAND))
-        for number, names, reports in ((ID_52, ("Main", "Sub"), False), (TM_V71, ("VFOA", "VFOB"), True)):
-            for tunes, tuned, other in ((Which.SUB, names[1], names[0]), (Which.MAIN, names[0], names[1])):
-                for on in names:
-                    before = radio(*bands, names=names, selected=on, reports_band=reports)
-                    bench = Bench(self, before)
-                    drive(bench.driver(number, tunes), tune(FM_TONE, MINUS))
-                    after, case = bench.state, (number, tunes, on)
-                    self.assertEqual((after["bands"][tuned]["freq"], after["bands"][tuned]["ctcss"]), (146_940_000, 1035), case)
-                    self.assertEqual(after["bands"][other], before["bands"][other], case)
-                    self.assertEqual(bench.written_to(other), [], case)
-                    self.assertEqual(after["selected"], on, case)
-
-    def test_bands_set_alike_leave_you_where_your_frequency_still_is(self):
-        for tunes, tuned, other in ((Which.SUB, "Sub", "Main"), (Which.MAIN, "Main", "Sub")):
-            for on in ("Main", "Sub"):
-                bench = Bench(self, radio(CALLING, dict(CALLING), selected=on))
-                drive(bench.driver(ID_52, tunes), tune(FM_TONE))
-                after = bench.state
-                self.assertEqual((after["selected"], after["bands"][other]), (other, CALLING), (tunes, on))
-                self.assertEqual((after["bands"][tuned]["freq"], bench.written_to(other)), (147_320_000, []))
-
-    def test_bands_set_alike_are_no_puzzle_to_a_radio_that_reports_its_band(self):
-        for on in ("VFOA", "VFOB"):
-            bench = Bench(self, radio(CALLING, dict(CALLING), names=("VFOA", "VFOB"), selected=on, reports_band=True))
-            drive(bench.driver(TM_V71), tune(FM_TONE))
-            after = bench.state
-            self.assertEqual((after["selected"], after["bands"]["VFOA"], after["bands"]["VFOB"]["freq"]),
-                             (on, CALLING, 147_320_000))
-
-    def test_the_other_band_may_be_on_the_repeater_already(self):
-        bench = Bench(self, radio(band(147_320_000), DSTAR_BAND))
-        drive(bench.driver(ID_52), tune(FM_TONE))
-        after = bench.state
-        self.assertEqual((after["selected"], after["bands"]["Main"]), ("Main", band(147_320_000)))
-        self.assertEqual((after["bands"]["Sub"]["freq"], after["bands"]["Sub"]["TONE"]), (147_320_000, 1))
-
-    def test_only_if_there_leaves_a_band_thats_been_moved(self):
+    def test_putting_a_repeater_back_needs_the_band_still_on_it(self):
         async def scenario(driver):
             await driver.tune(FM_TONE)
-            bench.change_band("Main", TONE=0)
+            bench.change_band("Sub", TONE=0)        # as a radio switched off and on can
             await driver.tune(FM_TONE, only_if_there=True)
-            again = bench.state["bands"]["Main"]["TONE"]
-            bench.change_band("Main", freq=146_460_000)
+            again = bench.state["bands"]["Sub"]["TONE"]
+            bench.change(selected="Main")
+            with self.assertRaises(MovedOff):
+                await driver.tune(FM_TONE, only_if_there=True)
+            bench.change(selected="Sub")
+            bench.change_band("Sub", freq=146_460_000)
             with self.assertRaises(MovedOff):
                 await driver.tune(FM_TONE, only_if_there=True)
             return again
 
         bench = Bench(self, radio(CALLING, DSTAR_BAND, selected="Sub"))
-        self.assertEqual(drive(bench.driver(ID_52, Which.MAIN), scenario), 1)
-        self.assertEqual((bench.state["bands"]["Main"]["freq"], bench.state["selected"]), (146_460_000, "Sub"))
+        self.assertEqual(drive(bench.driver(ID_52), scenario), 1)
+        self.assertEqual((bench.state["bands"]["Sub"]["freq"], bench.state["bands"]["Main"]), (146_460_000, CALLING))
+        self.assertEqual(bench.written_to("Main"), [])
 
-    def test_one_receiver_has_its_channel_tuned_without_choosing_a_band(self):
+    def test_settings_a_radio_cant_report_are_set_without_checking(self):
         unread = ["get_rptr_shift", "get_rptr_offs", "get_ctcss_tone", "get_dcs_code", "get_func"]
-        bench = Bench(self, radio(CALLING, band(7_000_000), names=("VFOA", "VFOB"), reports_band=True, cannot=unread))
+        bench = Bench(self, radio(CALLING, names=("VFOA", "VFOB"), cannot=unread))
         with self.assertLogs("scout.radio.hamlib", logging.INFO) as logs:
             drive(bench.driver(FT_818), tune(FM_TONE))
         got = bench.state["bands"]["VFOA"]
         self.assertEqual((got["freq"], got["shift"], got["offset"], got["ctcss"], got["TONE"]),
                          (147_320_000, "+", 600_000, 1000, 1))
-        self.assertEqual([line for _, line in bench.sent if line[1] in "rocduV"], [])
+        self.assertEqual([line for _, line in bench.sent if line[1] in "rocdu"], [])
         self.assertTrue(any("without checking" in line and "offset" in line for line in logs.output), logs.output)
 
     def test_every_kind_of_repeater(self):
-        bench = Bench(self, radio(CALLING, DSTAR_BAND))
+        bench = Bench(self, radio(CALLING, DSTAR_BAND, selected="Sub"))
         for request, want in (
-                (NARROW, {"freq": 444_500_000, "shift": "+", "offset": 5_000_000, "ctcss": 1365, "TONE": 1}),
+                (NARROW, {"freq": 444_500_000, "mode": "FM", "shift": "+", "offset": 5_000_000, "ctcss": 1365,
+                          "TONE": 1, "TSQL": 0}),
                 (MINUS, {"freq": 146_940_000, "shift": "-", "offset": 600_000, "ctcss": 1035, "TONE": 1}),
                 (NO_TONE, {"freq": 146_960_000, "shift": "None", "TONE": 0, "TSQL": 0, "CSQL": 0}),
                 (DCS, {"freq": 444_500_000, "dcs": 23, "CSQL": 1, "TONE": 0})):
@@ -327,9 +267,9 @@ class TuneTest(unittest.TestCase):
             self.assertEqual({k: got[k] for k in want}, want)
 
     def test_narrow_fm_is_its_own_mode_where_hamlib_has_one(self):
-        bench = Bench(self, radio(CALLING, band(446_000_000), names=("VFOA", "VFOB"), reports_band=True))
+        bench = Bench(self, radio(CALLING, band(446_000_000), names=("VFOA", "VFOB")))
         drive(bench.driver(TM_V71), tune(NARROW))
-        self.assertEqual(bench.state["bands"]["VFOB"]["mode"], "FMN")
+        self.assertEqual(bench.state["bands"]["VFOA"]["mode"], "FMN")
 
     def test_the_operators_baud_and_address_reach_hamlib_and_nothing_else_does(self):
         bench = Bench(self, radio(CALLING, DSTAR_BAND))
@@ -345,53 +285,37 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(bench.written_to("Main") + bench.written_to("Sub"), [])
 
     def test_while_transmitting(self):
-        for tunes in Which:
-            state = radio(CALLING, DSTAR_BAND, ptt=1)
-            bench = Bench(self, state)
-            self.assertEqual(drive(bench.driver(ID_52, tunes), refused(FM_TONE, RadioBusy)).reason, "transmitting")
-            self.assert_untouched(bench, state)
-            self.assertEqual([line for _, line in bench.sent if line.startswith("+V")], [])
+        state = radio(CALLING, DSTAR_BAND, ptt=1)
+        bench = Bench(self, state)
+        self.assertEqual(drive(bench.driver(ID_52), refused(FM_TONE, RadioBusy)).reason, "transmitting")
+        self.assert_untouched(bench, state)
 
-    def test_while_the_band_about_to_be_tuned_receives(self):
-        for tunes, busy in ((Which.SUB, "Sub"), (Which.MAIN, "Main")):
-            state = radio(dict(CALLING), dict(DSTAR_BAND))
-            state["bands"][busy]["squelch"] = 1
-            bench = Bench(self, state)
-            self.assertEqual(drive(bench.driver(ID_52, tunes), refused(FM_TONE, RadioBusy)).reason, "band busy")
-            self.assert_untouched(bench, state)
-
-    def test_a_signal_on_the_other_band_doesnt_matter(self):
-        for tunes, busy, tuned in ((Which.SUB, "Main", "Sub"), (Which.MAIN, "Sub", "Main")):
-            state = radio(dict(CALLING), dict(DSTAR_BAND))
-            state["bands"][busy]["squelch"] = 1
-            bench = Bench(self, state)
-            drive(bench.driver(ID_52, tunes), tune(FM_TONE))
-            self.assertEqual(bench.state["bands"][tuned]["freq"], 147_320_000)
+    def test_while_the_band_receives(self):
+        state = radio(band(146_520_000, squelch=1), DSTAR_BAND)
+        bench = Bench(self, state)
+        self.assertEqual(drive(bench.driver(ID_52), refused(FM_TONE, RadioBusy)).reason, "band busy")
+        self.assert_untouched(bench, state)
 
     def test_a_tone_the_radio_cant_send_is_refused_before_anything_is_written(self):
         for number, request, words in ((TM_V71, DCS, "DCS 023"),
                                        (TM_V71, replace(FM_TONE, tone=Ctcss(159.8)), "159.8"),
                                        (ID_52, DCS, "DCS")):
             names = ("VFOA", "VFOB") if number == TM_V71 else ("Main", "Sub")
-            bench = Bench(self, radio(CALLING, band(446_000_000), names=names, reports_band=number == TM_V71,
-                                      refuses=["get_func CSQL"]))
+            bench = Bench(self, radio(CALLING, band(446_000_000), names=names, refuses=["get_func CSQL"]))
             before = bench.state
             self.assertIn(words, str(drive(bench.driver(number), refused(request))))
-            after = bench.state
-            self.assertEqual((after["bands"], after["selected"]), (before["bands"], before["selected"]))
+            self.assert_untouched(bench, before)
 
     def test_a_setting_that_reads_back_wrong(self):
         for command, words in (("set_rptr_offs", "get_rptr_offs"), ("set_mode", "get_mode"),
                                ("set_func", "get_func TONE")):
-            bench = Bench(self, radio(CALLING, band(446_000_000, mode="AM", offset=5_000_000), ignores=[command]))
+            bench = Bench(self, radio(band(446_000_000, mode="AM", offset=5_000_000), ignores=[command]))
             self.assertIn(words, str(drive(bench.driver(ID_52), refused(FM_TONE))))
-            self.assertEqual((bench.state["selected"], bench.state["bands"]["Main"]), ("Main", CALLING))
 
-    def test_a_refused_write_still_gives_your_band_back(self):
-        bench = Bench(self, radio(CALLING, DSTAR_BAND, refuses=["set_ctcss_tone"]))
-        drive(bench.driver(ID_52), refused(FM_TONE))
-        self.assertEqual((bench.state["selected"], bench.state["bands"]["Main"]), ("Main", CALLING))
-        self.assertEqual(bench.written_to("Main"), [])
+    def test_a_write_the_radio_refuses(self):
+        bench = Bench(self, radio(CALLING, refuses=["set_ctcss_tone"]))
+        self.assertIn("set_ctcss_tone", str(drive(bench.driver(ID_52), refused(FM_TONE))))
+
 
 class TransmitReportTest(unittest.TestCase):
     """Whether a radio can say it's transmitting decides whether silence about it blocks."""
@@ -407,8 +331,7 @@ class TransmitReportTest(unittest.TestCase):
         return result, [line for line in logs.output if "transmitting" in line]
 
     def test_one_that_cant_is_still_tuned_and_the_limit_is_logged_once(self):
-        bench = Bench(self, radio(CALLING, band(446_000_000), names=("VFOA", "VFOB"), reports_band=True,
-                                  cannot=["get_ptt"]))
+        bench = Bench(self, radio(CALLING, band(446_000_000), names=("VFOA", "VFOB"), cannot=["get_ptt"]))
         (outcome, _), told = self.controlled(bench, TM_V71)
         self.assertEqual((outcome, len(told)), (Outcome.TUNED, 1))
 
@@ -421,7 +344,7 @@ class TransmitReportTest(unittest.TestCase):
         bench = Bench(self, radio(CALLING, DSTAR_BAND, refuses=["get_ptt"]))
         (outcome, blocked), told = self.controlled(bench, ID_52)
         self.assertEqual((outcome, blocked, told), (None, "radio state unknown", []))
-        self.assertEqual(bench.written_to("Sub"), [])
+        self.assertEqual(bench.written_to("Main") + bench.written_to("Sub"), [])
 
 
 class LinkTest(unittest.TestCase):
@@ -469,7 +392,6 @@ class LinkTest(unittest.TestCase):
         self.assertIsNotNone(self.process.returncode)
 
     def test_after_a_link_lost_mid_tune_the_next_tune_still_lands_right(self):
-        """The radio comes back on whichever band the lost tune had selected."""
         async def scenario(driver):
             with self.assertRaises(RadioError):
                 await driver.tune(FM_TONE)
@@ -477,33 +399,13 @@ class LinkTest(unittest.TestCase):
             await until(driver)
             await driver.tune(FM_TONE)
 
-        for on in ("Main", "Sub"):
-            for silent_from in ("set_freq", "set_func", "set_vfo"):
-                bench = Bench(self, radio(CALLING, DSTAR_BAND, selected=on, silent_from=silent_from))
-                drive(bench.driver(ID_52), scenario)
-                after, case = bench.state, (on, silent_from)
-                self.assertEqual((after["selected"], after["bands"]["Main"]), (on, CALLING), case)
-                self.assertEqual((after["bands"]["Sub"]["freq"], after["bands"]["Sub"]["TONE"]), (147_320_000, 1), case)
-                self.assertEqual(bench.written_to("Main"), [], case)
+        for silent_from in ("set_freq", "set_func"):
+            bench = Bench(self, radio(CALLING, silent_from=silent_from))
+            drive(bench.driver(ID_52), scenario)
+            got = bench.state["bands"]["Main"]
+            self.assertEqual((got["freq"], got["TONE"]), (147_320_000, 1), silent_from)
 
-    def test_your_selection_is_given_back_as_soon_as_the_link_returns(self):
-        async def scenario(driver):
-            with self.assertRaises(RadioError):
-                await driver.tune(FM_TONE)
-            bench.change(answering=True, silent_from=None, ptt=1)
-            while not (await driver.poll()).transmitting:
-                await asyncio.sleep(0.02)
-            talking = bench.state["selected"]
-            bench.change(ptt=0)
-            await driver.poll()
-            return talking, bench.state["selected"]
-
-        for on in ("Main", "Sub"):
-            bench = Bench(self, radio(CALLING, DSTAR_BAND, selected=on, silent_from="set_rptr_shift"))
-            self.assertEqual(drive(bench.driver(ID_52), scenario), ("Sub", on))
-            self.assertEqual(bench.written_to("Main"), [])
-
-    def test_a_radio_switched_off_and_on_gets_its_tone_back(self):
+    def test_a_radio_switched_off_and_on_gets_its_tone_back_if_its_still_on_the_repeater(self):
         async def scenario(driver):
             supervisor, controller = ModeSupervisor(driver), SubBandController(driver)
             modes = []
@@ -524,48 +426,52 @@ class LinkTest(unittest.TestCase):
             bench.change(answering=False)
             for now in range(1, 9):
                 await step(now)
-            bench.change_band("Sub", TONE=0)       # as the ID-52 does: the rest survived
+            meanwhile()
             bench.change(answering=True)
             await until(driver)
             for now in range(9, 12):
                 await step(now)
             return modes
 
-        bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        modes = drive(bench.driver(ID_52), scenario)
-        self.assertEqual(modes, [Mode.FULL, Mode.COLLECT, Mode.FULL])
-        self.assertEqual((bench.state["bands"]["Sub"]["TONE"], bench.state["bands"]["Main"]), (1, CALLING))
-        self.assertEqual(bench.written_to("Main"), [])
+        for meanwhile, selected, tone in ((lambda: bench.change_band("Sub", TONE=0), "Sub", 1),
+                                          (lambda: bench.change(selected="Main"), "Main", 1)):
+            bench = Bench(self, radio(CALLING, DSTAR_BAND, selected="Sub"))
+            modes = drive(bench.driver(ID_52), scenario)
+            self.assertEqual(modes, [Mode.FULL, Mode.COLLECT, Mode.FULL])
+            after = bench.state
+            self.assertEqual((after["selected"], after["bands"]["Sub"]["TONE"], after["bands"]["Main"]),
+                             (selected, tone, CALLING))
+            self.assertEqual(bench.written_to("Main"), [])
 
 
 class SafetyTest(unittest.TestCase):
     """The anti-probes."""
 
-    FORBIDDEN = {"T", "b", "w", "W", "G", "g", "E", "H", "set_ptt", "send_morse", "send_voice_mem", "send_dtmf",
-                 "send_cmd", "send_cmd_rx", "send_raw", "set_powerstat", "vfo_op", "set_vfo_opt", "set_channel", "set_mem", "reset"}
+    FORBIDDEN = {"T", "b", "w", "W", "G", "g", "E", "H", "V", "S", "set_ptt", "send_morse", "send_voice_mem",
+                 "send_dtmf", "send_cmd", "send_cmd_rx", "send_raw", "set_powerstat", "set_vfo", "set_split_vfo",
+                 "vfo_op", "set_vfo_opt", "set_channel", "set_mem", "reset"}
 
-    def test_the_command_list_has_nothing_that_transmits_or_switches_the_radio(self):
+    def test_the_command_list_has_nothing_that_transmits_selects_a_band_or_switches_the_radio(self):
         for command in Command:
             self.assertFalse({part.lstrip("\\") for part in command.value} & self.FORBIDDEN, command)
 
     def test_nothing_off_the_list_is_ever_sent(self):
         allowed = {c.value[0] for c in Command}
-        for number, names in ((ID_52, ("Main", "Sub")), (TM_V71, ("VFOA", "VFOB")), (FT_818, ("VFOA", "VFOB"))):
-            for tunes in Which:
-                bench = Bench(self, radio(CALLING, DSTAR_BAND, names=names, reports_band=number != ID_52))
+        for number in (ID_52, TM_V71, FT_818):
+            bench = Bench(self, radio(CALLING, DSTAR_BAND))
 
-                async def scenario(driver):
-                    for request in EVERY_KIND:
-                        try:
-                            await driver.tune(request)
-                        except (RadioError, ValueError):
-                            pass
-                        await driver.poll()
-                drive(bench.driver(number, tunes), scenario)
-                self.assertGreater(len(bench.sent), 20)
-                for _, line in bench.sent:
-                    self.assertTrue(line.startswith("+"), line)
-                    self.assertIn(line[1:].split()[0], allowed, line)
+            async def scenario(driver):
+                for request in EVERY_KIND:
+                    try:
+                        await driver.tune(request)
+                    except (RadioError, ValueError):
+                        pass
+                    await driver.poll()
+            drive(bench.driver(number), scenario)
+            self.assertGreater(len(bench.sent), 20)
+            for _, line in bench.sent:
+                self.assertTrue(line.startswith("+"), line)
+                self.assertIn(line[1:].split()[0], allowed, line)
 
     def test_free_text_never_reaches_rigctld(self):
         async def scenario(driver):
@@ -593,9 +499,11 @@ def real_hamlib() -> bool:
 class RealHamlibTest(unittest.TestCase):
     """The same driver on the real library."""
 
-    def driver(self, model: str, device: str, tunes: Which = Which.SUB) -> HamlibDriver:
+    BANDS = {"Main": Band(146_520_000, tone=1, ctcss_hz=77.0), "Sub": Band(446_000_000, mode="DV", tone=2)}
+
+    def driver(self, model: str, device: str) -> HamlibDriver:
         hamlib_bin = Config().paths.hamlib_bin
-        return HamlibDriver(models.look_up(hamlib_bin, model), models.program(hamlib_bin, "rigctld"), device, tunes)
+        return HamlibDriver(models.look_up(hamlib_bin, model), models.program(hamlib_bin, "rigctld"), device)
 
     def test_hamlibs_own_simulated_radio(self):
         async def scenario(driver):
@@ -604,41 +512,57 @@ class RealHamlibTest(unittest.TestCase):
                     await driver.tune(request)
                 except RadioBusy:              # it says its squelch is open every second time it's asked
                     await driver.tune(request)
-            return int((await driver._ask(Command.GET_FREQ))[0])       # the band you're on
+            return int((await driver._ask(Command.GET_FREQ))[0])
 
-        for tunes, yours in ((Which.SUB, 145_000_000), (Which.MAIN, 146_960_000)):      # it starts on Main
-            self.assertEqual(drive(self.driver("Dummy", "/dev/null", tunes), scenario), yours)
+        self.assertEqual(drive(self.driver("Dummy", "/dev/null"), scenario), 146_960_000)
 
     def test_icoms_by_model_name_alone(self):
         """The CI-V simulator at three radios' addresses, by what reached each band."""
-        bands = {"Main": Band(146_520_000, tone=1, ctcss_hz=77.0), "Sub": Band(446_000_000, mode="DV", tone=2)}
-
-        async def go(model, address, tunes, on):
-            async with CivSimulator(address=address, echo=False, bands=copy.deepcopy(bands)) as sim:
-                driver = self.driver(model, sim.path, tunes)
+        async def go(model, address, on):
+            async with CivSimulator(address=address, echo=False, bands=copy.deepcopy(self.BANDS)) as sim:
+                driver = self.driver(model, sim.path)
                 got = {}
                 try:
                     await until(driver)
                     sim.selected = on      # only now: Hamlib selects Main itself when it opens some radios
+                    opened = len(sim.log)
                     for name, request in (("tone", FM_TONE), ("narrow", NARROW), ("none", NO_TONE)):
                         await driver.tune(request)
-                        b = sim.bands[tunes.value]
+                        b = sim.bands[on]
                         got[name] = (b.hz, b.mode, b.duplex, b.offset_hz, b.tone, b.ctcss_hz)
                 finally:
                     await driver.close()
-                return got, sim
+                return got, sim, opened
 
         for model, address in (("ID-52A/E PLUS", 0xB4), ("IC-2730", 0x90), ("ID-4100", 0x9A)):
-            for tunes in Which:
-                for on in ("Main", "Sub"):
-                    got, sim = asyncio.run(go(model, address, tunes, on))
-                    self.assertEqual(got, {"tone": (147_320_000, "FM", "DUP+", 600_000, 1, 100.0),
-                                           "narrow": (444_500_000, "FM-N", "DUP+", 5_000_000, 1, 136.5),
-                                           "none": (146_960_000, "FM", "simplex", 600_000, 0, 136.5)}, (model, tunes, on))
-                    other = tunes.other.value
-                    self.assertEqual((sim.selected, sim.bands[other], sim.transmitting), (on, bands[other], False))
-                    self.assertEqual([r.payload for r in sim.log if r.kind == "write" and r.selected == other], [])
-                    self.assertFalse([r for r in sim.log if r.payload.startswith(b"\x1c\x00") and len(r.payload) > 2])
+            for on, other in (("Main", "Sub"), ("Sub", "Main")):
+                got, sim, opened = asyncio.run(go(model, address, on))
+                self.assertEqual(got, {"tone": (147_320_000, "FM", "DUP+", 600_000, 1, 100.0),
+                                       "narrow": (444_500_000, "FM-N", "DUP+", 5_000_000, 1, 136.5),
+                                       "none": (146_960_000, "FM", "simplex", 600_000, 0, 136.5)}, (model, on))
+                self.assertEqual((sim.selected, sim.bands[other], sim.transmitting), (on, self.BANDS[other], False))
+                self.assertEqual([r.payload for r in sim.log if r.kind == "write" and r.selected == other], [])
+                self.assertEqual([r.payload for r in sim.log[opened:] if r.payload[:1] == b"\x07"], [], (model, on))
+                self.assertFalse([r for r in sim.log if r.payload.startswith(b"\x1c\x00") and len(r.payload) > 2])
+
+    def test_the_id_5100_is_refused_because_hamlib_selects_bands_to_set_its_frequency(self):
+        """scout.radio.choose refuses it for this. If this fails, Hamlib has changed: try it again."""
+        async def go():
+            async with CivSimulator(address=0x8C, bands=copy.deepcopy(self.BANDS)) as sim:
+                rig = await Rigctld.start(models.program(Config().paths.hamlib_bin, "rigctld"), "-m", "3071",
+                                          "-r", sim.path)
+                try:
+                    await rig.ask(Command.SET_CACHE, 0, timeout=8)
+                    sim.selected = "Main"
+                    opened = len(sim.log)
+                    await rig.ask(Command.SET_FREQ, 147_320_000, timeout=8)
+                    return {r.payload for r in sim.log[opened:]}, sim.selected
+                finally:
+                    await rig.close()
+
+        sent, selected = asyncio.run(go())
+        self.assertLessEqual({b"\x07\xd0", b"\x07\xd1"}, sent)
+        self.assertEqual(selected, "Sub")
 
 
 if __name__ == "__main__":
