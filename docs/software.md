@@ -76,10 +76,10 @@ The tests use made-up repeaters only, and no RepeaterBook data lives in the repo
 ## Exporting to the radio
 
 ```bash
-python3 -m scout.export_radio --out /path/to/sd-card
+python3 -m scout.export --out repeaters.csv
 ```
 
-This writes the repeaters Repeater Scout has confirmed as an ID-5100A memory-channel file and a repeater list for its DR Near Repeater search.
+This writes the FM repeaters Repeater Scout has confirmed, and hasn't found silent, as a [CHIRP](https://chirpmyradio.com) CSV file. Open it in CHIRP, copy its memories into your radio's, and upload them. Each memory is named by the repeater's callsign, with its place in the comment, and carries its listed tone. D-STAR repeaters aren't included, because CHIRP doesn't read D-STAR routing from a CSV file.
 
 ## After a drive
 
