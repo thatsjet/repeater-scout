@@ -7,7 +7,6 @@ const TUNING_POLL_MS = 500;      // while a tune is under way, so its end shows 
 const TUNED_SHOW_MS = 2000;      // how long the card says it's tuned before it closes
 const TUNE_GIVE_UP_MS = 15000;   // a tune takes about 2 s, so by then something is wrong
 const LINK_LOST_MS = 10000;
-const LIST_REDRAW_MS = 900;      // with a render every 500 ms, the list is redrawn once a second
 const MAX_ZOOM = 12;  // the offline map's most detailed zoom
 const TILE = 512;     // MapLibre's zoom 0 is one 512 px tile, so its zoom and fit() agree
 const PAD = { top: 64, right: 90, bottom: 44, left: 90 };  // room for the logo, the labels and the credit
@@ -37,7 +36,7 @@ let camera = null;      // { x, y, scale }: the last view, in web mercator world
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let selectedId = null;  // the repeater whose details are showing
 let openedAt = -Infinity;  // when they opened
-let listDrawnAt = null; // when the list was last redrawn; null redraws it at once
+let listDrawn = null;   // what the list shows, so it's redrawn only when that changes
 let listHeld = false;   // a finger is on the list, which then isn't redrawn: a tap on a replaced row would be lost
 let tuneNote = null;    // { id, text }: what the last Tune press on that repeater came to
 let tuning = null;      // { id, since, doneAt }: the Tune press the card is still following
@@ -68,7 +67,7 @@ function render() {
   renderStatus(v);
   renderMap(v);
   renderDetail(v);
-  renderList(v, now);
+  renderList(v);
 }
 
 // Only what's wrong: a good GPS fix and a working map say nothing, and the red card says there's no position.
@@ -210,9 +209,10 @@ function sites(targets, at) {
 }
 
 // The proposal, big, then the other repeaters ahead, nearest first.
-function renderList(v, now) {
-  if (listHeld || (listDrawnAt !== null && now - listDrawnAt < LIST_REDRAW_MS)) return;
-  listDrawnAt = now;
+function renderList(v) {
+  const shows = JSON.stringify([v.waiting, v.noPosition, v.targets]);
+  if (listHeld || shows === listDrawn) return;
+  listDrawn = shows;
   const proposal = v.noPosition ? undefined : v.targets.find((t) => t.proposed);
   $("next").hidden = !proposal;
   if (proposal) {
@@ -385,9 +385,7 @@ async function poll() {
     const timeout = AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined;
     const res = await fetch("api/state", { cache: "no-store", signal: timeout });
     if (res.ok) {
-      const state = await res.json();
-      if (!latest) listDrawnAt = null;   // the first rows don't wait
-      latest = state;
+      latest = await res.json();
       receivedAt = performance.now();
     }
   } catch {

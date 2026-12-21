@@ -586,16 +586,20 @@ class PageRenderTest(unittest.TestCase):
         """A row replaced under a finger would never be clicked."""
         press = "document.querySelector('.row').dispatchEvent(new PointerEvent('{}', {{bubbles: true}}));"
         mark = "document.querySelector('.row').title = 'same row';"
-        held = self.act(press.format("pointerdown") + mark)
+        going_stale = proposing(fix_age_s=29.5)   # half a second after the page has it, every distance becomes "—"
+        held = self.act(press.format("pointerdown") + mark, going_stale)
         self.assertIn('title="same row"', held)
-        self.assertNotIn('title="same row"', self.act(press.format("pointerdown") + mark + press.format("pointerup")))
+        lifted = self.act(press.format("pointerdown") + mark + press.format("pointerup"), going_stale)
+        self.assertNotIn('title="same row"', lifted)
 
-    def test_the_list_is_redrawn_about_once_a_second(self):
+    def test_an_unchanged_list_is_drawn_once(self):
         count = """
             let drawn = 0;
+            document.title = "0 redraws";
             new MutationObserver(() => { drawn += 1; document.title = `${drawn} redraws`; }).observe($("targets"), {childList: true});"""
-        redraws = int(re.search(r"<title>(\d+) redraws</title>", self.act(count))[1])
-        self.assertIn(redraws, range(2, 7))          # in the 5 s of the page's time, less the start
+        dom = self.act(count)
+        self.assertIn("<title>0 redraws</title>", dom)   # in the 5 s of the page's time after the first rows
+        self.assertEqual(dom.count('class="row"'), 3)
 
     def test_a_town_and_its_site_get_a_line_each(self):
         dom = self.render(replace(proposing(), targets_ahead=(replace(TARGETS[0], name="Testville - Sample Butte"),)))
