@@ -3,8 +3,8 @@
 # Run it on the Pi from the repo's pi/ folder:  sudo ./scout-install.sh
 # It installs rtl_tcp and Repeater Scout as systemd services, lets the
 # service's user power the Pi off at the end of a drive (a polkit rule), and
-# writes a starter config file if there isn't one. Build guide step 3 must
-# have run first (rtl-sdr, gpsd, chrony).
+# writes a starter config file if there isn't one. Run sdr-gps-setup.sh
+# first (rtl-sdr, gpsd, chrony).
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID -eq 0 ]] || { echo "Run it with sudo." >&2; exit 1; }

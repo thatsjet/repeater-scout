@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build guide step 1, "Keep the NVMe from freezing": applies all four changes to a
-# Pi 5 and reboots. Safe to run again. Run it on the Pi from the folder that holds
+# Keeps a Pi 5's NVMe from freezing: applies the four changes below and
+# reboots. Safe to run again. Run it on the Pi from the folder that holds
 # nvme-io-watchdog.sh and nvme-io-watchdog.service:  sudo ./nvme-hardening.sh
 set -euo pipefail
 cd "$(dirname "$0")"

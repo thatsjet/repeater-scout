@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build guide step 3: SDR and GPS software, the TV-tuner driver blacklist,
+# SDR and GPS software, the TV-tuner driver blacklist,
 # gpsd on the GPS dongle's stable path (and handed the dongle whenever it's
 # plugged in), and chrony taking time from gpsd.
 # Safe to run again.
@@ -49,7 +49,7 @@ udevadm control --reload
 udevadm trigger --subsystem-match=usb
 
 cat > /etc/default/gpsd <<EOF
-# Written by sdr-gps-setup.sh (repeater-scout build guide step 3).
+# Written by Repeater Scout's pi/sdr-gps-setup.sh.
 DEVICES="$gps"
 GPSD_OPTIONS="-n"
 USBAUTO="false"
@@ -67,7 +67,7 @@ if [[ -z $serial ]]; then
   exit 1
 fi
 cat > /etc/systemd/system/scout-gps-plugged.service <<EOF
-# Written by sdr-gps-setup.sh (repeater-scout build guide step 3).
+# Written by Repeater Scout's pi/sdr-gps-setup.sh.
 [Unit]
 Description=Hand the GPS to gpsd when it's plugged in
 Requires=gpsd.socket
@@ -79,7 +79,7 @@ Environment=GPSD_SOCKET=/run/gpsd.sock
 ExecStart=/usr/sbin/gpsdctl add $gps
 EOF
 cat > /etc/udev/rules.d/61-scout-gps.rules <<EOF
-# Written by sdr-gps-setup.sh (repeater-scout build guide step 3).
+# Written by Repeater Scout's pi/sdr-gps-setup.sh.
 ACTION=="add", SUBSYSTEM=="tty", ENV{ID_SERIAL}=="$serial", ENV{ID_USB_INTERFACE_NUM}=="$iface", TAG+="systemd", ENV{SYSTEMD_WANTS}+="scout-gps-plugged.service"
 EOF
 systemctl daemon-reload
