@@ -31,8 +31,8 @@ const WATER = "#13212e";
 const $ = (id) => document.getElementById(id);
 let latest = null;      // the last /api/state body
 let receivedAt = performance.now();  // when it arrived, or the page started
-let mapMode = "pending";
 let basemap = null;     // the MapLibre map when there's an offline map file
+let noMap = false;      // there's no map file, or MapLibre can't run here
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
 let selectedId = null;  // the repeater whose details are showing
@@ -73,7 +73,7 @@ function render() {
 
 // Only what's wrong: a good GPS fix and a working map say nothing, and the red card says there's no position.
 function renderStatus(v) {
-  const text = v.waiting ? "Connecting" : v.noPosition ? "" : v.bench ? "Bench" : mapMode === "none" ? "No map" : "";
+  const text = v.waiting ? "Connecting" : v.noPosition ? "" : v.bench ? "Bench" : noMap ? "No map" : "";
   $("status").textContent = text;
   $("status").hidden = !text;
 }
@@ -250,10 +250,6 @@ function toneText(t) {
   return t.tone.startsWith("D") ? `DCS ${t.tone.slice(1)}` : t.tone;
 }
 
-function heardText(iso) {
-  return iso ? `heard ${shortDate(iso)}` : "never heard";
-}
-
 function shortDate(iso) {
   if (!iso) return "never";
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
@@ -272,7 +268,7 @@ function pin({ lead, x, y, more }, labelled) {
   dot.dataset.id = lead.listing_id;
   if (!labelled) return [dot];
   const text = (lead.output_hz / 1e6).toFixed(3) + (more ? ` +${more}` : "");
-  return [dot, mapLabel(text, kind === "unheard" ? "unheard" : kind === "proposed" ? "proposed" : "target", x, y, lead.proposed ? 16 : 12,
+  return [dot, mapLabel(text, kind === "heard" ? "target" : kind, x, y, lead.proposed ? 16 : 12,
     lead.proposed ? 0 : 1 + (lead.distance_m ?? 0) / 1e6)];
 }
 
@@ -375,15 +371,12 @@ async function startMap() {
       attributionControl: false,
       fadeDuration: 0,
     });
-    mapMode = "map";
   } catch (err) {
     console.warn("Drawing without an offline map:", err);
-    basemap = null;
     $("basemap").replaceChildren();
-    mapMode = "none";
+    noMap = true;
   }
-  $("credit").hidden = mapMode !== "map";
-  jumpedTo = null;
+  $("credit").hidden = !basemap;
   render();
 }
 
@@ -433,7 +426,7 @@ function regrip() {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest("#fit, #detail, a")) return;
+  if (e.target.closest("#fit, a")) return;
   try {
     $("map").setPointerCapture(e.pointerId);  // keeps a drag that leaves the map going
   } catch {
@@ -448,11 +441,11 @@ function onPointerMove(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, mapPoint(e));
   if (tap && !tap.moved) {
-    const [x, y] = pointers.get(tap.id) ?? tap.at;
+    const [x, y] = pointers.get(tap.id);
     if (Math.hypot(x - tap.at[0], y - tap.at[1]) < TAP_SLOP_PX) return;  // still a tap
     tap.moved = true;
   }
-  if (!gesture || !gesture.pts.length) return;
+  if (!gesture) return;
   const [a, b] = [gesture.pts, [...pointers.values()].slice(0, 2)];
   if (a.length >= 2 && b.length >= 2) {
     const mid = (p) => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
@@ -502,7 +495,8 @@ function renderDetail(v) {
   const where = v.position ? placeText(v.position, t) : null;
   const near = v.nearby.find((x) => x.listing_id === selectedId);
   const times = near?.heard && near.times_heard ? `, ${near.times_heard} ${near.times_heard === 1 ? "time" : "times"} in all` : "";
-  const heard = (near?.heard_now ? "heard since scout started" : heardText(t.last_heard)) + times;
+  const lastHeard = t.last_heard ? `heard ${shortDate(t.last_heard)}` : "never heard";
+  const heard = (near?.heard_now ? "heard since scout started" : lastHeard) + times;
   $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
   $("detail-sub").textContent = subText(v, t.listing_id);
   const mine = tuning !== null && tuning.id === t.listing_id;
