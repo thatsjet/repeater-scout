@@ -290,6 +290,14 @@ class StepTest(unittest.TestCase):
         first, again = radio.commands
         self.assertEqual(again, first)
 
+    def test_two_picks_in_one_step_tune_only_the_last(self):
+        core, radio = self.full_core()
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0)
+        out = asyncio.run(core.step(0.0, Inputs(fix=near_a, tune_ids=[A.id, B.id], radio_state=QUIET_RADIO,
+                                                mode=Mode.FULL)))
+        self.assertEqual([request.output_hz for _, request in radio.commands], [B.output_hz])
+        self.assertEqual(out.state.tune.target.listing_id, B.id)
+
     def test_the_state_names_the_band_scout_tunes(self):
         core, radio = self.full_core()
         self.assertEqual(self.pick(core, B.id).state.band, "B")

@@ -77,7 +77,7 @@ class ScoutCore:
         self._last_heard: dict[int, float] = {}
         self._tuned: Tune | None = None
         self._tuned_until = 0.0
-        self._pending: Tune | None = None
+        self._pending: Tune | None = None         # the last pick, shown while the controller holds it
         self._pending_since = 0.0
         self._blind_since: str | None = None
         self._blind_reason = "clipping"
@@ -119,19 +119,13 @@ class ScoutCore:
 
         self.subband.observe(inp.radio_state, now)    # before any tune, so it's judged on this poll
         for listing_id in inp.tune_ids:
-            await self._tune_to(now, inp, listing_id)
-
-        outcome = await self.subband.tick(now)
-        if outcome is Outcome.TUNED:
-            self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
-        elif outcome is Outcome.FAILED:
-            self._pending = None
+            self._pick(now, inp, listing_id)
+        if await self.subband.tick(now) is Outcome.TUNED:
+            self._tuned, self._tuned_until = self._pending, now + TUNED_SHOW_S
+        if self.subband.pending is not None and (inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S):
+            self.subband.cancel()                    # it waited too long, or the radio is gone
 
         proposal = self.proposer.tick(now, inp.fix, self.live, self.confirmed_now)
-        if self.subband.pending is not None and (
-                inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S or self._pending is None):
-            self.subband.cancel()                    # it waited too long, or the radio is gone
-            self._pending = None
 
         halt = not self._on_bench and self.drive_end.update(now, inp.fix)
         return Output(self._state(now, inp, proposal), halt)
@@ -168,9 +162,10 @@ class ScoutCore:
             self.log.record_blinded(self._blind_since, utc_now(), self._blind_reason)
             self._blind_since = None
 
-    async def _tune_to(self, now: float, inp: Inputs, listing_id: int) -> None:
-        """A repeater the operator picked on the phone view. It gets its
-        listed tone though unconfirmed, unless a decoded tone disagreed with it."""
+    def _pick(self, now: float, inp: Inputs, listing_id: int) -> None:
+        """A repeater the operator picked on the phone view, for the controller
+        to tune. It gets its listed tone though unconfirmed, unless a decoded
+        tone disagreed with it."""
         listing = self.listings.get(listing_id)
         if listing is None or inp.mode is not Mode.FULL or self.profile.mode_for(listing) is None:
             return                                   # collect mode sends nothing
@@ -185,11 +180,7 @@ class ScoutCore:
         confirmed = listing_id in self.confirmed_now or lv.confirmed
         tone = "confirmed" if sent and confirmed else "unconfirmed" if sent else "none"
         self._pending, self._pending_since = Tune(target, None, tone), now
-        outcome = await self.subband.accept(request, now)
-        if outcome is Outcome.TUNED:
-            self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
-        elif outcome is not Outcome.NOT_YET:
-            self._pending = None
+        self.subband.queue(request)
 
     def _state(self, now: float, inp: Inputs, proposal) -> ScoutState:
         if self.subband.pending is not None:

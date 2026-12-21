@@ -3,8 +3,8 @@ unless the config's accept_tunes says "A", whichever one you're on. A radio
 with one band has that one tuned. The guards apply to whichever it is.
 
 A tune from the phone view is the only thing that moves the band. The
-repeater goes on it at once unless a guard holds it back, and then it waits
-as "not yet" until the guards clear:
+repeater goes on it at the next tick unless a guard holds it back, and then
+it waits until the guards clear:
 
 - never while the band's squelch is open;
 - never within 10 s after a transmission ends, or during one;
@@ -43,8 +43,6 @@ QUIET_AFTER_TX_S = 10.0
 
 class Outcome(Enum):
     TUNED = "tuned"          # the band is on it
-    NOT_YET = "not_yet"      # waiting for the guards
-    NO_RADIO = "no_radio"    # collect mode, or the link is down: nothing sent
     FAILED = "failed"        # the radio refused or stopped answering
 
 
@@ -89,12 +87,11 @@ class SubBandController:
             return self.busy_reason or "band busy"    # the radio refused a moment ago: wait before asking again
         return None
 
-    async def accept(self, request: TuneRequest, now: float) -> Outcome:
-        """The operator asked for this repeater."""
-        if self.radio is None or self._state is None or not self._state.link_up:
-            return Outcome.NO_RADIO
-        self.pending = request
-        return await self.tick(now) or Outcome.NOT_YET
+    def queue(self, request: TuneRequest) -> None:
+        """The operator asked for this repeater, in place of any still waiting.
+        With no radio answering, nothing waits."""
+        up = self.radio is not None and self._state is not None and self._state.link_up
+        self.pending = request if up else None
 
     def cancel(self) -> None:
         """Drops a waiting retune."""

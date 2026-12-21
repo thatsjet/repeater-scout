@@ -399,7 +399,8 @@ class TransmitReportTest(unittest.TestCase):
         async def scenario(driver):
             controller = SubBandController(driver)
             controller.observe(await driver.poll(), 0)
-            return await controller.accept(FM_TONE, 0), controller.blocked(0)
+            controller.queue(FM_TONE)
+            return await controller.tick(0), controller.blocked(0)
         with self.assertLogs("scout.radio.hamlib", logging.INFO) as logs:
             result = drive(bench.driver(number), scenario)
         return result, [line for line in logs.output if "transmitting" in line]
@@ -418,7 +419,7 @@ class TransmitReportTest(unittest.TestCase):
     def test_one_that_can_but_wont_say_blocks(self):
         bench = Bench(self, radio(CALLING, DSTAR_BAND, refuses=["get_ptt"]))
         (outcome, blocked), told = self.controlled(bench, ID_52)
-        self.assertEqual((outcome, blocked, told), (Outcome.NOT_YET, "radio state unknown", []))
+        self.assertEqual((outcome, blocked, told), (None, "radio state unknown", []))
         self.assertEqual(bench.written_to("Sub"), [])
 
 
@@ -517,7 +518,8 @@ class LinkTest(unittest.TestCase):
                 await controller.tick(now)
 
             await step(0)
-            self.assertIs(await controller.accept(FM_TONE, 0), Outcome.TUNED)
+            controller.queue(FM_TONE)
+            self.assertIs(await controller.tick(0), Outcome.TUNED)
             bench.change(answering=False)
             for now in range(1, 9):
                 await step(now)

@@ -25,20 +25,32 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def ask(sub, request=REQ, now=0):
+    """The operator asks for request; what the next tick does with it."""
+    sub.queue(request)
+    return run(sub.tick(now))
+
+
 class SubBandTest(unittest.TestCase):
     def setUp(self):
         self.radio = SimulatedRadio()
         self.sub = SubBandController(self.radio)
 
-    def test_accept_tunes_at_once_when_quiet(self):
+    def test_a_tune_goes_out_at_the_next_tick_when_quiet(self):
         self.sub.observe(QUIET, 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
+        self.assertEqual(ask(self.sub), Outcome.TUNED)
         self.assertEqual(self.radio.tuned, REQ)
+
+    def test_only_the_last_of_two_asked_for_goes_out(self):
+        self.sub.observe(QUIET, 0)
+        self.sub.queue(TuneRequest(146_940_000, 146_340_000, "FM"))
+        self.assertEqual(ask(self.sub), Outcome.TUNED)
+        self.assertEqual(self.radio.commands, [("tune", REQ)])
 
     def test_never_while_squelch_is_open(self):
         self.radio.squelch_open = True
         self.sub.observe(QUIET, 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
+        self.assertIsNone(ask(self.sub))
         self.assertEqual(self.sub.blocked(0), "band busy")
         for t in range(1, 30):
             self.assertIsNone(run(self.sub.tick(t)))
@@ -48,7 +60,7 @@ class SubBandTest(unittest.TestCase):
 
     def test_never_within_10_s_after_transmitting(self):
         self.sub.observe(RadioState(True, transmitting=True), 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
+        self.assertIsNone(ask(self.sub))
         self.assertEqual(self.sub.blocked(0), "transmitting")
         self.sub.observe(QUIET, 5)
         self.assertEqual(self.sub.blocked(14.9), "just transmitted")
@@ -57,34 +69,34 @@ class SubBandTest(unittest.TestCase):
 
     def test_unknown_radio_state_never_tunes(self):
         self.sub.observe(RadioState(True, transmitting=None), 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
+        self.assertIsNone(ask(self.sub))
         self.assertEqual(self.radio.commands, [])
 
     def test_cancel_drops_a_waiting_retune(self):
         self.radio.squelch_open = True
         self.sub.observe(QUIET, 0)
-        run(self.sub.accept(REQ, 0))
+        ask(self.sub)
         self.sub.cancel()
         self.radio.squelch_open = False
         self.assertIsNone(run(self.sub.tick(10)))
         self.assertEqual(self.radio.commands, [])
 
-    def test_collect_mode_sends_nothing(self):
-        self.assertEqual(run(SubBandController(None).accept(REQ, 0)), Outcome.NO_RADIO)
+    def test_collect_mode_sends_nothing_and_keeps_nothing_waiting(self):
+        self.assertIsNone(ask(SubBandController(None)))
         sub = SubBandController(self.radio)
         sub.observe(RadioState(link_up=False), 0)
-        self.assertEqual(run(sub.accept(REQ, 0)), Outcome.NO_RADIO)
+        self.assertEqual((ask(sub), sub.pending), (None, None))
         self.assertEqual(self.radio.commands, [])
 
     def test_a_dropped_link_fails_cleanly(self):
         self.sub.observe(QUIET, 0)
         self.radio.link_up = False
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.FAILED)
+        self.assertEqual(ask(self.sub), Outcome.FAILED)
 
     def test_a_radio_that_cant_report_transmitting_still_tunes(self):
         self.radio.reports_tx = False
         self.sub.observe(RadioState(True, transmitting=None), 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
+        self.assertEqual(ask(self.sub), Outcome.TUNED)
 
     def test_the_band_is_named_as_the_radios_screen_does(self):
         names = []
@@ -96,7 +108,7 @@ class SubBandTest(unittest.TestCase):
     def test_the_guards_hold_for_the_a_band_too(self):
         self.radio.tunes, self.radio.squelch_open = Band.A, True
         self.sub.observe(QUIET, 0)
-        self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
+        self.assertIsNone(ask(self.sub))
         self.radio.squelch_open = False
         self.sub.observe(RadioState(True, transmitting=True), 1)
         self.sub.observe(QUIET, 2)
@@ -106,7 +118,7 @@ class SubBandTest(unittest.TestCase):
 
     def test_only_tunes_ever_reach_the_radio(self):
         self.sub.observe(QUIET, 0)
-        run(self.sub.accept(REQ, 0))
+        ask(self.sub)
         self.assertEqual({name for name, _ in self.radio.commands}, {"tune"})
 
 
@@ -117,7 +129,7 @@ class LinkReturnedTest(unittest.TestCase):
         self.radio = SimulatedRadio()
         self.sub = SubBandController(self.radio)
         self.sub.observe(QUIET, 0)
-        run(self.sub.accept(REQ, 0))
+        ask(self.sub)
         self.sub.observe(RadioState(link_up=False), 10)
         self.sub.link_returned()
 
@@ -143,11 +155,11 @@ class LinkReturnedTest(unittest.TestCase):
         run(self.sub.tick(32))
         self.assertEqual(self.tunes(), [REQ, REQ])
 
-    def test_a_repeater_accepted_meanwhile_wins(self):
+    def test_a_repeater_asked_for_meanwhile_wins(self):
         other = TuneRequest(146_940_000, 146_340_000, "FM")
         self.radio.squelch_open = True
         self.sub.observe(QUIET, 20)
-        run(self.sub.accept(other, 20))
+        ask(self.sub, other, 20)
         self.radio.squelch_open = False
         for t in (21, 22):
             run(self.sub.tick(t))
