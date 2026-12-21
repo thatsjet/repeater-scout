@@ -209,9 +209,9 @@ Repeater Scout tunes a radio through [Hamlib](https://hamlib.github.io), a libra
 
 	Over Bluetooth, `device` is `"bluetooth:AA:BB:CC:DD:EE:FF"`, with your radio's address.
 
-### Choose the band Repeater Scout tunes
+### The band Repeater Scout tunes
 
-A Tune press always changes the same band, whichever band you're on, and never changes the other. It's Sub unless you set `tune_band = "Main"` under `[radio]`. Main is the band the radio's Main select picks, and Sub the other. On a radio with one receiver, Repeater Scout tunes that one channel. Repeater Scout waits while that band receives a signal, while you transmit, and for 10 seconds after.
+Repeater Scout tunes the band selected on your radio, and never selects one itself. Before you press **Tune radio**, select the band you want tuned. On a radio with one receiver, Repeater Scout tunes its one channel. It waits while that band receives a signal, while you transmit, and for 10 seconds after.
 
 Then restart Repeater Scout and read its log:
 
@@ -284,7 +284,7 @@ It worked if:
 
 - The map shows your area and your position. "Bench" shows at the top while the bench position is in use.
 - The repeaters near you show on the map, if your listings cover where you are. A repeater turns green once Repeater Scout has heard it, which takes a decoded ID or tone, or a signal heard twice at least a minute apart.
-- Tap a repeater. With a radio connected, its card has a **Tune Sub** button. Without one, it says "Tuning needs the radio connected."
+- Tap a repeater. With a radio connected, its card has a **Tune radio** button. Without one, it says "Tuning needs the radio connected."
 
 If it doesn't:
 
@@ -305,9 +305,11 @@ Anyone who joins the hotspot can see the page, but only a paired phone can tune.
 
 	It prints six digits. The code works once, within 10 minutes.
 
-2. On the phone, tap a repeater and press **Tune Sub**. Enter the code and press **Pair**.
+2. On the radio, select the band to tune.
 
-It worked if the button reads "Tuning…", then "✓ On Sub now", and the radio's Sub band shows the repeater. The phone keeps a key of its own and doesn't ask again. Pair each phone with its own code.
+3. On the phone, tap a repeater and press **Tune radio**. Enter the code and press **Pair**.
+
+It worked if the button reads "Tuning…", then "✓ Tuned", and the band you selected shows the repeater. The phone keeps a key of its own and doesn't ask again. Pair each phone with its own code.
 
 To see the paired phones, run `python3 -m scout.pairing list`. To unpair one, run `python3 -m scout.pairing remove Pixel`. Five wrong codes within ten minutes lock pairing for ten minutes. Phones already paired still tune.
 
@@ -354,7 +356,7 @@ Then check for interference. Tune your radio to a weak repeater or an empty chan
 1. Turn on the power. The Pi starts, and about a minute after it leaves your home Wi-Fi it starts the hotspot `scout`. In your driveway, the Pi may still be on your home Wi-Fi. Use `http://scout.local/` there, or drive off.
 2. On the phone, join `scout` and open `http://10.42.0.1/`. Bookmark it.
 3. The map shows your vehicle as an arrow and up to four repeaters ahead as pins. The amber pin is the best confirmed repeater ahead. Below the map, that repeater shows its frequency, offset, town, distance, tone and the date it was last heard, and a list shows the others.
-4. Tap a pin, a dot or a row, then press **Tune Sub**. If the band is busy or you just transmitted, the card says Repeater Scout is waiting.
+4. Select the band to tune on the radio. Then tap a pin, a dot or a row, and press **Tune radio**. If the radio is receiving or you just transmitted, the card says Repeater Scout is waiting.
 
 Where the law or the traffic needs your hands on the wheel, let a passenger tap, or tap when you're stopped.
 

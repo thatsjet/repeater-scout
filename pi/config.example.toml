@@ -11,6 +11,8 @@
 #   ls -l /dev/serial/by-id/
 # A paired Bluetooth radio is "bluetooth:AA:BB:CC:DD:EE:FF", with its own address.
 # device = "/dev/serial/by-id/usb-..."
+# A Tune changes the band selected on the radio, and nothing else. Select the
+# band you want tuned, then press Tune radio on the phone.
 # Only if the radio isn't set to its usual ones:
 # baud = 19200
 # civ_address = 0x88    # Icom only

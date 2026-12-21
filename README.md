@@ -16,11 +16,11 @@ Repeater directories go stale. Repeaters go silent, change their tone or move. R
 - It listens on 2 m and 70 cm with an RTL-SDR, a USB receiver with its own antenna on the roof.
 - It logs every repeater you pass as heard or silent, with its GPS position. Each trip adds to every listing's record.
 - It shows the repeaters ahead on your phone, over the Pi's own Wi-Fi hotspot. It needs no internet.
-- When you tap a repeater and press **Tune**, it sets your radio's frequency, offset and tone.
+- When you tap a repeater and press **Tune radio**, it sets the frequency, offset and tone of the band selected on your radio.
 
 A radio is optional. With only the SDR and GPS, Repeater Scout still finds and logs repeaters, and you tune by hand.
 
-Repeater Scout never transmits. It changes only one band on your radio, Sub unless you choose Main, and never touches the other. It waits while that band receives a signal, while you transmit, and for 10 seconds after.
+Repeater Scout never transmits, and never selects a band. It changes only the band you selected on your radio. It waits while that band receives a signal, while you transmit, and for 10 seconds after.
 
 ## What the phone shows
 
@@ -30,7 +30,7 @@ On the road, join the Pi's open Wi-Fi network, `scout`, and open `http://10.42.0
 - Every other repeater in range as a dot, which turns green once Repeater Scout has heard it.
 - The repeaters ahead in a list, with frequency, offset, distance and the date each was last heard.
 
-Tap a pin, a dot or a row, then press **Tune Sub**. Each phone pairs once, with a code from the Pi, before it can tune.
+Select the band to tune on your radio. Then tap a pin, a dot or a row, and press **Tune radio**. Each phone pairs once, with a code from the Pi, before it can tune.
 
 ## What you need
 
