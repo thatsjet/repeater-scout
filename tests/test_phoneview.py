@@ -29,7 +29,7 @@ from scout import config as config_module  # noqa: E402
 from scout import geo  # noqa: E402
 from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
-from scout.pairing import Pairing  # noqa: E402
+from scout.pairing import Phones  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
 from scout.state import Health, Link, Mode, NearbySite, Phase, Position, ScoutState, Sdr, Target  # noqa: E402
 
@@ -278,53 +278,85 @@ class ServerTest(unittest.TestCase):
 
 
 class TuneTest(unittest.TestCase):
-    """POST /api/tune (ISC-78): only with the pairing code, and only that path."""
+    """POST /api/pair and POST /api/tune (ISC-78): a phone pairs with a code made
+    for it on the Pi, then tunes with its own key. Nothing else is accepted."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.asked = []
-        self.served = Served(Path(tmp.name) / "map.pmtiles", pairing=Pairing("123456"),
+        self.phones = Phones(Path(tmp.name) / "phones")
+        self.key = self.phones.pair(self.phones.offer("Test phone")).key
+        self.served = Served(Path(tmp.name) / "map.pmtiles", phones=self.phones,
                              tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning B to 147.250."))
         self.addCleanup(self.served.close)
 
-    def tune(self, code, body=b'{"listing_id": 11}'):
-        headers = {"Content-Type": "application/json"} | ({"X-Scout-Code": code} if code is not None else {})
+    def tune(self, key, body=b'{"listing_id": 11}'):
+        headers = {"Content-Type": "application/json"} | ({"X-Scout-Key": key} if key is not None else {})
         status, _, raw = self.served.request("POST", "/api/tune", headers, body)
         return status, json.loads(raw)["message"]
 
-    def test_the_right_code_tunes(self):
-        self.assertEqual(self.tune("123456"), (202, "Tuning B to 147.250."))
+    def pair(self, code):
+        status, _, raw = self.served.request("POST", "/api/pair", {"Content-Type": "application/json",
+                                                                   "X-Scout-Code": code}, b"{}")
+        return status, json.loads(raw)
+
+    def test_a_paired_phone_tunes(self):
+        self.assertEqual(self.tune(self.key), (202, "Tuning B to 147.250."))
         self.assertEqual(self.asked, [11])
 
-    def test_a_wrong_or_missing_code_tunes_nothing(self):
-        self.assertEqual(self.tune("654321"), (403, "Wrong code."))
-        self.assertEqual(self.tune(None), (403, "Wrong code."))
+    def test_an_unknown_or_missing_key_tunes_nothing(self):
+        for key in ("not-a-key", self.key[:-1], "", None):
+            self.assertEqual(self.tune(key), (403, "This phone isn't paired."), key)
         self.assertEqual(self.asked, [])
 
-    def test_five_wrong_codes_lock_tuning_even_for_the_right_one(self):
+    def test_a_removed_phone_tunes_nothing(self):
+        self.phones.remove("Test phone")
+        self.assertEqual(self.tune(self.key)[0], 403)
+        self.assertEqual(self.asked, [])
+
+    def test_a_code_pairs_one_phone_once_and_its_key_tunes(self):
+        code = self.phones.offer("Pixel")
+        status, body = self.pair(code)
+        self.assertEqual((status, body["message"]), (200, "Paired as Pixel."))
+        self.assertNotEqual(body["key"], self.key)
+        self.assertEqual(self.tune(body["key"])[0], 202)
+        self.assertEqual(self.pair(code), (403, {"message": "Wrong code, or it's used or expired."}))
+        self.assertEqual(self.asked, [11])
+
+    def test_five_wrong_codes_lock_pairing_but_paired_phones_still_tune(self):
+        code = self.phones.offer("Pixel")
         for _ in range(5):
-            self.tune("000000")
-        status, message = self.tune("123456")
-        self.assertEqual((status, message), (429, "Too many wrong codes. Tuning is locked for 10 min."))
+            self.pair("000000")
+        self.assertEqual(self.pair(code), (429, {"message": "Too many wrong codes. Pairing is locked for 10 min."}))
+        self.assertEqual(self.tune(self.key)[0], 202)
+
+    def test_a_code_never_tunes_and_a_key_never_pairs(self):
+        code = self.phones.offer("Pixel")
+        status, _, _ = self.served.request("POST", "/api/tune", {"X-Scout-Code": code}, b'{"listing_id": 11}')
+        self.assertEqual(status, 403)
+        status, _, _ = self.served.request("POST", "/api/pair", {"X-Scout-Key": self.key}, b"{}")
+        self.assertEqual(status, 403)
         self.assertEqual(self.asked, [])
 
     def test_a_body_without_a_listing_is_refused(self):
         for body in (b'{"listing": 11}', b"not json", b'{"listing_id": "11"}', b'{"listing_id": true}'):
-            self.assertEqual(self.tune("123456", body)[0], 400, body)
+            self.assertEqual(self.tune(self.key, body)[0], 400, body)
         self.assertEqual(self.asked, [])
 
     def test_every_other_post_is_still_refused(self):
-        status, headers, _ = self.served.request("POST", "/api/state", {"X-Scout-Code": "123456"}, b"{}")
+        status, headers, _ = self.served.request("POST", "/api/state", {"X-Scout-Key": self.key}, b"{}")
         self.assertEqual((status, headers.get("allow")), (405, "GET, HEAD"))
 
-    def test_without_a_pairing_code_the_phone_view_never_tunes(self):
+    def test_without_phones_the_phone_view_never_pairs_or_tunes(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         served = Served(Path(tmp.name) / "map.pmtiles", tuner=lambda listing_id: self.asked.append(listing_id))
         self.addCleanup(served.close)
-        status, _, _ = served.request("POST", "/api/tune", {"X-Scout-Code": "123456"}, b'{"listing_id": 11}')
-        self.assertEqual((status, self.asked), (405, []))
+        for path, header in (("/api/tune", "X-Scout-Key"), ("/api/pair", "X-Scout-Code")):
+            status, _, _ = served.request("POST", path, {header: "123456"}, b'{"listing_id": 11}')
+            self.assertEqual(status, 405, path)
+        self.assertEqual(self.asked, [])
 
     def test_the_state_says_what_sub_is_doing(self):
         tuned = replace(proposing(), phase=Phase.TUNED,
@@ -364,7 +396,7 @@ class AttachTest(unittest.TestCase):
         cfg = config_module.Config()
         cfg = replace(cfg, phoneview=replace(cfg.phoneview, bind="127.0.0.1", port=port),
                       paths=replace(cfg.paths, map_pmtiles=str(Path(tmp) / "map.pmtiles"),
-                                    pair_code=str(Path(tmp) / "pair_code")))
+                                    phones=str(Path(tmp) / "phones")))
         return SimpleNamespace(cfg=cfg, latest=None)
 
     def get(self, port: int, path: str) -> tuple[int, bytes]:
@@ -468,17 +500,20 @@ class PageRenderTest(unittest.TestCase):
             self.assertIn(f">On {band} now · no tone set<", self.render(tuned, tapped=11))
             self.assertIn(f">Waiting: {band} is busy<", self.render(waiting, tapped=11))
 
-    def press_tune(self, ends: ScoutState | None, **waits) -> str:
+    def press_tune(self, ends: ScoutState | None, phone: str = "paired", more: str = "", **waits) -> str:
         """The page 5 s after Tune is pressed on an open card. `ends` is the
         scout's state once it has the request, or None when it stays as it was.
-        waits: the page's own times to change, in ms."""
+        more: script to run after the press. waits: the page's own times to change, in ms."""
         return self.act("""
                   selectedId = 11;
                   render();
-                  $("tune").click();""", ends, **waits)
+                  $("tune").click();""" + more, ends, phone, **waits)
 
-    def act(self, steps: str, ends: ScoutState | None = None, **waits) -> str:
-        """The page 5 s after the script `steps` ran on it, once it had the scout's state."""
+    def act(self, steps: str, ends: ScoutState | None = None, phone: str = "paired", **waits) -> str:
+        """The page 5 s after the script `steps` ran on it, once it had the scout's state.
+        phone: "paired" (it holds a key), "new" (no key) or "removed" (a key scout no
+        longer knows). TEST_CODE in steps is a code waiting for a phone called New phone;
+        self.paired has the phones paired once the page is done."""
         self.asked = []
         with tempfile.TemporaryDirectory() as tmp:
             static = Path(shutil.copytree(STATIC_ROOT, Path(tmp) / "static"))
@@ -486,8 +521,14 @@ class PageRenderTest(unittest.TestCase):
             for name, ms in waits.items():
                 script, found = re.subn(rf"const {name} = \d+;", f"const {name} = {ms};", script)
                 self.assertEqual(found, 1, name)
-            (static / "app.js").write_text(script + """
-                localStorage.setItem(CODE_KEY, "123456");
+            self.phones = Phones(Path(tmp) / "phones")
+            key = self.phones.pair(self.phones.offer("Test phone")).key
+            if phone == "removed":
+                self.phones.remove("Test phone")
+            held = "" if phone == "new" else f'localStorage.setItem(PHONE_KEY, "{key}");'
+            (static / "app.js").write_text(script + f"""
+                const TEST_CODE = "{self.phones.offer('New phone')}";
+                {held}""" + """
                 const loaded = setInterval(() => {
                   if (!latest) return;
                   clearInterval(loaded);""" + steps + """
@@ -498,11 +539,12 @@ class PageRenderTest(unittest.TestCase):
                 self.asked.append(listing_id)
                 served.state = ends or served.state
                 return 202, "Tuning."
-            served = Served(Path(tmp) / "missing.pmtiles", static_root=static, tuner=tune, pairing=Pairing("123456"))
+            served = Served(Path(tmp) / "missing.pmtiles", static_root=static, tuner=tune, phones=self.phones)
             try:
                 return self.dump(tmp, served)
             finally:
                 served.close()
+                self.paired = [p.name for p in self.phones.phones()]
 
     def test_a_finished_tune_says_so_then_closes_the_card(self):  # ISC-78
         tuned = replace(proposing(), phase=Phase.TUNED)
@@ -520,6 +562,26 @@ class PageRenderTest(unittest.TestCase):
         held = self.press_tune(waiting, TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
         self.assertIn(">Waiting: B is busy<", held)
         self.assertIn(">Tuning…</button>", held)
+
+    def test_a_new_phone_pairs_with_its_code_then_tunes(self):  # ISC-78
+        enter = """
+                  setTimeout(() => {{ $("pair-code").value = {}; $("pair-go").click(); }}, 200);"""
+        asked = self.press_tune(None, phone="new", more=enter.format("TEST_CODE"))
+        self.assertEqual(self.asked, [11])
+        self.assertIn(">Tuning…</button>", asked)
+        self.assertRegex(asked, r'id="pair" class="pair" hidden')
+        self.assertEqual(self.paired, ["Test phone", "New phone"])
+        wrong = self.press_tune(None, phone="new", more=enter.format('"000000"'))
+        self.assertEqual(self.asked, [])
+        self.assertIn(">Wrong code, or it's used or expired.<", wrong)
+        self.assertRegex(wrong, r'id="pair" class="pair">')
+        self.assertEqual(self.paired, ["Test phone"])
+
+    def test_a_removed_phone_is_asked_to_pair_again(self):  # ISC-78
+        dom = self.press_tune(None, phone="removed")
+        self.assertEqual(self.asked, [])
+        self.assertIn(">This phone isn't paired. Enter a code from scout.<", dom)
+        self.assertRegex(dom, r'id="pair" class="pair">')
 
     def test_a_tap_in_the_list_opens_the_card_to_tune_from(self):  # ISC-78
         for tapped, listing_id, freq in (('#next .freq', 11, "147.250 +"), ('.row[data-id="12"] .town', 12, "146.840 −")):

@@ -2,9 +2,29 @@
 
 The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the truck is, which way it's heading, and the target repeaters ahead, each with the date it was last heard (ISC-60, ISC-61). It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band), and the first press asks for the six-digit pairing code that lives on the Pi in `data/pair_code` (`python3 -m scout.pairing` prints it). The phone keeps a code that worked. The server answers every method except GET and HEAD with 405, apart from `POST /api/tune` with the code in its `X-Scout-Code` header, and five wrong codes in ten minutes lock tuning for ten minutes (ISC-78). The head unit does everything the phone can, with no phone joined (ISC-62).
+Anyone near the truck can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band). The head unit does everything the phone can, with no phone joined (ISC-62).
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
+
+## Pairing a phone
+
+Each phone pairs once, with a code made on the Pi for that phone alone (ISC-78).
+
+1. On the Pi, in the repo folder, make a code and name the phone it's for:
+
+   ```
+   python3 -m scout.pairing new Pixel
+   ```
+
+   It prints six digits. The code works once, within 10 minutes. A second code for the same name ends the first.
+
+2. On the phone, open a repeater's card and press Tune. Enter the code and press Pair.
+
+The phone gets a key of its own, keeps it, and doesn't ask again. To see the paired phones and the codes not used yet, run `python3 -m scout.pairing list`. To unpair one, run `python3 -m scout.pairing remove Pixel`. Its next Tune is refused, and the page asks for a new code.
+
+The Pi keeps one file per phone in `data/phones`, holding a hash of its key, never the key itself. The server answers every method except GET and HEAD with 405, with two exceptions. `POST /api/pair` trades a code in its `X-Scout-Code` header for a key, and `POST /api/tune` tunes for a key it knows, sent in `X-Scout-Key`. Five wrong codes within ten minutes lock pairing for ten minutes. Phones already paired still tune.
+
+**What pairing doesn't protect.** The hotspot has no password and the page is plain HTTP, so a phone's key crosses the air with every tune. Someone nearby capturing Wi-Fi traffic can copy it and tune your radio until you remove that phone. Tuning never keys the radio, so the most a copied key can do is put B on another repeater.
 
 ## What the page shows
 

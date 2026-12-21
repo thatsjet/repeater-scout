@@ -252,7 +252,7 @@ class Scout:
         self.gathered.actions.append(action)
 
     def request_tune(self, listing_id: int) -> tuple[int, str]:
-        """From the phone view's thread, once its code checks out: hands the next
+        """From the phone view's thread, once the phone is known: hands the next
         step a repeater picked on the map (ISC-78). Returns an HTTP status and
         what to tell the phone."""
         out = self.latest

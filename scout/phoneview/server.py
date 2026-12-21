@@ -3,10 +3,12 @@ offline map, and GET /api/state, built from whatever ScoutState the daemon
 supplies. scout.phoneview.attach starts it for the daemon.
 
 The hotspot is open, so anyone nearby can reach this server. Every method but
-GET and HEAD gets 405, with one exception: POST /api/tune puts the radio on a
-repeater picked on the map, and only with the pairing code in its X-Scout-Code
-header (ISC-78, scout/pairing.py). A custom header also keeps other web pages
-from sending it, since the browser asks first and this server never says yes.
+GET and HEAD gets 405, with two exceptions (ISC-78, scout/pairing.py). POST
+/api/pair trades a one-time code from the Pi, in its X-Scout-Code header, for
+the phone's own key. POST /api/tune puts the radio on a repeater picked on the
+map, and only with a paired phone's key in its X-Scout-Key header. Custom
+headers also keep other web pages from sending either, since the browser asks
+first and this server never says yes.
 Everything the head unit does still works with no phone (ISC-62). Standard
 library only.
 """
@@ -23,7 +25,7 @@ from typing import Callable
 from urllib.parse import unquote, urlsplit
 
 from scout.position import MAX_FIX_AGE_S
-from scout.pairing import Pairing
+from scout.pairing import Paired, Phones
 from scout.state import Phase, ScoutState, Target
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
@@ -142,10 +144,10 @@ class PhoneViewServer(ThreadingHTTPServer):
 
     def __init__(self, supplier: Callable[[], ScoutState | None], host: str, port: int, *,
                  map_path: Path, static_root: Path = STATIC_ROOT, max_targets: int = MAX_TARGETS,
-                 tuner: Callable[[int], tuple[int, str]] | None = None, pairing: Pairing | None = None):
+                 tuner: Callable[[int], tuple[int, str]] | None = None, phones: Phones | None = None):
         self.supplier = supplier
-        self.tuner = tuner if pairing is not None else None   # never tune without a code to check
-        self.pairing = pairing
+        self.tuner = tuner if phones is not None else None   # never tune without phones to check
+        self.phones = phones
         self.map_path = map_path
         self.static_root = static_root.resolve()
         self.max_targets = max_targets
@@ -175,7 +177,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._respond(send_body=False)
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/api/tune" or self.server.tuner is None:
+        path = urlsplit(self.path).path
+        if path not in ("/api/tune", "/api/pair") or self.server.tuner is None:
             self._refuse()
             return
         try:
@@ -187,13 +190,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
             return
         raw = self.rfile.read(length)
-        verdict = self.server.pairing.check(self.headers.get("X-Scout-Code"))
-        if verdict == "locked":
-            minutes = max(1, round(self.server.pairing.locked_for() / 60))
-            self._reply(HTTPStatus.TOO_MANY_REQUESTS, f"Too many wrong codes. Tuning is locked for {minutes} min.")
+        if path == "/api/pair":
+            self._pair()
             return
-        if verdict == "wrong":
-            self._reply(HTTPStatus.FORBIDDEN, "Wrong code.")
+        if not self.server.phones.knows(self.headers.get("X-Scout-Key")):
+            self._reply(HTTPStatus.FORBIDDEN, "This phone isn't paired.")
             return
         try:
             body = json.loads(raw)
@@ -206,8 +207,22 @@ class _Handler(BaseHTTPRequestHandler):
         status, message = self.server.tuner(listing_id)
         self._reply(HTTPStatus(status), message)
 
-    def _reply(self, status: HTTPStatus, message: str):
-        body = json.dumps({"message": message}, ensure_ascii=False).encode()
+    def _pair(self):
+        try:
+            result = self.server.phones.pair(self.headers.get("X-Scout-Code"))
+        except OSError:
+            self._reply(HTTPStatus.INTERNAL_SERVER_ERROR, "Scout couldn't save the pairing. Try a new code.")
+            return
+        if result == "locked":
+            minutes = max(1, round(self.server.phones.locked_for() / 60))
+            self._reply(HTTPStatus.TOO_MANY_REQUESTS, f"Too many wrong codes. Pairing is locked for {minutes} min.")
+        elif isinstance(result, Paired):
+            self._reply(HTTPStatus.OK, f"Paired as {result.name}.", key=result.key)
+        else:
+            self._reply(HTTPStatus.FORBIDDEN, "Wrong code, or it's used or expired.")
+
+    def _reply(self, status: HTTPStatus, message: str, **more: str):
+        body = json.dumps({"message": message} | more, ensure_ascii=False).encode()
         self._send_head(status, {"Content-Type": "application/json; charset=utf-8",
                                  "Content-Length": str(len(body)), "Cache-Control": "no-store"})
         self.wfile.write(body)

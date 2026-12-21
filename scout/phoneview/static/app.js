@@ -1,5 +1,5 @@
 // Repeater Scout phone view: polls /api/state and draws the map and the list.
-// The Tune button on a repeater's card is the one thing it sends, with the pairing code (ISC-78).
+// The Tune button on a repeater's card is the one thing it sends, with this phone's key from pairing (ISC-78).
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;
@@ -21,7 +21,7 @@ const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the ma
 const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
 const DOUBLE_TAP_MS = 400; // a card just opened ignores Tune this long: its button can land under a double tap
 const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
-const CODE_KEY = "scout-pairing-code";  // where the phone keeps the pairing code; a wrong one is dropped
+const PHONE_KEY = "scout-phone-key";  // where the phone keeps its key from pairing; one scout refuses is dropped
 const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -556,9 +556,9 @@ function subText(v, id) {
 
 function pressTune() {
   if (performance.now() - openedAt < DOUBLE_TAP_MS) return;
-  const code = localStorage.getItem(CODE_KEY);
-  if (code) {
-    sendTune(selectedId, code);
+  const key = localStorage.getItem(PHONE_KEY);
+  if (key) {
+    sendTune(selectedId, key);
   } else {
     askingCode = true;
     render();
@@ -566,38 +566,57 @@ function pressTune() {
   }
 }
 
-function pressPair() {
+// Trades the code made for this phone on scout for the phone's own key, then tunes.
+async function pressPair() {
+  const id = selectedId;
   const code = $("pair-code").value.trim();
   if (!/^\d{6}$/.test(code)) {
-    tuneNote = { id: selectedId, text: "The pairing code is 6 digits." };
+    tuneNote = { id, text: "The pairing code is 6 digits." };
     render();
     return;
   }
-  localStorage.setItem(CODE_KEY, code);
-  askingCode = false;
   $("pair-code").value = "";
-  sendTune(selectedId, code);
+  try {
+    const res = await fetch("api/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Scout-Code": code },
+      body: "{}",
+      signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
+    });
+    const { message, key } = await res.json();
+    if (!res.ok) {
+      tuneNote = { id, text: message };
+      render();
+      return;
+    }
+    localStorage.setItem(PHONE_KEY, key);
+    askingCode = false;
+    sendTune(id, key);
+  } catch {
+    tuneNote = { id, text: "Scout didn't answer. Try again." };
+    render();
+  }
 }
 
-async function sendTune(id, code) {
+async function sendTune(id, key) {
   tuneNote = null;
   tuning = { id, since: performance.now(), doneAt: null };
   render();
   try {
     const res = await fetch("api/tune", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Scout-Code": code },
+      headers: { "Content-Type": "application/json", "X-Scout-Key": key },
       body: JSON.stringify({ listing_id: id }),
       signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
     });
     const { message } = await res.json();
     if (res.status === 403) {
-      localStorage.removeItem(CODE_KEY);  // a wrong code isn't kept
+      localStorage.removeItem(PHONE_KEY);  // removed on scout, so pair again
       askingCode = true;
     }
     if (!res.ok) {
       tuning = null;
-      tuneNote = { id, text: res.status === 403 ? "Wrong code. Try again." : message };
+      tuneNote = { id, text: res.status === 403 ? "This phone isn't paired. Enter a code from scout." : message };
     }
   } catch {
     tuning = null;
