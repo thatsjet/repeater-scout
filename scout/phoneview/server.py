@@ -28,7 +28,7 @@ from urllib.parse import unquote, urlsplit
 from scout import geo
 from scout.position import MAX_FIX_AGE_S
 from scout.pairing import Paired, Phones
-from scout.state import Phase, Position, ScoutState, Target
+from scout.state import Position, ScoutState, Target, Tune
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 MAX_TARGETS = 4
@@ -52,22 +52,23 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
 def state_json(state: ScoutState) -> dict:
     """What GET /api/state returns: the part of a ScoutState the phone view draws."""
-    age = state.health.gps_fix_age_s
+    age = state.fix_age_s
     # A fix older than 30 s is no position, never a stale marker.
     no_position = state.position is None or age is None or age > MAX_FIX_AGE_S
-    proposal_id = state.proposal.listing_id if state.proposal else None
+    proposed = state.tune.target if state.tune else state.proposal   # a pick, while its tune is under way
+    proposed_id = proposed.listing_id if proposed else None
     pos = None if no_position else state.position
     return {
         "fix_age_s": None if age is None else round(age, 1),
-        "bench": state.health.gps_bench,
+        "bench": state.bench,
         "stale_after_s": MAX_FIX_AGE_S,
         "no_position": no_position,
         "position": None if pos is None else {"lat": pos.lat, "lon": pos.lon, "track_deg": pos.track_deg},
-        "targets": [_target_json(t, t.listing_id == proposal_id, pos)
-                    for t in shown_targets(state)],
+        "targets": [_target_json(t, t.listing_id == proposed_id, pos)
+                    for t in shown_targets(state.targets_ahead, proposed)],
         "radio": state.mode.value,
         "band": state.band,
-        "sub": _sub_json(state),
+        "sub": _sub_json(state.tune),
         "nearby": [] if pos is None else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
              "heard": s.heard, "offset": s.offset_sign, "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
@@ -78,22 +79,19 @@ def state_json(state: ScoutState) -> dict:
     }
 
 
-def _sub_json(state: ScoutState) -> dict | None:
+def _sub_json(tune: Tune | None) -> dict | None:
     """What the band a Tune uses is doing: on a repeater just tuned, or waiting to be quiet for one."""
-    p = state.proposal
-    if p is None or state.phase not in (Phase.TUNED, Phase.NOT_YET):
+    if tune is None:
         return None
-    tone = "unconfirmed" if p.tone_set_unconfirmed else "confirmed" if p.tone and p.tone_confirmed else "none"
-    return {"listing_id": p.listing_id, "state": "tuned" if state.phase is Phase.TUNED else "waiting",
-            "reason": state.not_yet_reason, "tone": tone}
+    return {"listing_id": tune.target.listing_id, "state": "waiting" if tune.waiting else "tuned",
+            "reason": tune.waiting, "tone": tune.tone}
 
 
-def shown_targets(state: ScoutState) -> list[Target]:
-    """The nearest targets ahead, at most MAX_TARGETS of them, always including the proposal."""
-    shown = list(state.targets_ahead[:MAX_TARGETS])
-    p = state.proposal
-    if p is not None and all(t.listing_id != p.listing_id for t in shown):
-        shown = shown[:MAX_TARGETS - 1] + [p]
+def shown_targets(targets_ahead: tuple[Target, ...], proposed: Target | None) -> list[Target]:
+    """The nearest targets ahead, at most MAX_TARGETS of them, always including the proposed one."""
+    shown = list(targets_ahead[:MAX_TARGETS])
+    if proposed is not None and all(t.listing_id != proposed.listing_id for t in shown):
+        shown = shown[:MAX_TARGETS - 1] + [proposed]
     return shown
 
 

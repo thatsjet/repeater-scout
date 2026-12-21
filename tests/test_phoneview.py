@@ -31,7 +31,7 @@ from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
 from scout.pairing import Phones  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
-from scout.state import Health, Mode, NearbySite, Phase, Position, ScoutState, Target  # noqa: E402
+from scout.state import Mode, NearbySite, Position, ScoutState, Target, Tune  # noqa: E402
 
 THIS_YEAR = date.today().year
 
@@ -40,7 +40,7 @@ def target(listing_id, out_mhz, offset_mhz, tone, name, miles, last_heard, mode=
     lat, lon = geo.destination(42.40, -123.35, 0.0, (miles or 0) * geo.METRES_PER_MILE)
     return Target(
         listing_id=listing_id, output_hz=round(out_mhz * 1e6), input_hz=round((out_mhz + offset_mhz) * 1e6),
-        mode=mode, tone=tone, tone_confirmed=False, name=name, lat=lat, lon=lon,
+        mode=mode, tone=tone, name=name, lat=lat, lon=lon,
         distance_m=None if miles is None else miles * geo.METRES_PER_MILE, last_heard=last_heard,
         callsign=f"KX0T{listing_id}")
 
@@ -52,12 +52,16 @@ TARGETS = (
     target(14, 147.000, 0.6, "136.5", "Nowhere Junction", 63, date(THIS_YEAR, 3, 4).isoformat()),
     target(15, 145.310, -0.6, "88.5", "Far Butte", 70, date(THIS_YEAR, 3, 4).isoformat()),
 )
-HERE = Position(lat=42.40, lon=-123.35, speed_mps=61 * geo.MPS_PER_MPH, track_deg=2.0)
+HERE = Position(lat=42.40, lon=-123.35, track_deg=2.0)
 
 
 def proposing(proposal=TARGETS[0], fix_age_s=2.0) -> ScoutState:
-    return ScoutState(Phase.PROPOSING, Mode.FULL, Health(fix_age_s), proposal=proposal,
-                      targets_ahead=TARGETS, position=HERE)
+    return ScoutState(Mode.FULL, fix_age_s, proposal=proposal, targets_ahead=TARGETS, position=HERE)
+
+
+def tuned(waiting=None, tone="none", **more) -> ScoutState:
+    """proposing(), with its proposal picked on the phone: waiting for the band, or tuned."""
+    return replace(proposing(), tune=Tune(TARGETS[0], waiting, tone), **more)
 
 
 def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
@@ -75,7 +79,7 @@ NEARBY = (replace(site(21, 145.430, 25, 90, 20, True), times_heard=7), site(22, 
 
 def no_position(fix_age_s=45.0) -> ScoutState:
     unplaced = tuple(replace(t, distance_m=None) for t in TARGETS[:3])
-    return ScoutState(Phase.NO_POSITION, Mode.FULL, Health(fix_age_s), targets_ahead=unplaced)
+    return ScoutState(Mode.FULL, fix_age_s, targets_ahead=unplaced)
 
 
 class ApiJsonTest(unittest.TestCase):
@@ -116,7 +120,7 @@ class ApiJsonTest(unittest.TestCase):
         self.assertEqual(state_json(replace(no_position(), nearby=NEARBY))["nearby"], [])
 
     def test_a_bench_position_says_so(self):
-        bench = replace(proposing(fix_age_s=0.0), health=Health(0.0, gps_bench=True))
+        bench = replace(proposing(fix_age_s=0.0), bench=True)
         got = state_json(bench)
         self.assertEqual((got["bench"], got["no_position"]), (True, False))
         self.assertFalse(state_json(proposing())["bench"])
@@ -135,9 +139,7 @@ class ApiJsonTest(unittest.TestCase):
         self.assertEqual((got["no_position"], got["fix_age_s"]), (True, None))
 
     def test_the_state_says_what_sub_is_doing(self):
-        tuned = replace(proposing(), phase=Phase.TUNED,
-                        proposal=replace(TARGETS[0], tone_set_unconfirmed=True), mode=Mode.FULL)
-        got = state_json(tuned)
+        got = state_json(tuned(tone="unconfirmed"))
         self.assertEqual((got["radio"], got["sub"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
                                                                "tone": "unconfirmed"}))
         self.assertIsNone(state_json(proposing())["sub"])
@@ -481,11 +483,9 @@ class PageRenderTest(unittest.TestCase):
 
     def test_the_card_names_the_band_scout_tunes(self):
         for band in ("B", "channel"):
-            tuned = replace(proposing(), phase=Phase.TUNED, band=band)
-            waiting = replace(tuned, phase=Phase.NOT_YET, not_yet_reason="band busy")
             self.assertIn(f">Tune {band}</button>", self.render(replace(proposing(), band=band), tapped=11))
-            self.assertIn(f">On {band} now · no tone set<", self.render(tuned, tapped=11))
-            self.assertIn(f">Waiting: {band} is busy<", self.render(waiting, tapped=11))
+            self.assertIn(f">On {band} now · no tone set<", self.render(tuned(band=band), tapped=11))
+            self.assertIn(f">Waiting: {band} is busy<", self.render(tuned("band busy", band=band), tapped=11))
 
     def press_tune(self, ends: ScoutState | None, phone: str = "paired", more: str = "", **waits) -> str:
         """The page 5 s after Tune is pressed on an open card. `ends` is the
@@ -536,19 +536,17 @@ class PageRenderTest(unittest.TestCase):
                 self.paired = [p.name for p in self.phones.phones()]
 
     def test_a_finished_tune_says_so_then_closes_the_card(self):
-        tuned = replace(proposing(), phase=Phase.TUNED)
-        shown = self.press_tune(tuned, TUNED_SHOW_MS=60_000)
+        shown = self.press_tune(tuned(), TUNED_SHOW_MS=60_000)
         self.assertIn(">✓ On B now</button>", shown)
         self.assertRegex(shown, r'id="tune" class="tune done"')
         self.assertNotRegex(shown, r'id="detail" class="detail" hidden')
-        closed = self.press_tune(tuned, TUNED_SHOW_MS=500)
+        closed = self.press_tune(tuned(), TUNED_SHOW_MS=500)
         self.assertRegex(closed, r'id="detail" class="detail" hidden')
 
     def test_an_unfinished_tune_keeps_the_card_open_and_gives_up_in_time(self):
         self.assertIn(">Tuning…</button>", self.press_tune(None))
         self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
-        waiting = replace(proposing(), phase=Phase.NOT_YET, not_yet_reason="band busy")
-        held = self.press_tune(waiting, TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
+        held = self.press_tune(tuned("band busy"), TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
         self.assertIn(">Waiting: B is busy<", held)
         self.assertIn(">Tuning…</button>", held)
 

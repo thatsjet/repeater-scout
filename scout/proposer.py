@@ -65,7 +65,7 @@ class Proposer:
         if fix is None:
             self._current = self._challenger = self._challenger_since = None
             return Proposal(None, ())
-        scored = self._candidates(fix, live, confirmed_now, keep_id=self._current)
+        scored = self._candidates(fix, live, keep_id=self._current)
         targets = tuple(sorted((t for t, _ in scored), key=lambda t: t.distance_m)[: self.config.targets_listed])
         eligible = [(t, s) for t, s in scored
                     if self.config.propose_unconfirmed or t.listing_id in confirmed_now
@@ -86,8 +86,7 @@ class Proposer:
 
         return Proposal({t.listing_id: t for t, _ in eligible}.get(self._current), targets)
 
-    def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int],
-                    keep_id: int | None = None) -> list[tuple[Target, float]]:
+    def _candidates(self, fix: Fix, live: dict[int, Liveness], keep_id: int | None) -> list[tuple[Target, float]]:
         cfg = self.config
         moving = fix.track_deg is not None and (fix.speed_mps or 0.0) >= cfg.moving_mps
         out = []
@@ -102,15 +101,14 @@ class Proposer:
             if not (in_range or ahead):
                 continue
             lv = live.get(x.id, NO_EVIDENCE)
-            confirmed = x.id in confirmed_now or lv.confirmed
-            target = target_for(x, self.profile, lv, confirmed, d)
+            target = target_for(x, self.profile, lv, d)
             out.append((target, lv.score - cfg.distance_weight * d / cfg.lookahead_m))
         return out
 
 
-def target_for(x, profile: RadioProfile, lv: Liveness, confirmed: bool, distance_m: float | None) -> Target:
+def target_for(x, profile: RadioProfile, lv: Liveness, distance_m: float | None) -> Target:
     """Listing x as the operator sees it."""
     return Target(
         listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=profile.mode_for(x),
-        tone=x.tone_up, tone_confirmed=confirmed, name=x.location, lat=x.latitude, lon=x.longitude,
+        tone=x.tone_up, name=x.location, lat=x.latitude, lon=x.longitude,
         distance_m=distance_m, last_heard=lv.last_heard, callsign=x.callsign)

@@ -19,11 +19,10 @@ from scout.position import Fix
 from scout.proposer import Proposer, ProposerConfig, target_for
 from scout.radio.driver import RadioState, tune_request
 from scout.radio.profile import RadioProfile
-from scout.state import Health, Mode, NearbySite, Phase, Position, ScoutState, Target
+from scout.state import Mode, NearbySite, Position, ScoutState, Tune
 from scout.subband import Outcome, SubBandController
 
 TUNED_SHOW_S = 5.0
-STARTING_GRACE_S = 60.0
 LIVENESS_REFRESH_S = 60.0
 DETECTION_GAP_S = 10.0       # a carrier back after this long is a new detection
 PENDING_MAX_S = 120.0        # a repeater still waiting for its band after this long is dropped
@@ -83,13 +82,11 @@ class ScoutCore:
         self.times_heard.refresh(log.path)
         self.confirmed_now: set[int] = set()
         self.tone_blocked: set[int] = set()
-        self._started = now
         self._live_at = now
-        self._ever_fix = False
         self._last_heard: dict[int, float] = {}
-        self._tuned: Target | None = None
+        self._tuned: Tune | None = None
         self._tuned_until = 0.0
-        self._pending: Target | None = None
+        self._pending: Tune | None = None
         self._halting = False
         self._halt_sent = False
         self._pending_since = 0.0
@@ -149,9 +146,6 @@ class ScoutCore:
             self.subband.cancel()                    # it waited too long, or the radio is gone
             self._pending = None
 
-        if inp.fix is not None:
-            self._ever_fix = True
-
         if not self._on_bench and self.drive_end.update(now, inp.fix) == "halt":
             self._halting = True
 
@@ -198,41 +192,29 @@ class ScoutCore:
             return                                   # collect mode sends nothing
         lv = self.live.get(listing_id, NO_EVIDENCE)
         tone_ok = listing_id not in self.tone_blocked
-        confirmed = tone_ok and (listing_id in self.confirmed_now or lv.confirmed)
         distance = None if inp.fix is None else geo.distance_m(inp.fix.lat, inp.fix.lon,
                                                                listing.latitude, listing.longitude)
-        target = replace(target_for(listing, self.profile, lv, confirmed, distance),
-                         tone_set_unconfirmed=tone_ok and not confirmed and listing.tone_up is not None)
+        target = target_for(listing, self.profile, lv, distance)
         request = tune_request(listing, self.profile, send_tone=tone_ok,
                                label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
-        self._pending, self._pending_since = target, now
+        sent = request.ctcss_hz is not None or request.dcs_code is not None
+        confirmed = listing_id in self.confirmed_now or lv.confirmed
+        tone = "confirmed" if sent and confirmed else "unconfirmed" if sent else "none"
+        self._pending, self._pending_since = Tune(target, None, tone), now
         outcome = await self.subband.accept(request, now)
         if outcome is Outcome.TUNED:
-            self._tuned, self._tuned_until, self._pending = target, now + TUNED_SHOW_S, None
+            self._tuned, self._tuned_until, self._pending = self._pending, now + TUNED_SHOW_S, None
         elif outcome is not Outcome.NOT_YET:
             self._pending = None
 
     def _state(self, now: float, inp: Inputs, proposal) -> ScoutState:
-        if self._halting:
-            phase = Phase.SHUTTING_DOWN
-        elif self.drive_end.counting:
-            phase = Phase.COUNTDOWN
-        elif inp.fix is None:
-            phase = Phase.STARTING if not self._ever_fix and now - self._started < STARTING_GRACE_S else Phase.NO_POSITION
-        elif self.subband.pending is not None:
-            phase = Phase.NOT_YET
-        elif self._tuned is not None and now < self._tuned_until:
-            phase = Phase.TUNED
-        elif proposal.proposal is not None:
-            phase = Phase.PROPOSING
+        if self.subband.pending is not None:
+            tune = replace(self._pending, waiting=self.subband.blocked(now))
         else:
-            phase = Phase.WATCHING
-        shown = {Phase.NOT_YET: self._pending, Phase.TUNED: self._tuned}.get(phase, proposal.proposal)
+            tune = self._tuned if now < self._tuned_until else None
         fix = inp.fix
         return ScoutState(
-            phase=phase, mode=inp.mode,
-            health=Health(gps_fix_age_s=inp.fix_age_s, gps_bench=inp.fix is not None and inp.fix.bench),
-            proposal=shown, targets_ahead=proposal.targets_ahead,
-            position=None if fix is None else Position(fix.lat, fix.lon, fix.speed_mps, fix.track_deg),
-            band=self.subband.band, not_yet_reason=self.subband.blocked(now) if phase is Phase.NOT_YET else None,
-            nearby=() if fix is None else self._nearby())
+            mode=inp.mode, fix_age_s=inp.fix_age_s, bench=fix is not None and fix.bench, tune=tune,
+            proposal=proposal.proposal, targets_ahead=proposal.targets_ahead,
+            position=None if fix is None else Position(fix.lat, fix.lon, fix.track_deg),
+            band=self.subband.band, nearby=() if fix is None else self._nearby())

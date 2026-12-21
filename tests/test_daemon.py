@@ -70,7 +70,7 @@ class DaemonTest(unittest.TestCase):
     def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
         from scout.core import TuneTo
-        from scout.state import Health, Mode, Phase, ScoutState
+        from scout.state import Mode, ScoutState
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         listings_db = Path(tmp.name) / "listings.sqlite"
@@ -83,7 +83,7 @@ class DaemonTest(unittest.TestCase):
         listing = scout.listings[0]
 
         def state(mode):
-            return Output(state=ScoutState(Phase.WATCHING, mode, Health(1.0)), halt=False)
+            return Output(state=ScoutState(mode, 1.0), halt=False)
 
         loop = asyncio.new_event_loop()
         self.addCleanup(loop.close)
