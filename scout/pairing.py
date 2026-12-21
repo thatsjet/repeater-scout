@@ -91,8 +91,11 @@ class Phones:
                 return "wrong"
             self._wrong.clear()
         key = secrets.token_urlsafe(32)
-        self._write(self.folder / f"{secrets.token_hex(8)}.json",
-                    json.dumps({"name": name, "paired": date.today().isoformat(), "key_sha256": _hash(key)}))
+        path = self.folder / f"{secrets.token_hex(8)}.json"
+        part = path.with_suffix(".part")
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump({"name": name, "paired": date.today().isoformat(), "key_sha256": _hash(key)}, f)
+        os.replace(part, path)
         return Paired(name, key)
 
     def knows(self, key: str | None) -> bool:
@@ -118,9 +121,7 @@ class Phones:
                              f"python3 -m scout.pairing remove {name}")
         self._offers.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.folder, 0o700)
-        for code, waiting, _ in self.waiting():
-            if waiting.casefold() == name.casefold():
-                (self._offers / code).unlink(missing_ok=True)
+        self._drop_codes(name)
         while True:
             code = f"{secrets.randbelow(10 ** 6):06d}"
             try:
@@ -147,12 +148,12 @@ class Phones:
         found = []
         for path in sorted(self._offers.glob("[0-9]" * 6), key=_mtime):
             try:
-                left = OFFER_S - (self._wall() - path.stat().st_mtime)
+                age = self._wall() - path.stat().st_mtime
                 name = path.read_text()
             except FileNotFoundError:
                 continue
-            if 0 < left <= OFFER_S:
-                found.append((path.name, name, left))
+            if _fresh(age):
+                found.append((path.name, name, OFFER_S - age))
             else:
                 path.unlink(missing_ok=True)
         return found
@@ -160,15 +161,16 @@ class Phones:
     def remove(self, name: str) -> bool:
         """Unpairs the phone called name, and drops any code waiting for it. Whether there was either."""
         name = " ".join(name.split())
-        gone = False
         if phone := self._find(name):
             phone.path.unlink(missing_ok=True)
-            gone = True
-        for code, waiting, _ in self.waiting():
-            if waiting.casefold() == name.casefold():
-                (self._offers / code).unlink(missing_ok=True)
-                gone = True
-        return gone
+        return self._drop_codes(name) or phone is not None
+
+    def _drop_codes(self, name: str) -> bool:
+        """Deletes the codes waiting for the phone called name. Whether there were any."""
+        waiting = [code for code, for_name, _ in self.waiting() if for_name.casefold() == name.casefold()]
+        for code in waiting:
+            (self._offers / code).unlink(missing_ok=True)
+        return bool(waiting)
 
     def _find(self, name: str) -> Phone | None:
         return next((p for p in self.phones() if p.name.casefold() == name.casefold()), None)
@@ -182,14 +184,12 @@ class Phones:
             path.unlink()
         except FileNotFoundError:
             return None
-        return name if 0 <= age <= OFFER_S else None
+        return name if _fresh(age) else None
 
-    def _write(self, path: Path, text: str) -> None:
-        part = path.with_suffix(".part")
-        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(text)
-        os.replace(part, path)
+
+def _fresh(age: float) -> bool:
+    """Whether a code this old still works. One from the future does not: the Pi's clock can go back."""
+    return 0 <= age < OFFER_S
 
 
 def _hash(key: str) -> str:
