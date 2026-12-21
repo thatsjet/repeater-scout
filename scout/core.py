@@ -52,7 +52,7 @@ def coverage_from(cfg: Config):
 
     def coverage_m(listing) -> float:
         base = c.two_m_km if listing.output_hz < 300_000_000 else c.seventy_cm_km
-        extra = c.approximate_extra_km if not getattr(listing, "position_exact", True) else 0.0
+        extra = 0.0 if listing.position_exact else c.approximate_extra_km
         return (base + extra) * 1000.0
     return coverage_m
 

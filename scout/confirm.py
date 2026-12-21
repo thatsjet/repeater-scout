@@ -19,6 +19,7 @@ import wave
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Awaitable, Callable
 
 from scout.idconfirm import callsign as callsign_module
 from scout.idconfirm import ctcss, cw
@@ -47,8 +48,12 @@ class Confirmation:
     tone_ok: bool = True     # False when the ID matched but the output's tone disagreed with the listing
 
 
+# (one listen's IQ, the listings on that frequency) -> what it confirmed
+Confirmer = Callable[[Clip, list], Awaitable[list[Confirmation]]]
+
+
 def _is_dstar(listing) -> bool:
-    return getattr(listing, "icom_mode", "") == "DV" or "DSTAR" in getattr(listing, "modes", "").upper().split()
+    return listing.icom_mode == "DV" or "DSTAR" in listing.modes.upper().split()
 
 
 def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confirmation]:
@@ -83,7 +88,7 @@ def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confi
         if match.by_callsign:
             value = next((c for c in calls if callsign_module.base(c) == callsign_module.base(match.listing.callsign)),
                          calls[0])
-            found.append(Confirmation(match.listing.id, method or "cw", value, tone_ok=match.tone_ok))
+            found.append(Confirmation(match.listing.id, method, value, tone_ok=match.tone_ok))
         else:
             found.append(Confirmation(match.listing.id, "ctcss", f"{tone:.1f}", tone_ok=match.tone_ok))
     return found
@@ -100,7 +105,7 @@ def _transcribe(pcm: bytes, whisper: Whisper) -> str:
         return transcribe(path, whisper)
 
 
-def build(cfg) -> object:
+def build(cfg) -> Confirmer:
     """The async confirmer the listener calls: (clip, candidates) -> [Confirmation]."""
     whisper = Whisper(binary=Path(cfg.paths.whisper_cli), model=Path(cfg.paths.whisper_model))
 

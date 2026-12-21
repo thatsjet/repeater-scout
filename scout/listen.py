@@ -12,16 +12,13 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable
+from typing import Callable
 
-from scout.confirm import Clip, Confirmation
+from scout.confirm import Clip, Confirmation, Confirmer
 from scout.sdr import RtlTcpClient, Window
 
 LISTEN_OFFSET_HZ = 100_000      # tune beside the channel, so it's clear of the DC spike
 RETRY_S = 120.0                 # a frequency is listened to at most this often
-
-# (one listen's IQ, the listings on that frequency) -> what it confirmed
-Confirmer = Callable[[Clip, list], Awaitable[list[Confirmation]]]
 
 
 @dataclass
