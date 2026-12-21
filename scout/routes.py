@@ -244,16 +244,16 @@ def _samples(line: tuple[LatLon, ...], step_m: float, start_m: float):
     yield along, line[-1]
 
 
-def _near(point: LatLon, points: list[LatLon], corridor_m: float) -> bool:
+def _near(point: LatLon, points: list[LatLon]) -> bool:
     lat, lon = point
-    max_dlat = corridor_m / 110_000          # a cheap test before the exact distance
-    return any(abs(plat - lat) <= max_dlat and geo.distance_m(lat, lon, plat, plon) <= corridor_m
+    max_dlat = CORRIDOR_M / 110_000          # a cheap test before the exact distance
+    return any(abs(plat - lat) <= max_dlat and geo.distance_m(lat, lon, plat, plon) <= CORRIDOR_M
                for plat, plon in points)
 
 
-def coverage(route: Route, points: list[LatLon], corridor_m: float = CORRIDOR_M) -> Coverage:
+def coverage(route: Route, points: list[LatLon]) -> Coverage:
     """How much of the road has one of the points (the listings) within
-    corridor_m, and the stretches of MIN_GAP_M or more that have none. Each
+    CORRIDOR_M, and the stretches of MIN_GAP_M or more that have none. Each
     line's quiet stretches are its own: separate roads never join into one."""
     quiet: list[Gap] = []
     start = 0.0
@@ -261,7 +261,7 @@ def coverage(route: Route, points: list[LatLon], corridor_m: float = CORRIDOR_M)
         end = start + _length(line)
         run: list[tuple[float, LatLon]] = []
         for along, point in [*_samples(line, SAMPLE_M, start), (None, None)]:
-            if along is not None and not _near(point, points, corridor_m):
+            if along is not None and not _near(point, points):
                 run.append((along, point))
                 continue
             if run:
@@ -275,16 +275,18 @@ def coverage(route: Route, points: list[LatLon], corridor_m: float = CORRIDOR_M)
                     tuple(g for g in quiet if g.end_m - g.start_m >= MIN_GAP_M))
 
 
-def describe(route: Route, cov: Coverage, corridor_m: float = CORRIDOR_M) -> list[str]:
-    """The coverage, in words, for the import and for `routes add` and `list`."""
+def describe(route: Route, points: list[LatLon]) -> list[str]:
+    """The road's coverage by the points (the listings), in words, for the
+    import and for `routes add` and `list`."""
     def km(m: float) -> str:
         return f"{m / 1000:,.0f}"
+    cov = coverage(route, points)
     pct = 100 * cov.covered_m / cov.length_m if cov.length_m else 0.0
-    out = [f"Route {route.name}: a repeater is within {km(corridor_m)} km "
-           f"({corridor_m / geo.METRES_PER_MILE:.0f} mi) of the road along {km(cov.covered_m)} "
+    out = [f"Route {route.name}: a repeater is within {km(CORRIDOR_M)} km "
+           f"({CORRIDOR_M / geo.METRES_PER_MILE:.0f} mi) of the road along {km(cov.covered_m)} "
            f"of its {km(cov.length_m)} km ({pct:.0f}%)."]
     if cov.gaps:
-        out.append(f"  No repeater within {km(corridor_m)} km of these stretches:")
+        out.append(f"  No repeater within {km(CORRIDOR_M)} km of these stretches:")
         for g in cov.gaps:
             out.append(f"    km {km(g.start_m)} to {km(g.end_m)} ({km(g.end_m - g.start_m)} km), "
                        f"from {g.start[0]:.3f},{g.start[1]:.3f} to {g.end[0]:.3f},{g.end[1]:.3f}")
@@ -386,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Its stops, in order: " + "; ".join(route.stops) + ".")
         points = [(x.latitude, x.longitude) for x in listings.load(args.db)]
         if points:
-            print("\n".join(describe(route, coverage(route, points))))
+            print("\n".join(describe(route, points)))
         else:
             print("Next, run RepeaterBook's Route Search with the same stops and import its exports "
                   "(docs/data-setup.md).")
@@ -406,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
             stops = f", stops: {'; '.join(route.stops)}" if route.stops else ""
             print(f"{route.name}: {length_m(route) / 1000:,.0f} km{stops}.")
             if points:
-                print("\n".join("  " + line for line in describe(route, coverage(route, points))))
+                print("\n".join("  " + line for line in describe(route, points)))
         if not points:
             print("No listings imported yet (docs/data-setup.md).")
         return 0

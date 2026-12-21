@@ -25,7 +25,7 @@ from pathlib import Path
 from scout import listings as listings_module
 from scout.liveness import liveness
 from scout.observations import DEFAULT_LOG
-from scout.radio.profile import ID_5100A, RadioProfile
+from scout.radio.profile import ID_5100A
 
 MEMORY_HEADER = ["CH No", "Frequency", "Dup", "Offset", "TS", "Mode", "Name", "SKIP", "TONE", "Repeater Tone",
                  "TSQL Frequency", "DTCS Code", "DTCS Polarity", "DV SQL", "DV CSQL Code", "Your Call Sign",
@@ -37,8 +37,8 @@ GROUP_NAME = "Repeater Scout"
 NAME_LEN = 16
 
 
-def _mhz(hz: int, places: int = 6) -> str:
-    return f"{hz / 1e6:.{places}f}"
+def _mhz(hz: int) -> str:
+    return f"{hz / 1e6:.6f}"
 
 
 def _dup(listing) -> str:
@@ -61,10 +61,10 @@ def _tone(listing) -> tuple[str, str, str]:
     return "OFF", "88.5Hz", "023"
 
 
-def memory_rows(chosen: list, profile: RadioProfile = ID_5100A) -> list[list[str]]:
+def memory_rows(chosen: list) -> list[list[str]]:
     rows = []
     for n, x in enumerate(chosen, start=1):
-        mode = profile.mode_for(x)
+        mode = ID_5100A.mode_for(x)
         tone_mode, tone, dcs = _tone(x) if mode != "DV" else ("OFF", "88.5Hz", "023")
         name = " ".join(p for p in (x.callsign, x.location) if p)[:NAME_LEN]
         rows.append([f"{n:02d}", _mhz(x.output_hz), _dup(x), _offset(x),
@@ -74,10 +74,10 @@ def memory_rows(chosen: list, profile: RadioProfile = ID_5100A) -> list[list[str
     return rows
 
 
-def repeater_rows(chosen: list, profile: RadioProfile = ID_5100A) -> list[list[str]]:
+def repeater_rows(chosen: list) -> list[list[str]]:
     rows, seen = [], collections.Counter()
     for x in chosen:
-        mode = profile.mode_for(x)
+        mode = ID_5100A.mode_for(x)
         if mode == "DV":
             call = x.dstar_repeater or (x.callsign or "NOCALL")
         else:
@@ -93,22 +93,21 @@ def repeater_rows(chosen: list, profile: RadioProfile = ID_5100A) -> list[list[s
     return rows
 
 
-def chosen_listings(all_listings: list, live: dict, profile: RadioProfile = ID_5100A) -> list:
+def chosen_listings(all_listings: list, live: dict) -> list:
     """Confirmed, not flagged silent, and usable by the radio, in import order."""
     out = []
     for x in all_listings:
         lv = live.get(x.id)
-        if lv is not None and lv.confirmed and not lv.flagged_silent and profile.can_use(x):
+        if lv is not None and lv.confirmed and not lv.flagged_silent and ID_5100A.can_use(x):
             out.append(x)
     return out
 
 
-def export(out_dir: Path, db: Path = listings_module.DEFAULT_DB, log: Path = DEFAULT_LOG,
-           profile: RadioProfile = ID_5100A) -> int:
-    chosen = chosen_listings(listings_module.load(db), liveness(log), profile)
+def export(out_dir: Path, db: Path = listings_module.DEFAULT_DB, log: Path = DEFAULT_LOG) -> int:
+    chosen = chosen_listings(listings_module.load(db), liveness(log))
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name, header, rows in (("scout-memory.csv", MEMORY_HEADER, memory_rows(chosen, profile)),
-                               ("scout-repeaters.csv", REPEATER_HEADER, repeater_rows(chosen, profile))):
+    for name, header, rows in (("scout-memory.csv", MEMORY_HEADER, memory_rows(chosen)),
+                               ("scout-repeaters.csv", REPEATER_HEADER, repeater_rows(chosen))):
         with (out_dir / name).open("w", newline="", encoding="utf-8") as f:
             w = csv.writer(f, lineterminator="\r\n")
             w.writerow(header)

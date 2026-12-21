@@ -48,20 +48,16 @@ class Window:
     freqs_hz: tuple[int, ...]   # listing outputs inside it
 
 
-def plan_windows(freqs_hz: Iterable[int], usable_hz: int = USABLE_HZ,
-                 always: tuple[int, int] | None = TWO_M_OUTPUTS) -> list[Window]:
+def plan_windows(freqs_hz: Iterable[int]) -> list[Window]:
     """Groups output frequencies into as few capture windows as fit. The 2 m
     output segment always gets one window of its own."""
-    freqs = sorted(set(freqs_hz))
-    windows: list[Window] = []
-    if always is not None:
-        lo, hi = always
-        inside = tuple(f for f in freqs if lo <= f <= hi)
-        windows.append(Window(_centre(lo, hi, inside), inside))
-        freqs = [f for f in freqs if not lo <= f <= hi]
+    lo, hi = TWO_M_OUTPUTS
+    freqs = set(freqs_hz)
+    two_m = tuple(sorted(f for f in freqs if lo <= f <= hi))
+    windows = [Window(_centre(lo, hi, two_m), two_m)]
     group: list[int] = []
-    for f in freqs:
-        if group and f - group[0] > usable_hz:
+    for f in sorted(freqs - set(two_m)):
+        if group and f - group[0] > USABLE_HZ:
             windows.append(Window(_centre(group[0], group[-1], group), tuple(group)))
             group = []
         group.append(f)
@@ -107,8 +103,7 @@ class ChannelReading:
     snr_db: float            # above the noise: the window's floor, or the noise beside the channel if higher
 
 
-def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int], nfft: int = 4096
-                   ) -> list[ChannelReading]:
+def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]) -> list[ChannelReading]:
     """Averaged power spectrum (Welch, Hann window), then each channel's peak
     against the noise: the highest of three medians, the whole window's and
     those of the stretches just below and just above the channel. An FM signal
@@ -116,6 +111,7 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
     supply fills at least one of them too. A median, because a busy repeater
     in a stretch fills too little of it to move one."""
     _need_numpy()
+    nfft = 4096
     n = (len(iq) // nfft) * nfft
     if n == 0:
         return []
@@ -182,7 +178,6 @@ def rtl_tcp_command(cmd: int, value: int) -> bytes:
 class Capture:
     window: Window
     readings: list[ChannelReading]
-    clipped: float
     blinded: bool
     iq: object = None            # kept only when audio is wanted
 
@@ -274,11 +269,10 @@ class RtlTcpClient:
         return bytes(got[:need - need % 2])
 
     def _analyse(self, window: Window, raw: bytes, keep_iq: bool) -> Capture:
-        clipped = clipped_fraction(raw)
-        blinded = clipped >= CLIP_FRACTION
+        blinded = clipped_fraction(raw) >= CLIP_FRACTION
         iq = iq_from_u8(raw)
         readings = [] if blinded else channel_levels(iq, self.sample_rate, window.center_hz, window.freqs_hz)
-        return Capture(window, readings, clipped, blinded, iq if keep_iq and not blinded else None)
+        return Capture(window, readings, blinded, iq if keep_iq and not blinded else None)
 
     async def close(self) -> None:
         if self._pump_task is not None:
@@ -296,7 +290,6 @@ class Discovery:
     client: RtlTcpClient
     threshold_db: float = 10.0
     dwell_s: float = 1.0
-    heard: dict[int, ChannelReading] = field(default_factory=dict)
 
     async def sweep(self, freqs_hz: Iterable[int]) -> tuple[dict[int, ChannelReading], bool, dict[int, float]]:
         heard: dict[int, ChannelReading] = {}
@@ -312,5 +305,4 @@ class Discovery:
             for r in cap.readings:
                 if r.snr_db >= self.threshold_db:
                     heard[r.freq_hz] = r
-        self.heard = heard
         return heard, blinded, listened

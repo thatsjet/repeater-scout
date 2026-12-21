@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scout.config import Paths  # noqa: E402
 from scout.idconfirm.callsign import extract  # noqa: E402
 from scout.idconfirm.voice import (Whisper, WhisperFailed, WhisperUnavailable,  # noqa: E402
                                    parse_transcript, transcribe)
@@ -37,13 +38,6 @@ class VoiceTest(unittest.TestCase):
         path.write_text("#!/bin/sh\n" + body)
         path.chmod(0o755)
         return path
-
-    def test_defaults_and_command_line(self):
-        w = Whisper()
-        self.assertEqual(w.binary, Path.home() / "whisper.cpp/build/bin/whisper-cli")
-        self.assertEqual(w.model, Path.home() / "whisper.cpp/models/ggml-tiny.en.bin")
-        self.assertEqual(Whisper(Path("/w/cli"), Path("/m.bin"), threads=2).command(Path("/a.wav")),
-                         ["/w/cli", "-m", "/m.bin", "-t", "2", "-nt", "-l", "en", "-f", "/a.wav"])
 
     def test_parse_joins_segments_and_drops_non_speech(self):
         self.assertEqual(parse_transcript(STDOUT), "This is K X zero A B C repeater. Kilo X-ray zero.")
@@ -76,9 +70,10 @@ class RealWhisperTest(unittest.TestCase):
     real whisper-cli. Skipped where any piece is missing."""
 
     def test_a_spoken_callsign_comes_back(self):
-        default = Whisper()
-        binary = default.binary if default.binary.is_file() else Path(shutil.which("whisper-cli") or default.binary)
-        model = Path(os.environ.get("SCOUT_WHISPER_MODEL", default.model))
+        default = Paths()
+        binary = Path(default.whisper_cli)
+        binary = binary if binary.is_file() else Path(shutil.which("whisper-cli") or binary)
+        model = Path(os.environ.get("SCOUT_WHISPER_MODEL", default.whisper_model))
         if not (binary.is_file() and model.is_file() and shutil.which("say")):
             self.skipTest("needs whisper-cli, a model and macOS say")
         with tempfile.TemporaryDirectory() as tmp:

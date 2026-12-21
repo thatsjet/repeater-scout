@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         points = [(x.latitude, x.longitude) for x in load(args.db)]
         for route in saved:
-            print("\n".join(routes.describe(route, routes.coverage(route, points))))
+            print("\n".join(routes.describe(route, points)))
         if not saved:
             print("No saved route to check this import against. Add the route you searched: "
                   "python3 -m scout.routes add FILE (docs/data-setup.md).")

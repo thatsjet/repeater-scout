@@ -266,7 +266,7 @@ class CoverageTests(unittest.TestCase):
 
     def test_the_words_name_each_quiet_stretch_and_what_to_do(self):
         hole = [along(LINE, km) for km in (*range(0, 61, 5), *range(140, 201, 5))]
-        text = "\n".join(routes.describe(self.route, routes.coverage(self.route, hole)))
+        text = "\n".join(routes.describe(self.route, hole))
         self.assertRegex(text, r"^Route north: a repeater is within 25 km \(16 mi\) of the road along 1[67]\d of its 200 km \(8\d%\)\.")
         self.assertRegex(text, r"\n    km 8\d to 11\d \(\d\d km\), from 40\.7\d\d,-105\.000 to 41\.0\d\d,-105\.000\n")
         self.assertIn("run it again with towns along this road added as waypoints", text)

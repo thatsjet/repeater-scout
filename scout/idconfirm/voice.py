@@ -1,8 +1,8 @@
 """Voice IDs: transcribes a WAV file with whisper.cpp's whisper-cli.
 
-tiny.en with 3 threads is the default: on the scout it transcribed a 30 s
-clip in 3.8 s and left a core for the SDR (2026-12-13).
-Whisper always encodes a 30 s window, so a short ID costs about as much.
+With config's model, tiny.en, and 3 threads it transcribed a 30 s clip on
+the scout in 3.8 s and left a core for the SDR. Whisper always encodes a
+30 s window, so a short ID costs about as much.
 """
 
 from __future__ import annotations
@@ -12,8 +12,6 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-
-WHISPER_DIR = Path.home() / "whisper.cpp"
 
 # Whisper's notes for sounds that aren't words: [BLANK_AUDIO], (static), *beep*.
 _NON_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*")
@@ -29,8 +27,8 @@ class WhisperFailed(Exception):
 
 @dataclass(frozen=True)
 class Whisper:
-    binary: Path = WHISPER_DIR / "build" / "bin" / "whisper-cli"
-    model: Path = WHISPER_DIR / "models" / "ggml-tiny.en.bin"
+    binary: Path
+    model: Path
     threads: int = 3
     timeout_s: float = 60.0
 
@@ -39,7 +37,7 @@ class Whisper:
                 "-f", str(wav)]
 
 
-def transcribe(wav: Path, whisper: Whisper = Whisper()) -> str:
+def transcribe(wav: Path, whisper: Whisper) -> str:
     """What whisper heard in the WAV file, as one line; "" for no speech."""
     if not (whisper.binary.is_file() and os.access(whisper.binary, os.X_OK)):
         raise WhisperUnavailable(f"no whisper-cli at {whisper.binary}: build whisper.cpp there, "
