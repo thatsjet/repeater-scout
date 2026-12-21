@@ -112,7 +112,7 @@ You need the RTL-SDR, the RF limiter, the mag-mount antenna, the USB GPS, and th
 
 1. Screw the limiter's male end onto the SDR's antenna input. Finger-tight is enough for SMA.
 2. Screw the antenna's coax onto the limiter's female end.
-3. Plug the SDR into one of the Pi's black USB 2 ports, on the extension if you have one. Plug the GPS into the other black port. Keep the blue USB 3 ports for a radio cable. USB 3 traffic is a known source of noise for GPS and SDR reception, and none of these devices need it.
+3. Plug the SDR into one of the Pi's black USB 2 ports, on the extension if you have one. Plug the GPS into the other black port. Keep the blue USB 3 ports for a radio cable. USB 3 traffic is a known source of noise for GPS and SDR reception, and none of these devices need it. If the SDR's body blocks the other black port, the GPS works in a blue one too.
 4. Put the GPS near a window. Indoors and away from a window it may never get a fix. Step 8 has a way around that.
 
 ![On a desk: a mag-mount antenna on a baking sheet, an SDR, a Raspberry Pi 5 in a metal case, and a power station](photos/bench-sdr-and-power.jpg)
@@ -229,7 +229,7 @@ This radio is tested. It goes through Hamlib, a library that can control a few h
 	[bluetooth]# agent DisplayYesNo
 	[bluetooth]# default-agent
 	[bluetooth]# scan bredr
-	[NEW] Device AA:BB:CC:DD:EE:FF ID-52
+	[NEW] Device AA:BB:CC:DD:EE:FF ICOM BT(ID-52)
 	[bluetooth]# scan off
 	[bluetooth]# pair AA:BB:CC:DD:EE:FF
 	[bluetooth]# trust AA:BB:CC:DD:EE:FF
