@@ -85,11 +85,12 @@ def _noise(n: int, start: int):
     return _NOISE[idx]
 
 
-def u8_iq(center_hz: int, carriers: list[tuple[int, float | None]], seconds: float, t0: float = 0.0,
-          noise: float = 0.02, amplitude: float = 0.3, deviation_hz: float = 600.0) -> bytes:
-    """8-bit IQ as rtl_tcp sends it: each carrier FM-modulated by its CTCSS
-    tone. Carriers share the amplitude budget, so a handful together don't
-    overflow the 8-bit samples the way a strong nearby transmitter would."""
+def on_air(center_hz: int, carriers: list[tuple[int, float | None]], seconds: float, t0: float = 0.0,
+           noise: float = 0.02, amplitude: float = 0.3, deviation_hz: float = 600.0):
+    """Complex IQ in -1..1 around center_hz, from t0 on: noise, and each
+    carrier (frequency, CTCSS tone or None) FM-modulated by its tone.
+    Carriers share the amplitude budget, so a handful together don't overflow
+    the 8-bit samples the way a strong nearby transmitter would."""
     n = int(SAMPLE_RATE * seconds)
     k = np.arange(n, dtype=np.float32) / np.float32(SAMPLE_RATE)       # 0 .. seconds, small: float32 is enough
     x = _noise(n, int(t0 * SAMPLE_RATE)) * np.float32(noise)
@@ -102,7 +103,12 @@ def u8_iq(center_hz: int, carriers: list[tuple[int, float | None]], seconds: flo
             start = np.float32((two_pi * tone * t0) % two_pi)
             phase += np.float32(deviation_hz / tone) * np.sin(start + np.float32(two_pi * tone) * k)
         x = x + each * (np.cos(phase) + 1j * np.sin(phase)).astype(np.complex64)
-    out = np.empty(2 * n, dtype=np.uint8)
+    return x
+
+
+def to_u8(x) -> bytes:
+    """Complex IQ in -1..1 as rtl_tcp sends it: interleaved unsigned 8-bit I and Q."""
+    out = np.empty(2 * len(x), dtype=np.uint8)
     out[0::2] = np.clip(np.round(127.5 + 127.5 * x.real), 0, 255)
     out[1::2] = np.clip(np.round(127.5 + 127.5 * x.imag), 0, 255)
     return out.tobytes()
@@ -111,8 +117,10 @@ def u8_iq(center_hz: int, carriers: list[tuple[int, float | None]], seconds: flo
 @dataclass
 class FakeRtlTcp:
     """Streams IQ in real time for whatever centre frequency it was last told.
-    carriers() gives the (frequency, CTCSS tone or None) on the air right now."""
+    carriers() gives the (frequency, CTCSS tone or None) on the air right now.
+    clip overloads it, as a strong transmitter nearby would."""
     carriers: Callable[[], list[tuple[int, float | None]]]
+    clip: bool = False
     center: int = 100_000_000
     commands: list = field(default_factory=list)
     chunk_s: float = 0.05
@@ -136,7 +144,8 @@ class FakeRtlTcp:
         try:
             while not stop.is_set():
                 in_band = [(f, tone) for f, tone in self.carriers() if abs(f - self.center) < 1_100_000]
-                writer.write(u8_iq(self.center, in_band, self.chunk_s, t0=t))
+                x = on_air(self.center, in_band, self.chunk_s, t0=t)
+                writer.write(to_u8(x * 50 if self.clip else x))
                 t += self.chunk_s
                 await writer.drain()
                 await asyncio.sleep(self.chunk_s)
@@ -190,6 +199,26 @@ def modulate(bits: Sequence[int], rate: float, bt: float = 0.5):
     phase = np.concatenate(([0.0], np.cumsum(freq) * 2 * np.pi / (dstar.BIT_RATE * fine)))
     n = int(len(bits) * rate / dstar.BIT_RATE)
     return np.exp(1j * np.interp(np.arange(n) * dstar.BIT_RATE * fine / rate, np.arange(len(phase)), phase))
+
+
+DSTAR_CENTER, DSTAR_FREQ = 146_100_000, 146_000_000   # the channel 100 kHz off centre, as scout.listen tunes
+DSTAR_NOISE_RMS = 0.25          # complex noise rms in the 8-bit range, clear of clipping
+
+
+def dstar_capture(bits, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0) -> bytes:
+    """8-bit IQ, centred on DSTAR_CENTER, holding a quiet lead-in, the bits
+    sent offset_hz off DSTAR_FREQ, and a tail, in white noise across the
+    capture. Eb/N0 is the signal's energy per bit over the noise density."""
+    sig = modulate(bits, SAMPLE_RATE / (1 + clock_ppm * 1e-6))
+    lead, tail = int(0.05 * SAMPLE_RATE), int(0.05 * SAMPLE_RATE)
+    n = lead + len(sig) + tail
+    x = np.zeros(n, dtype=complex)
+    x[lead:lead + len(sig)] = sig
+    t = np.arange(n) / SAMPLE_RATE
+    amplitude = np.sqrt(10 ** (ebn0_db / 10) * dstar.BIT_RATE / SAMPLE_RATE) * DSTAR_NOISE_RMS
+    x *= amplitude * np.exp(2j * np.pi * (DSTAR_FREQ - DSTAR_CENTER + offset_hz) * t)
+    x += DSTAR_NOISE_RMS / np.sqrt(2) * (rng.normal(size=n) + 1j * rng.normal(size=n))
+    return to_u8(x)
 
 
 def decode_header(audio, rate: int) -> dstar.Header | None:

@@ -20,10 +20,8 @@ STAMP = {"lat": 45.1, "lon": -122.2, "fix_age_s": 1.0, "fix_time": "2026-12-13T2
 class ReportTest(unittest.TestCase):
     def test_summary_lists_heard_and_flagged(self):
         with tempfile.TemporaryDirectory() as tmp:
-            importer = test_listings.ListingsImportTest("test_files_can_come_in_either_order")
-            importer.setUp()
             db, log_path = Path(tmp) / "listings.sqlite", Path(tmp) / "obs.sqlite"
-            import_route(list(importer.write_route(test_listings.ROUTE)), db)
+            import_route(list(test_listings.write_route(Path(tmp))), db)
             log = ObservationLog(log_path)
             for _ in range(3):
                 log.start_session()
@@ -32,7 +30,6 @@ class ReportTest(unittest.TestCase):
                 log.end_session()
             log.close()
             text = summary(db, log_path)
-            importer.doCleanups()
         self.assertIn("3 trip(s) logged; 9 listings; 2 with evidence.", text)
         self.assertIn("146.940- KX0AAA Testville, Oregon: heard on 3 of 3 trips", text)
         self.assertIn("confirmed", text)

@@ -19,6 +19,7 @@ from scout import sdr  # noqa: E402
 from scout.confirm import Confirmation  # noqa: E402
 from scout.listen import Listener  # noqa: E402
 from scout.sdr import RtlTcpClient  # noqa: E402
+from scout.simulate import FakeRtlTcp  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,7 @@ class L:
 
 class ListenerTest(unittest.TestCase):
     def run_listener(self, heard, candidates, confirmed, clock_values):
-        from tests.test_sdr import FakeRtlTcp
-        fake = FakeRtlTcp([146_940_000])
+        fake = FakeRtlTcp(lambda: [(146_940_000, None)])
         calls = []
 
         async def confirmer(clip, cands):

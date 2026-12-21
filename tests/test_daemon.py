@@ -22,6 +22,7 @@ except ImportError:
 from scout import config as config_module  # noqa: E402
 from scout.daemon import Scout  # noqa: E402
 from scout.listings import import_route  # noqa: E402
+from scout.simulate import FakeRtlTcp  # noqa: E402
 from tests import test_listings  # noqa: E402
 
 
@@ -72,11 +73,8 @@ class DaemonTest(unittest.TestCase):
         from scout.state import Health, Mode, Phase, ScoutState
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        importer = test_listings.ListingsImportTest("test_files_can_come_in_either_order")
-        importer.setUp()
-        self.addCleanup(importer.doCleanups)
         listings_db = Path(tmp.name) / "listings.sqlite"
-        import_route(list(importer.write_route(test_listings.ROUTE)), listings_db)
+        import_route(list(test_listings.write_route(Path(tmp.name))), listings_db)
         cfg = config_module.Config()
         cfg = replace(cfg, paths=replace(cfg.paths, listings_db=str(listings_db),
                                          observations_db=str(Path(tmp.name) / "obs.sqlite")))
@@ -109,18 +107,14 @@ class DaemonTest(unittest.TestCase):
         self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
 
     def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin=""):
-        from tests.test_sdr import FakeRtlTcp
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        importer = test_listings.ListingsImportTest("test_files_can_come_in_either_order")
-        importer.setUp()
-        self.addCleanup(importer.doCleanups)
         listings_db = Path(tmp.name) / "listings.sqlite"
-        import_route(list(importer.write_route(test_listings.ROUTE)), listings_db)
+        import_route(list(test_listings.write_route(Path(tmp.name))), listings_db)
 
         async def go():
             gps = await asyncio.start_server(gpsd_handler, "127.0.0.1", 0)
-            rtl = await asyncio.start_server(FakeRtlTcp([146_940_000]).handle, "127.0.0.1", 0)
+            rtl = await asyncio.start_server(FakeRtlTcp(lambda: [(146_940_000, None)]).handle, "127.0.0.1", 0)
             cfg = config_module.Config()
             cfg = replace(cfg,
                           gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position),

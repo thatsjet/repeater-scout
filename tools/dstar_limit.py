@@ -23,28 +23,8 @@ import numpy as np  # noqa: E402
 
 from scout import dstar  # noqa: E402
 from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, iq_from_u8  # noqa: E402
-from scout.simulate import decode_header, encode, make_header, modulate  # noqa: E402
-
-FS = 2_400_000
-CENTER, FREQ = 146_100_000, 146_000_000   # the channel sits 100 kHz off centre, as scout.listen tunes
-NOISE_RMS = 0.25                          # complex noise rms in the 8-bit range, clear of clipping
-
-
-def capture(bits, ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0) -> bytes:
-    """8-bit IQ bytes holding a quiet lead-in, the transmission, and a tail."""
-    sig = modulate(bits, FS / (1 + clock_ppm * 1e-6))
-    lead, tail = int(0.05 * FS), int(0.05 * FS)
-    n = lead + len(sig) + tail
-    x = np.zeros(n, dtype=complex)
-    x[lead:lead + len(sig)] = sig
-    t = np.arange(n) / FS
-    amplitude = np.sqrt(10 ** (ebn0_db / 10) * dstar.BIT_RATE / FS) * NOISE_RMS
-    x *= amplitude * np.exp(2j * np.pi * (FREQ - CENTER + offset_hz) * t)
-    x += NOISE_RMS / np.sqrt(2) * (rng.normal(size=n) + 1j * rng.normal(size=n))
-    out = np.empty(2 * n, dtype=np.uint8)
-    out[0::2] = np.clip(np.round(127.5 + 127.5 * x.real), 0, 255)
-    out[1::2] = np.clip(np.round(127.5 + 127.5 * x.imag), 0, 255)
-    return out.tobytes()
+from scout.simulate import (DSTAR_CENTER, DSTAR_FREQ, SAMPLE_RATE, decode_header, dstar_capture,  # noqa: E402
+                            encode, make_header)
 
 
 def trial(ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0):
@@ -52,7 +32,8 @@ def trial(ebn0_db: float, offset_hz: float, rng, clock_ppm: float = 0.0):
     header = make_header("KX0ABC B", "KX0ABC G", f"KX0{rng.integers(100, 999)}")
     channel = encode(header.to_bytes())
     bits = list(dstar.PREAMBLE + dstar.FRAME_SYNC) + channel + list(rng.integers(0, 2, 480))
-    audio = dstar_audio(iq_from_u8(capture(bits, ebn0_db, offset_hz, rng, clock_ppm)), FS, CENTER, FREQ)
+    audio = dstar_audio(iq_from_u8(dstar_capture(bits, ebn0_db, offset_hz, rng, clock_ppm)), SAMPLE_RATE,
+                        DSTAR_CENTER, DSTAR_FREQ)
     seen = []
     real_decode = dstar.decode
     dstar.decode = lambda soft: (seen.append(soft), real_decode(soft))[1]

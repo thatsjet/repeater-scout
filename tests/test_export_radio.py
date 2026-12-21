@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.export_radio import (MEMORY_HEADER, REPEATER_HEADER, chosen_listings, export,  # noqa: E402
                                 memory_rows, repeater_rows)
+from scout.listings import import_route  # noqa: E402
 from scout.liveness import Liveness  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from tests import test_listings  # noqa: E402
@@ -77,10 +78,7 @@ class ExportTest(unittest.TestCase):
 
     def test_export_end_to_end_from_the_databases(self):
         with tempfile.TemporaryDirectory() as tmp:
-            importer = test_listings.ListingsImportTest("test_files_can_come_in_either_order")
-            importer.setUp()
-            from scout.listings import import_route
-            import_route(list(importer.write_route(test_listings.ROUTE)), Path(tmp) / "listings.sqlite")
+            import_route(list(test_listings.write_route(Path(tmp))), Path(tmp) / "listings.sqlite")
             log = ObservationLog(Path(tmp) / "obs.sqlite")
             log.start_session()
             stamp = {"lat": 45.1, "lon": -122.2, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"}
@@ -92,7 +90,6 @@ class ExportTest(unittest.TestCase):
                 memory = list(csv.reader(f))
             self.assertEqual(memory[0], MEMORY_HEADER)
             self.assertEqual(memory[1][1], "146.940000")
-            importer.doCleanups()
 
 
 if __name__ == "__main__":

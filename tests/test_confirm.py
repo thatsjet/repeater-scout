@@ -18,6 +18,7 @@ except ImportError:
 
 from scout import sdr  # noqa: E402
 from scout.confirm import Clip, analyse  # noqa: E402
+from scout.simulate import on_air, to_u8  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 
@@ -36,9 +37,8 @@ class L:
 
 class ConfirmTest(unittest.TestCase):
     def clip(self, tone_hz, seconds=3.0):
-        from scout.simulate import u8_iq
         center, f = 146_840_000, 146_940_000
-        raw = u8_iq(center, [(f, tone_hz)], seconds, deviation_hz=500.0)
+        raw = to_u8(on_air(center, [(f, tone_hz)], seconds, deviation_hz=500.0))
         return Clip(sdr.iq_from_u8(raw), sdr.SAMPLE_RATE, center, f)
 
     def test_a_ctcss_tone_confirms_the_listing_that_lists_it(self):
