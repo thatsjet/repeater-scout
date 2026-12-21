@@ -82,7 +82,7 @@ class ExportTest(unittest.TestCase):
             log = ObservationLog(Path(tmp) / "obs.sqlite")
             log.start_session()
             stamp = {"lat": 45.1, "lon": -122.2, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"}
-            log.record_confirmation(1, "cw", "KX0AAA", "sdr", "collect", stamp)
+            log.record_confirmation(1, "cw", "KX0AAA", "collect", stamp)
             log.close()
             n = export(Path(tmp) / "sd", Path(tmp) / "listings.sqlite", Path(tmp) / "obs.sqlite")
             self.assertEqual(n, 1)

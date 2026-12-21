@@ -25,8 +25,8 @@ Open passes are written to the log every minute, so a power cut loses at
 most a minute of them; the next session's start records what was left.
 
 Every row carries the position, fix age and fix time it was recorded at,
-the receiver that made it (SDR or radio) and the session's mode at
-the time.
+and the session's mode at the time. The receiver column always holds 'sdr',
+the one receiver; it stays so older logs still load.
 
 The log is its own SQLite file, data/observations.sqlite, so re-importing
 listings never touches it.
@@ -157,56 +157,55 @@ class ObservationLog:
             raise RuntimeError("start_session() first")
         return self.session_id
 
-    def record_pass(self, listing_id: int, receiver: str, mode: str, heard: bool, dwell_s: float,
-                    heard_s: float, confirmed: bool, started_at: str, stamp: dict,
+    def record_pass(self, listing_id: int, mode: str, heard: bool, dwell_s: float, heard_s: float,
+                    confirmed: bool, started_at: str, stamp: dict,
                     session_id: int | None = None, ended_at: str | None = None) -> None:
         self.con.execute(
             "INSERT INTO passes (session_id, listing_id, receiver, mode, result, dwell_s, heard_s, confirmed,"
-            " started_at, ended_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (session_id or self._session(), listing_id, receiver, mode, "heard" if heard else "silent",
+            " started_at, ended_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
+            (session_id or self._session(), listing_id, mode, "heard" if heard else "silent",
              round(dwell_s, 1), round(heard_s, 1), int(confirmed), started_at, ended_at or self._now(),
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
 
-    def save_open_pass(self, listing_id: int, receiver: str, mode: str, dwell_s: float, heard_s: float,
+    def save_open_pass(self, listing_id: int, mode: str, dwell_s: float, heard_s: float,
                        heard_span_s: float, confirmed: bool, started_at: str, stamp: dict) -> None:
         self.con.execute(
             "INSERT OR REPLACE INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s,"
             " heard_span_s, confirmed, started_at, updated_at, lat, lon, fix_age_s, fix_time)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), listing_id, receiver, mode, round(dwell_s, 1), round(heard_s, 1),
+            " VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
+            (self._session(), listing_id, mode, round(dwell_s, 1), round(heard_s, 1),
              round(heard_span_s, 1), int(confirmed), started_at, self._now(),
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
 
-    def drop_open_pass(self, listing_id: int, receiver: str) -> None:
-        self.con.execute("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ? AND receiver = ?",
-                         (self._session(), listing_id, receiver))
+    def drop_open_pass(self, listing_id: int) -> None:
+        self.con.execute("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ?",
+                         (self._session(), listing_id))
 
     def _recover_open_passes(self, min_silent_dwell_s: float) -> None:
         rows = self.con.execute(
-            "SELECT session_id, listing_id, receiver, mode, dwell_s, heard_s, heard_span_s, confirmed, started_at,"
+            "SELECT session_id, listing_id, mode, dwell_s, heard_s, heard_span_s, confirmed, started_at,"
             " updated_at, lat, lon, fix_age_s, fix_time FROM open_passes").fetchall()
-        for (session_id, listing_id, receiver, mode, dwell_s, heard_s, heard_span_s, confirmed, started_at,
+        for (session_id, listing_id, mode, dwell_s, heard_s, heard_span_s, confirmed, started_at,
              updated_at, lat, lon, fix_age_s, fix_time) in rows:
             heard = is_heard(heard_span_s, bool(confirmed))
             if heard or dwell_s >= min_silent_dwell_s:
-                self.record_pass(listing_id, receiver, mode, heard, dwell_s, heard_s, bool(confirmed), started_at,
+                self.record_pass(listing_id, mode, heard, dwell_s, heard_s, bool(confirmed), started_at,
                                  {"lat": lat, "lon": lon, "fix_age_s": fix_age_s, "fix_time": fix_time},
                                  session_id=session_id, ended_at=updated_at)
         self.con.execute("DELETE FROM open_passes")
 
-    def record_detection(self, receiver: str, mode: str, output_hz: int, snr_db: float, stamp: dict) -> None:
+    def record_detection(self, mode: str, output_hz: int, snr_db: float, stamp: dict) -> None:
         self.con.execute(
             "INSERT INTO detections (session_id, ts, receiver, mode, output_hz, level_db, lat, lon, fix_age_s,"
-            " fix_time) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), self._now(), receiver, mode, output_hz, snr_db,
+            " fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?)",
+            (self._session(), self._now(), mode, output_hz, snr_db,
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
 
-    def record_confirmation(self, listing_id: int, method: str, value: str, receiver: str, mode: str,
-                            stamp: dict) -> None:
+    def record_confirmation(self, listing_id: int, method: str, value: str, mode: str, stamp: dict) -> None:
         self.con.execute(
             "INSERT INTO confirmations (session_id, ts, listing_id, method, value, receiver, mode, lat, lon,"
-            " fix_age_s, fix_time) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), self._now(), listing_id, method, value, receiver, mode,
+            " fix_age_s, fix_time) VALUES (?,?,?,?,?,'sdr',?,?,?,?,?)",
+            (self._session(), self._now(), listing_id, method, value, mode,
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
 
     def record_blinded(self, started_at: str, ended_at: str, reason: str) -> None:
@@ -239,7 +238,6 @@ class PassTracker:
     log: ObservationLog
     listings: Iterable
     coverage_m: Callable[[object], float]
-    receiver: str = "sdr"
     min_dwell_s: float = MIN_SILENT_LISTEN_S     # listening seconds a silent pass needs to count
     _open: dict[int, _OpenPass] = field(default_factory=dict)
     _last_stamp: dict | None = None
@@ -289,8 +287,8 @@ class PassTracker:
         if self._last_stamp is None:
             return
         for p in self._open.values():
-            self.log.save_open_pass(p.listing_id, self.receiver, mode, p.dwell_s, p.heard_s, p.heard_span_s,
-                                    p.confirmed, p.started_at, self._last_stamp)
+            self.log.save_open_pass(p.listing_id, mode, p.dwell_s, p.heard_s, p.heard_span_s, p.confirmed,
+                                    p.started_at, self._last_stamp)
 
     def in_range(self) -> dict[int, bool]:
         """The listings the truck is in range of now, the ones with a pass open,
@@ -307,11 +305,10 @@ class PassTracker:
 
     def _close(self, listing_id: int, mode: str, stamp: dict) -> None:
         p = self._open.pop(listing_id)
-        self.log.drop_open_pass(listing_id, self.receiver)
+        self.log.drop_open_pass(listing_id)
         if not p.heard and (p.dwell_s < self.min_dwell_s or p.shared_carrier):
             return  # too little listening to call it silent, or a carrier that may have been this one
-        self.log.record_pass(listing_id, self.receiver, mode, p.heard, p.dwell_s, p.heard_s, p.confirmed,
-                             p.started_at, stamp)
+        self.log.record_pass(listing_id, mode, p.heard, p.dwell_s, p.heard_s, p.confirmed, p.started_at, stamp)
 
 
 def default_coverage_m(listing) -> float:

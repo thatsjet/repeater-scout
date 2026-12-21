@@ -71,8 +71,7 @@ class ScoutCore:
         coverage_m = coverage_from(cfg)
         self.cfg, self.log, self.profile, self.subband = cfg, log, profile, subband
         self.listings = {x.id: x for x in listings}
-        self.tracker = PassTracker(log, listings, coverage_m, receiver="sdr",
-                                   min_dwell_s=cfg.coverage.min_silent_dwell_s)
+        self.tracker = PassTracker(log, listings, coverage_m, min_dwell_s=cfg.coverage.min_silent_dwell_s)
         p = cfg.proposer
         self.proposer = Proposer(profile, listings, ProposerConfig(
             lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,
@@ -112,7 +111,7 @@ class ScoutCore:
         for c in inp.confirmations:
             c = c if isinstance(c, Confirmation) else Confirmation(*c)
             if c.listing_id in self.listings and stamp is not None:
-                self.log.record_confirmation(c.listing_id, c.method, c.value, "sdr", mode, stamp)
+                self.log.record_confirmation(c.listing_id, c.method, c.value, mode, stamp)
                 confirmed_ids.add(c.listing_id)
                 if not c.tone_ok:
                     self.tone_blocked.add(c.listing_id)   # its output's tone disagreed with the listing
@@ -124,7 +123,7 @@ class ScoutCore:
         if stamp is not None and not blinded:
             for hz, snr in inp.heard.items():
                 if now - self._last_heard.get(hz, float("-inf")) > DETECTION_GAP_S:
-                    self.log.record_detection("sdr", mode, hz, snr, stamp)
+                    self.log.record_detection(mode, hz, snr, stamp)
                 self._last_heard[hz] = now
         listened = {} if transmitting else inp.listened    # the SDR's own blinding is already left out of it
         self.tracker.update(now, stamp, mode, listened, set() if blinded else set(inp.heard), confirmed_ids)

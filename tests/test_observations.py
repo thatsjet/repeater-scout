@@ -180,10 +180,10 @@ class LivenessTest(unittest.TestCase):
         self.log = ObservationLog(self.path)
         self.addCleanup(self.log.close)
 
-    def trip(self, mode="collect", heard=(), receiver="sdr", confirm=()):
+    def trip(self, mode="collect", heard=(), confirm=()):
         self.log.start_session()
-        drive(PassTracker(self.log, [NORTH, EAST], coverage_m=lambda x: 30_000, min_dwell_s=20,
-                          receiver=receiver), mode=mode, heard=heard, confirm=confirm)
+        drive(PassTracker(self.log, [NORTH, EAST], coverage_m=lambda x: 30_000, min_dwell_s=20),
+              mode=mode, heard=heard, confirm=confirm)
         self.log.end_session()
 
     def test_score_heard_trips_and_last_heard(self):
@@ -214,13 +214,6 @@ class LivenessTest(unittest.TestCase):
         full = liveness(self.path)[1]
         self.assertEqual((collect.trips, collect.heard_trips, collect.score), (full.trips, full.heard_trips, full.score))
 
-    def test_radio_silence_adds_no_silent_evidence(self):  # radio checks only add evidence
-        self.trip(receiver="radio")
-        self.assertEqual(liveness(self.path), {})
-        self.trip(receiver="radio", heard={444_500_000})
-        east = liveness(self.path)[2]
-        self.assertEqual((east.trips, east.heard_trips, east.silent_passes), (1, 1, 0))
-
     def test_confirmations_count_as_heard(self):
         self.trip(confirm={2})
         east = liveness(self.path)[2]
@@ -247,7 +240,7 @@ class TimesHeardTest(unittest.TestCase):
 
     def detect(self, hz, lat, lon, n=1):
         for _ in range(n):
-            self.log.record_detection("sdr", "collect", hz, 12.0,
+            self.log.record_detection("collect", hz, 12.0,
                                       {"lat": lat, "lon": lon, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"})
 
     def test_each_detection_in_coverage_counts_once_across_refreshes(self):

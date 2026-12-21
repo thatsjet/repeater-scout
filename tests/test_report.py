@@ -25,8 +25,8 @@ class ReportTest(unittest.TestCase):
             log = ObservationLog(log_path)
             for _ in range(3):
                 log.start_session()
-                log.record_pass(1, "sdr", "collect", True, 600, 30, True, "2026-12-13T20:00:00Z", STAMP)
-                log.record_pass(4, "sdr", "collect", False, 600, 0, False, "2026-12-13T20:00:00Z", STAMP)
+                log.record_pass(1, "collect", True, 600, 30, True, "2026-12-13T20:00:00Z", STAMP)
+                log.record_pass(4, "collect", False, 600, 0, False, "2026-12-13T20:00:00Z", STAMP)
                 log.end_session()
             log.close()
             text = summary(db, log_path)

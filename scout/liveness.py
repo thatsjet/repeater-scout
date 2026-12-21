@@ -2,10 +2,8 @@
 each listing across every trip so far.
 
 A trip is a session. A listing was heard on a trip if any pass on it that
-trip was heard, by the SDR or by the radio. Only the SDR's passes count as
-silent: the radio's checks only add evidence, so a trip without the
-radio counts as fully as one with it. The score is the share of trips it was
-heard on, pulled toward one half when there are few trips.
+trip was heard, or its ID or tone matched. The score is the share of trips it
+was heard on, pulled toward one half when there are few trips.
 
 TimesHeard counts how many separate times each listing's output has carried
 a signal, on every trip, for the phone view's map.
@@ -30,7 +28,7 @@ WITH heard_trips AS (
   UNION SELECT listing_id, session_id FROM confirmations
 ),
 counted_trips AS (
-  SELECT listing_id, session_id FROM passes WHERE result = 'heard' OR receiver = 'sdr'
+  SELECT listing_id, session_id FROM passes
   UNION SELECT listing_id, session_id FROM confirmations
 ),
 listing_ids AS (
@@ -40,7 +38,7 @@ SELECT l.listing_id,
   (SELECT count(*) FROM counted_trips c WHERE c.listing_id = l.listing_id),
   (SELECT count(*) FROM heard_trips h WHERE h.listing_id = l.listing_id),
   (SELECT count(*) FROM passes p WHERE p.listing_id = l.listing_id AND p.result = 'heard'),
-  (SELECT count(*) FROM passes p WHERE p.listing_id = l.listing_id AND p.result = 'silent' AND p.receiver = 'sdr'),
+  (SELECT count(*) FROM passes p WHERE p.listing_id = l.listing_id AND p.result = 'silent'),
   (SELECT count(*) FROM confirmations c WHERE c.listing_id = l.listing_id)
     + (SELECT count(*) FROM passes p WHERE p.listing_id = l.listing_id AND p.confirmed = 1),
   (SELECT max(t) FROM (
@@ -53,10 +51,10 @@ FROM listing_ids l
 @dataclass(frozen=True)
 class Liveness:
     listing_id: int
-    trips: int               # trips with a heard pass, an SDR silent pass, or a confirmation
+    trips: int               # trips with a pass or a confirmation
     heard_trips: int
     heard_passes: int
-    silent_passes: int       # SDR passes only
+    silent_passes: int
     confirmations: int       # ID or tone matches, ever
     last_heard: str | None   # ISO 8601 date
 
