@@ -605,13 +605,16 @@ class PageRenderTest(unittest.TestCase):
 
     def test_map_labels_never_cover_each_other_and_the_proposal_always_has_one(self):
         crowd = tuple(replace(site(30 + i, 146.0 + i / 50, 12 + i / 2, 90, 3 + i, True), times_heard=5) for i in range(8))
-        dom = self.render(replace(proposing(), nearby=crowd))
-        widths = json.loads((ROOT / "tests/fixtures/atkinson_widths.json").read_text())["bold"]
-        boxes = []
-        for tag, kind, text in re.findall(r'<div (class="label (\w+)"[^>]*)>([^<]+)<', dom):
-            size = 32 if kind == "proposed" else 27
-            x, y = (float(re.search(rf"{side}: (-?[\d.]+)px", tag)[1]) for side in ("left", "top"))
-            boxes.append((x, y, x + sum(widths[c] for c in text) * size / 1000, y + size, text))
+        measure = """
+                  document.fonts.ready.then(() => {
+                    render();
+                    document.title = JSON.stringify([...document.querySelectorAll("#marks .label")].map((e) => {
+                      const r = e.getBoundingClientRect();
+                      return [r.left, r.top, r.right, r.bottom, e.textContent];
+                    }));
+                  });"""
+        dom = self.act(measure, replace(proposing(), nearby=crowd))
+        boxes = json.loads(re.search(r"<title>(.*)</title>", dom)[1])
         self.assertIn("147.250", [b[4] for b in boxes])
         self.assertGreater(len(boxes), 2)
         for i, a in enumerate(boxes):
