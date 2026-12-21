@@ -121,7 +121,6 @@ class CodecTest(unittest.TestCase):
         self.assertEqual(civ.tone_bytes(88.5), bytes.fromhex("000885"))
         self.assertEqual(civ.tone_bytes(254.1), bytes.fromhex("002541"))
         self.assertEqual(civ.dtcs_bytes("023"), bytes.fromhex("000023"))
-        self.assertEqual(civ.dtcs_bytes("754", tx_reversed=True), bytes.fromhex("100754"))
         with self.assertRaises(ValueError):
             civ.dtcs_bytes("089")
 

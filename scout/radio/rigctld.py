@@ -69,7 +69,7 @@ class Rigctld:
         self._in_step = True      # False once an answer went missing
 
     @classmethod
-    async def start(cls, program: str, *options: str, timeout: float = START_TIMEOUT_S) -> Rigctld:
+    async def start(cls, program: str, *options: str) -> Rigctld:
         """Starts rigctld with its model and radio options, on a free port of
         this machine only, and connects to it. Raises NoReply if it won't."""
         port = _free_port()
@@ -78,7 +78,7 @@ class Rigctld:
         nowhere = asyncio.subprocess.DEVNULL
         self = cls(await asyncio.create_subprocess_exec(*argv, stdin=nowhere, stdout=nowhere, stderr=nowhere))
         try:
-            async with asyncio.timeout(timeout):
+            async with asyncio.timeout(START_TIMEOUT_S):
                 while self._writer is None:
                     if self._process.returncode is not None:
                         raise NoReply(f"rigctld stopped at once, with exit code {self._process.returncode}")
@@ -88,7 +88,7 @@ class Rigctld:
                         await asyncio.sleep(0.05)
         except TimeoutError:
             await self.close()
-            raise NoReply(f"rigctld didn't start within {timeout:g} s") from None
+            raise NoReply(f"rigctld didn't start within {START_TIMEOUT_S:g} s") from None
         except BaseException:
             await self.close()
             raise

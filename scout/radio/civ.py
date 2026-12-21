@@ -96,12 +96,12 @@ def tone_bytes(hz: float) -> bytes:
     return bcd(round(hz * 10), 6)
 
 
-def dtcs_bytes(code: str, tx_reversed: bool = False, rx_reversed: bool = False) -> bytes:
-    """A DTCS code and its polarity as command 1B 02 carries them. Code 023
-    with normal polarity is 00 00 23."""
+def dtcs_bytes(code: str) -> bytes:
+    """A DTCS code with normal polarity as command 1B 02 carries it: code 023
+    is 00 00 23."""
     if len(code) != 3 or not set(code) <= set("01234567"):
         raise ValueError(f"a DTCS code is three octal digits, not {code!r}")
-    return bytes.fromhex(f"{int(tx_reversed)}{int(rx_reversed)}0{code}")
+    return bytes.fromhex(f"000{code}")
 
 
 class Port(Protocol):
@@ -110,15 +110,14 @@ class Port(Protocol):
     async def read_until(self, end: bytes, timeout: float | None) -> bytes: ...
 
 
-async def request(port: Port, radio: int, command: bytes, data: bytes = b"", *,
-                  timeout: float, controller: int = CONTROLLER) -> bytes:
+async def request(port: Port, radio: int, command: bytes, data: bytes = b"", *, timeout: float) -> bytes:
     """Sends command and data to the radio at address `radio`, and returns
     the data after command in its reply, or b"" when it answers OK. Raises
     Rejected on NG, and NoReply if the radio stays quiet for `timeout` seconds.
 
     Callers must not overlap requests on one port: the bus is shared, and a
     reply says which command it answers only by repeating it."""
-    frame = Frame(radio, controller, command + data).encode()
+    frame = Frame(radio, CONTROLLER, command + data).encode()
     port.discard_input()
     log.debug("> %s", frame.hex(" "))
     await port.write(frame)
@@ -129,7 +128,7 @@ async def request(port: Port, radio: int, command: bytes, data: bytes = b"", *,
         except TimeoutError:
             raise NoReply(f"no reply to {(command + data).hex(' ')} within {timeout} s") from None
         reply = decode(chunk)
-        if reply is None or (reply.to, reply.sender) != (controller, radio):
+        if reply is None or (reply.to, reply.sender) != (CONTROLLER, radio):
             continue
         log.debug("< %s", chunk.hex(" "))
         if reply.payload == OK:
