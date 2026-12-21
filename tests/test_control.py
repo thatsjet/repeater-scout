@@ -214,7 +214,7 @@ class SupervisorTest(unittest.TestCase):
 
 
 def fix(speed_mph, north_m=0.0):
-    return Fix(45.0 + north_m / 111_195, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0, 3)
+    return Fix(45.0 + north_m / 111_195, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0)
 
 
 def driving(d, seconds, speed_mph=30, start=0):

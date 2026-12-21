@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from scout import geo
+from scout.position import Stamp
 
 DEFAULT_LOG = Path(__file__).resolve().parent.parent / "data" / "observations.sqlite"
 HEARD_SPAN_S = 60.0           # unconfirmed, a signal must be heard twice this far apart to count
@@ -157,24 +158,23 @@ class ObservationLog:
         return self.session_id
 
     def record_pass(self, listing_id: int, mode: str, heard: bool, dwell_s: float, heard_s: float,
-                    confirmed: bool, started_at: str, stamp: dict,
+                    confirmed: bool, started_at: str, stamp: Stamp,
                     session_id: int | None = None, ended_at: str | None = None) -> None:
         self.con.execute(
             "INSERT INTO passes (session_id, listing_id, receiver, mode, result, dwell_s, heard_s, confirmed,"
             " started_at, ended_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
             (session_id or self._session(), listing_id, mode, "heard" if heard else "silent",
              round(dwell_s, 1), round(heard_s, 1), int(confirmed), started_at, ended_at or self._now(),
-             stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+             *stamp))
 
     def save_open_pass(self, listing_id: int, mode: str, dwell_s: float, heard_s: float,
-                       heard_span_s: float, confirmed: bool, started_at: str, stamp: dict) -> None:
+                       heard_span_s: float, confirmed: bool, started_at: str, stamp: Stamp) -> None:
         self.con.execute(
             "INSERT OR REPLACE INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s,"
             " heard_span_s, confirmed, started_at, updated_at, lat, lon, fix_age_s, fix_time)"
             " VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
             (self._session(), listing_id, mode, round(dwell_s, 1), round(heard_s, 1),
-             round(heard_span_s, 1), int(confirmed), started_at, self._now(),
-             stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+             round(heard_span_s, 1), int(confirmed), started_at, self._now(), *stamp))
 
     def drop_open_pass(self, listing_id: int) -> None:
         self.con.execute("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ?",
@@ -189,23 +189,20 @@ class ObservationLog:
             heard = is_heard(heard_span_s, bool(confirmed))
             if heard or dwell_s >= min_silent_dwell_s:
                 self.record_pass(listing_id, mode, heard, dwell_s, heard_s, bool(confirmed), started_at,
-                                 {"lat": lat, "lon": lon, "fix_age_s": fix_age_s, "fix_time": fix_time},
-                                 session_id=session_id, ended_at=updated_at)
+                                 Stamp(lat, lon, fix_age_s, fix_time), session_id=session_id, ended_at=updated_at)
         self.con.execute("DELETE FROM open_passes")
 
-    def record_detection(self, mode: str, output_hz: int, snr_db: float, stamp: dict) -> None:
+    def record_detection(self, mode: str, output_hz: int, snr_db: float, stamp: Stamp) -> None:
         self.con.execute(
             "INSERT INTO detections (session_id, ts, receiver, mode, output_hz, level_db, lat, lon, fix_age_s,"
             " fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?)",
-            (self._session(), self._now(), mode, output_hz, snr_db,
-             stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+            (self._session(), self._now(), mode, output_hz, snr_db, *stamp))
 
-    def record_confirmation(self, listing_id: int, method: str, value: str, mode: str, stamp: dict) -> None:
+    def record_confirmation(self, listing_id: int, method: str, value: str, mode: str, stamp: Stamp) -> None:
         self.con.execute(
             "INSERT INTO confirmations (session_id, ts, listing_id, method, value, receiver, mode, lat, lon,"
             " fix_age_s, fix_time) VALUES (?,?,?,?,?,'sdr',?,?,?,?,?)",
-            (self._session(), self._now(), listing_id, method, value, mode,
-             stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
+            (self._session(), self._now(), listing_id, method, value, mode, *stamp))
 
     def record_blinded(self, started_at: str, ended_at: str, reason: str) -> None:
         self.con.execute("INSERT INTO blinded (session_id, started_at, ended_at, reason) VALUES (?,?,?,?)",
@@ -239,15 +236,15 @@ class PassTracker:
     coverage_m: Callable[[object], float]
     min_silent_dwell_s: float     # listening seconds a silent pass needs to count
     _open: dict[int, _OpenPass] = field(default_factory=dict)
-    _last_stamp: dict | None = None
+    _last_stamp: Stamp | None = None
     _checkpoint_at: float | None = None
 
     def __post_init__(self) -> None:
         self.listings = list(self.listings)
 
-    def update(self, now: float, stamp: dict | None, mode: str, listened: dict[int, float],
+    def update(self, now: float, stamp: Stamp | None, mode: str, listened: dict[int, float],
                heard_hz: set[int] = frozenset(), confirmed_ids: set[int] = frozenset()) -> None:
-        """One tick. stamp is PositionService.stamp(): None with no valid fix.
+        """One tick. stamp is the current fix's Fix.stamp(), None with no valid fix.
         listened maps each output frequency to the seconds the receiver
         listened to it, unblinded, since the last tick; heard_hz holds the
         ones that carried a signal; confirmed_ids the listings whose ID or
@@ -256,7 +253,7 @@ class PassTracker:
             return  # no position: passes stay open, but nothing counts
         self._last_stamp = stamp
         inside = {x.id: x for x in self.listings
-                  if geo.distance_m(stamp["lat"], stamp["lon"], x.latitude, x.longitude) <= self.coverage_m(x)}
+                  if geo.distance_m(stamp.lat, stamp.lon, x.latitude, x.longitude) <= self.coverage_m(x)}
         for listing_id in [i for i in self._open if i not in inside]:
             self._close(listing_id, mode, stamp)
         sharing = collections.Counter(x.output_hz for x in inside.values())
@@ -302,7 +299,7 @@ class PassTracker:
         for listing_id in list(self._open):
             self._close(listing_id, mode, self._last_stamp)
 
-    def _close(self, listing_id: int, mode: str, stamp: dict) -> None:
+    def _close(self, listing_id: int, mode: str, stamp: Stamp) -> None:
         p = self._open.pop(listing_id)
         self.log.drop_open_pass(listing_id)
         if not p.heard and (p.dwell_s < self.min_silent_dwell_s or p.shared_carrier):

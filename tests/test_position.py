@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout import geo  # noqa: E402
-from scout.position import PositionService, follow_gpsd, parse_tpv  # noqa: E402
+from scout.position import PositionService, Stamp, follow_gpsd, parse_tpv  # noqa: E402
 
 TPV = {"class": "TPV", "mode": 3, "time": "2026-12-13T20:00:00.000Z", "lat": 45.52, "lon": -122.68,
        "speed": 26.8, "track": 178.5}
@@ -28,7 +28,7 @@ class Clock:
 class ParseTest(unittest.TestCase):
     def test_a_3d_fix(self):
         fix = parse_tpv(TPV, received=5.0)
-        self.assertEqual((fix.lat, fix.lon, fix.mode, fix.received), (45.52, -122.68, 3, 5.0))
+        self.assertEqual((fix.lat, fix.lon, fix.received), (45.52, -122.68, 5.0))
         self.assertEqual((fix.speed_mps, fix.track_deg), (26.8, 178.5))
 
     def test_reports_without_a_fix_are_ignored(self):
@@ -51,7 +51,6 @@ class StaleFixTest(unittest.TestCase):
         self.assertIsNotNone(service.current())
         clock.t += 0.1
         self.assertIsNone(service.current())
-        self.assertIsNone(service.stamp())
         self.assertAlmostEqual(service.fix_age(), 30.1)
         self.assertIsNotNone(service.last())
 
@@ -73,7 +72,7 @@ class StaleFixTest(unittest.TestCase):
         service = PositionService(clock=Clock(), bench=(40.0, -105.0))
         fix = service.current()
         self.assertEqual((fix.lat, fix.lon, fix.speed_mps, fix.bench), (40.0, -105.0, 0.0, True))
-        self.assertEqual(service.stamp(), {"lat": 40.0, "lon": -105.0, "fix_age_s": 0.0, "fix_time": "bench"})
+        self.assertEqual(fix.stamp(1000.0), Stamp(40.0, -105.0, 0.0, "bench"))
         self.assertEqual(service.fix_age(), 0.0)
         self.assertTrue(service.last().bench)   # the SDR picks the listings to sweep from last()
 
@@ -83,19 +82,14 @@ class StaleFixTest(unittest.TestCase):
         service = PositionService(clock=clock, bench=(40.0, -105.0))
         service.feed(TPV)
         self.assertFalse(service.current().bench)
-        self.assertEqual(service.stamp()["fix_time"], "2026-12-13T20:00:00.000Z")
+        self.assertEqual(service.current().fix_time, "2026-12-13T20:00:00.000Z")
         clock.t += 30.1
         self.assertIsNone(service.current())
-        self.assertIsNone(service.stamp())
         self.assertAlmostEqual(service.fix_age(), 30.1)
 
     def test_stamp_carries_position_fix_age_and_fix_time(self):
-        clock = Clock()
-        service = PositionService(clock=clock)
-        service.feed(TPV)
-        clock.t += 2.04
-        self.assertEqual(service.stamp(), {"lat": 45.52, "lon": -122.68, "fix_age_s": 2.0,
-                                           "fix_time": "2026-12-13T20:00:00.000Z"})
+        fix = parse_tpv(TPV, received=1000.0)
+        self.assertEqual(fix.stamp(1002.04), Stamp(45.52, -122.68, 2.0, "2026-12-13T20:00:00.000Z"))
 
 
 class GpsdStreamTest(unittest.TestCase):

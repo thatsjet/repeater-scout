@@ -14,12 +14,20 @@ import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable
+from typing import Callable, NamedTuple
 
 MAX_FIX_AGE_S = 30.0
 log = logging.getLogger(__name__)
+
+
+class Stamp(NamedTuple):
+    """The position columns every observation row carries."""
+    lat: float
+    lon: float
+    fix_age_s: float
+    fix_time: str
 
 
 @dataclass(frozen=True)
@@ -30,11 +38,13 @@ class Fix:
     received: float            # monotonic clock reading when the fix arrived
     speed_mps: float | None    # over the ground
     track_deg: float | None    # direction of travel, degrees from true north
-    mode: int                  # 2 = 2D fix, 3 = 3D fix; 0 for the bench position
-    bench: bool = False        # the configured bench position, not a GPS fix
+    bench: bool = field(default=False, kw_only=True)   # the configured bench position, not a GPS fix
 
     def age(self, now: float) -> float:
         return max(0.0, now - self.received)
+
+    def stamp(self, now: float) -> Stamp:
+        return Stamp(self.lat, self.lon, round(self.age(now), 1), self.fix_time)
 
 
 def parse_tpv(report: dict, received: float) -> Fix | None:
@@ -58,7 +68,6 @@ def parse_tpv(report: dict, received: float) -> Fix | None:
         lat=float(lat), lon=float(lon), fix_time=fix_time, received=received,
         speed_mps=float(speed) if isinstance(speed, (int, float)) else None,
         track_deg=float(track) % 360.0 if isinstance(track, (int, float)) else None,
-        mode=int(report["mode"]),
     )
 
 
@@ -96,22 +105,13 @@ class PositionService:
     def last(self) -> Fix | None:
         """The latest fix however old, or before the first fix the bench position if one is set."""
         if self._fix is None and self._bench is not None:
-            return Fix(self._bench[0], self._bench[1], "bench", self._clock(), 0.0, None, 0, bench=True)
+            return Fix(self._bench[0], self._bench[1], "bench", self._clock(), 0.0, None, bench=True)
         return self._fix
 
     def fix_age(self) -> float | None:
         if self._fix is None:
             return 0.0 if self._bench is not None else None
         return self._fix.age(self._clock())
-
-    def stamp(self) -> dict | None:
-        """The position columns every observation row carries, or None
-        with no valid fix: an observation with no position isn't recorded."""
-        fix = self.current()
-        if fix is None:
-            return None
-        return {"lat": fix.lat, "lon": fix.lon, "fix_age_s": round(fix.age(self._clock()), 1),
-                "fix_time": fix.fix_time}
 
 
 async def follow_gpsd(service: PositionService, host: str = "127.0.0.1", port: int = 2947,

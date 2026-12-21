@@ -35,7 +35,7 @@ class L:
 
 
 def fix(lat=45.0, lon=-122.0, track=0.0, speed=27.0):
-    return Fix(lat, lon, "2026-12-13T20:00:00Z", 0.0, speed, track, 3)
+    return Fix(lat, lon, "2026-12-13T20:00:00Z", 0.0, speed, track)
 
 
 def heard(listing_id, heard_trips=2, trips=2):

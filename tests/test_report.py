@@ -11,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.listings import import_route  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
+from scout.position import Stamp  # noqa: E402
 from scout.report import summary  # noqa: E402
 from tests import test_listings  # noqa: E402
 
-STAMP = {"lat": 45.1, "lon": -122.2, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"}
+STAMP = Stamp(45.1, -122.2, 1.0, "2026-12-13T20:00:00Z")
 
 
 class ReportTest(unittest.TestCase):

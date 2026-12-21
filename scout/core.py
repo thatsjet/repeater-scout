@@ -98,8 +98,7 @@ class ScoutCore:
 
     async def step(self, now: float, inp: Inputs) -> Output:
         mode = inp.mode.value
-        stamp = None if inp.fix is None else {"lat": inp.fix.lat, "lon": inp.fix.lon,
-                                              "fix_age_s": round(inp.fix.age(now), 1), "fix_time": inp.fix.fix_time}
+        stamp = None if inp.fix is None else inp.fix.stamp(now)
 
         for event in inp.radio_events:
             if event == "radio_lost":

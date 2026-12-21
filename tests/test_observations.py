@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.liveness import TimesHeard, liveness  # noqa: E402
 from scout.observations import ObservationLog, PassTracker  # noqa: E402
+from scout.position import Stamp  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -41,8 +42,7 @@ def drive(tracker, mode="collect", heard=(), blinded=lambda i: False, confirm=()
     freqs = {x.output_hz for x in tracker.listings}
     for i in range(steps if cut_at is None else cut_at):
         lat = start + (end - start) * i / (steps - 1)
-        stamp = None if no_fix(i) else {"lat": lat, "lon": -122.0, "fix_age_s": 1.0,
-                                        "fix_time": f"2026-12-13T20:{i // 60:02d}:{i % 60:02d}Z"}
+        stamp = None if no_fix(i) else Stamp(lat, -122.0, 1.0, f"2026-12-13T20:{i // 60:02d}:{i % 60:02d}Z")
         listened = {} if blinded(i) else dict.fromkeys(freqs, 1.0)
         tracker.update(i * TICK_S, stamp, mode, listened, set(heard) if i in heard_ticks else set(),
                        set(confirm) if i == 50 else set())
@@ -104,7 +104,7 @@ class PassTest(unittest.TestCase):
     def test_an_sdr_that_isnt_listening_records_no_silence(self):  # dwell is listening time, not clock time
         tracker = self.tracker()
         for i in range(111):
-            stamp = {"lat": 44.5 + i / 110, "lon": -122.0, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"}
+            stamp = Stamp(44.5 + i / 110, -122.0, 1.0, "2026-12-13T20:00:00Z")
             tracker.update(float(i), stamp, "collect", {})       # unplugged, dead or busy elsewhere
         tracker.close_all("collect")
         self.assertEqual(self.rows(), {})
@@ -235,8 +235,7 @@ class TimesHeardTest(unittest.TestCase):
 
     def detect(self, hz, lat, lon, n=1):
         for _ in range(n):
-            self.log.record_detection("collect", hz, 12.0,
-                                      {"lat": lat, "lon": lon, "fix_age_s": 1.0, "fix_time": "2026-12-13T20:00:00Z"})
+            self.log.record_detection("collect", hz, 12.0, Stamp(lat, lon, 1.0, "2026-12-13T20:00:00Z"))
 
     def test_each_detection_in_coverage_counts_once_across_refreshes(self):
         times = TimesHeard([NORTH, EAST, FAR], coverage_m=lambda x: 30_000)

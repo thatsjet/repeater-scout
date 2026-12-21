@@ -53,7 +53,7 @@ def track(seconds=3000, start=44.6, speed=30.0):
     """One fix a second, north along -122.0 at speed m/s."""
     for t in range(seconds):
         lat, lon = geo.destination(start, -122.0, 0.0, speed * t)
-        yield t, Fix(lat, lon, f"2026-12-13T20:{t // 60 % 60:02d}:{t % 60:02d}Z", float(t), speed, 0.0, 3)
+        yield t, Fix(lat, lon, f"2026-12-13T20:{t // 60 % 60:02d}:{t % 60:02d}Z", float(t), speed, 0.0)
 
 
 def heard_at(fix):
@@ -147,12 +147,12 @@ class StepTest(unittest.TestCase):
         return asyncio.run(self.core.step(float(t), Inputs(fix=fix, actions=list(actions))))
 
     def parked(self, t):
-        return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None, 3)
+        return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None)
 
     def drive_first(self):
         """90 s at 30 mph up to t=0: a drive, so the drive-end shutdown applies."""
         for t in range(-90, 0):
-            self.step(t, Fix(44.6 + t * 13.4 / 111_195, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0, 3))
+            self.step(t, Fix(44.6 + t * 13.4 / 111_195, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0))
 
     def test_starting_then_no_position(self):
         self.assertIs(self.step(0).state.phase, Phase.STARTING)
@@ -176,7 +176,7 @@ class StepTest(unittest.TestCase):
         self.assertFalse([o for o in outs if o.halt or o.state.phase is Phase.COUNTDOWN])
 
     def test_every_listing_in_range_is_nearby_and_lit_once_heard_twice_a_minute_apart(self):
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         quiet = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED)))
         self.assertEqual([(s.listing_id, s.name, s.heard) for s in quiet.state.nearby], [(1, "Alpha Peak", False)])
         blip = asyncio.run(self.core.step(1.0, Inputs(fix=near_a, heard={A.output_hz: 26.0}, listened=LISTENED)))
@@ -189,7 +189,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(asyncio.run(self.core.step(62.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
 
     def test_a_decoded_id_lights_a_nearby_listing_at_once(self):
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         out = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED,
                                                      confirmations=[(1, "cw", "KX0AAA")])))
         self.assertEqual([(s.listing_id, s.heard_now) for s in out.state.nearby], [(1, True)])
@@ -197,12 +197,12 @@ class StepTest(unittest.TestCase):
     def test_a_carrier_two_nearby_listings_share_lights_neither(self):
         twin = L(3, A.output_hz, A.input_hz, 45.02, -122.0, location="Alpha Twin", callsign="KX0CCC")
         core = ScoutCore(Config(), [A, B, twin], self.log, ID_5100A, SubBandController(None), now=0.0)
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         out = asyncio.run(core.step(0.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
         self.assertEqual(sorted((s.listing_id, s.heard) for s in out.state.nearby), [(1, False), (3, False)])
 
     def test_a_bench_position_is_recorded_as_one(self):
-        bench = Fix(44.95, -122.05, "bench", 0.0, 0.0, None, 0, bench=True)
+        bench = Fix(44.95, -122.05, "bench", 0.0, 0.0, None, bench=True)
         out = self.step(0, bench)
         asyncio.run(self.core.step(1.0, Inputs(fix=bench, heard={A.output_hz: 30.0}, listened=LISTENED)))
         con = sqlite3.connect(self.log.path)
@@ -215,7 +215,7 @@ class StepTest(unittest.TestCase):
 
     def test_transmitting_blinds_the_sdr_in_full_mode(self):
         core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         tx = RadioState(True, transmitting=True)
 
         async def go():
@@ -243,14 +243,14 @@ class StepTest(unittest.TestCase):
         return ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(radio), now=0.0), radio
 
     def pick(self, core, listing_id, radio_state=QUIET_RADIO, mode=Mode.FULL, t=0.0):
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0, 3)   # heading south, away from B
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)   # heading south, away from B
         return asyncio.run(core.step(t, Inputs(fix=near_a, actions=[TuneTo(listing_id)], radio_state=radio_state,
                                                mode=mode)))
 
     def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1
         core, radio = self.full_core()
         busy = RadioState(True, transmitting=True)
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0)
         asyncio.run(core.step(0.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))   # quiet a second ago
         self.assertIs(self.pick(core, B.id, radio_state=busy, t=1.0).state.phase, Phase.NOT_YET)
         self.assertEqual(radio.commands, [])
@@ -267,7 +267,7 @@ class StepTest(unittest.TestCase):
         core, radio = self.full_core()
         radio.squelch_open = True
         self.assertIs(self.pick(core, B.id).state.phase, Phase.NOT_YET)
-        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 5.0, 27.0, 180.0, 3)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 5.0, 27.0, 180.0)
         for t in range(1, 6):   # B is never a proposal here, and the pick still waits
             out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
             self.assertIs(out.state.phase, Phase.NOT_YET)
@@ -281,7 +281,7 @@ class StepTest(unittest.TestCase):
         self.pick(core, B.id)
 
         def at(t, **inputs):
-            near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0, 3)
+            near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)
             return asyncio.run(core.step(t, Inputs(fix=near_a, **inputs)))
         at(1.0, radio_events=["radio_lost"], radio_state=RadioState(link_up=False))
         self.assertEqual(len(radio.commands), 1)
