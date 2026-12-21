@@ -56,12 +56,21 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 | Field | Meaning |
 | --- | --- |
 | `fix_age_s` | Age of the latest GPS fix in seconds, or `null` with no fix since the scout started. |
+| `bench` | `true` while the position is the configured bench position, not a GPS fix. |
 | `stale_after_s` | `30`. A fix older than this is no position. |
 | `no_position` | `true` when there's no position to show. |
 | `position` | `lat`, `lon` and `track_deg`, or `null` when `no_position` is `true`. |
 | `targets` | Up to four targets ahead, nearest first. The proposal is always among them. |
+| `radio` | `"full"` when the radio answers, so Tune works, or `"collect"` without it. |
+| `band` | The band Tune uses: `"A"`, `"B"`, or `"channel"` on a radio with one band. |
+| `sub` | What that band is doing for a Tune, or `null` when it isn't on or waiting for one. |
+| `nearby` | Every listing in range, for the map's dots. Empty when `no_position` is `true`. |
 
-Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `lat`, `lon`, `distance_m` (`null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
+Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `callsign` (`null` if none is listed), `lat`, `lon`, `distance_m` and `bearing_deg` (both `null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
+
+`sub` has the `listing_id` it's for, `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting (`"band busy"` or `"just transmitted"`, else `null`) and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
+
+Each nearby listing has `listing_id`, `lat`, `lon`, `output_hz`, `name`, `offset`, `tone`, `mode`, `callsign`, `distance_m`, `bearing_deg`, `heard` (heard on this pass or an earlier trip), `heard_now` (heard since the scout started), `last_heard` (the last earlier trip it was heard on) and `times_heard` (separate signals on its output, over every trip).
 
 ## The offline map
 
@@ -73,7 +82,7 @@ The map data is © OpenStreetMap contributors, under the [Open Database License]
 
 The daemon (`scout/daemon.py`) starts the phone view with `scout.phoneview.attach`. The `[phoneview]` section of your config file sets it: `enabled` (default `true`), `bind` (default `0.0.0.0`) and `port` (default `80`). `pi/repeater-scout.service` lets the daemon listen on port 80 without running as root. If the phone view can't listen, the daemon logs a warning and runs on without it.
 
-On the road, join `scout` from the phone and open `http://10.42.0.1/`. NetworkManager gives a shared hotspot the address 10.42.0.1 unless told otherwise, and `pi/scout-hotspot.nmconnection` sets no address.
+On the road, join `scout` from the phone and open `http://10.42.0.1/`. NetworkManager gives a shared hotspot the address 10.42.0.1 unless told otherwise, and `pi/scout-hotspot.nmconnection` sets no address. At home, where the Pi is on your Wi-Fi, open `http://scout.local/` from a phone on the same network.
 
 To watch the page with no hardware, run the simulated drive. It needs numpy and an imported route:
 

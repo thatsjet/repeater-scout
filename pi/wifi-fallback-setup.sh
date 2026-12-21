@@ -12,13 +12,14 @@ cd "$(dirname "$0")"
 install -m 0600 scout-hotspot.nmconnection /etc/NetworkManager/system-connections/
 nmcli con load /etc/NetworkManager/system-connections/scout-hotspot.nmconnection
 
-# The phone view is bookmarked as http://scout.local, so the name must survive
-# every start. As Wi-Fi comes up, the Pi's IPv6 address changes within
-# a second of avahi claiming the name, and avahi can hear its own announcement
-# of the old address echoed back, take it for another host's, and rename itself
-# scout-2 (2 of 7 boots on the bench). So avahi runs on IPv4 alone and publishes
-# no IPv6 addresses: the name carries one IPv4 address that doesn't change, and
-# the phone reaches the scout over IPv4 anyway.
+# At home the phone view is http://scout.local/, so the name must survive
+# every start. On the road the phone uses http://10.42.0.1/ instead. As Wi-Fi
+# comes up, the Pi's IPv6 address changes within a second of avahi claiming the
+# name, and avahi can hear its own announcement of the old address echoed back,
+# take it for another host's, and rename itself scout-2 (2 of 7 boots on the
+# bench). So avahi runs on IPv4 alone and publishes no IPv6 addresses: the name
+# carries one IPv4 address that doesn't change, and the phone reaches the scout
+# over IPv4 anyway.
 sed -i -E -e 's/^#?use-ipv6=.*/use-ipv6=no/' -e 's/^#?publish-aaaa-on-ipv4=.*/publish-aaaa-on-ipv4=no/' \
   /etc/avahi/avahi-daemon.conf
 systemctl restart avahi-daemon
