@@ -182,35 +182,46 @@ class LinkReturnedTest(unittest.TestCase):
         self.assertEqual(radio.commands, [])
 
 
+class ExplodingRadio:
+    async def poll(self):
+        raise OSError("the cable was pulled")
+
+    async def close(self):
+        raise OSError("still pulled")
+
+
 class SupervisorTest(unittest.TestCase):
-    def test_no_radio_is_collect_mode(self):
+    def modes(self, driver, seconds, change=lambda t: None):
+        """The supervisor's mode after each tick, one a second; change(t) runs before tick t."""
         async def go():
-            sup = ModeSupervisor(None)
-            events = [await sup.tick(t) for t in range(10)]
-            return sup, events
-        sup, events = run(go())
-        self.assertEqual((sup.mode, events), (Mode.COLLECT, [[]] * 10))
+            sup, modes = ModeSupervisor(driver), []
+            for t in range(seconds):
+                change(t)
+                await sup.tick(t)
+                modes.append(sup.mode)
+            await sup.close()
+            return modes
+        return run(go())
+
+    def test_no_radio_is_collect_mode(self):
+        self.assertEqual(self.modes(None, 10), [Mode.COLLECT] * 10)
 
     def test_radio_appearing_and_dropping_switches_modes_without_restart(self):
         radio = SimulatedRadio(link_up=False)
 
-        async def go():
-            sup = ModeSupervisor(radio)
-            log = []
-            for t in range(60):
-                if t in (5, 20, 45):
-                    radio.link_up = not radio.link_up
-                log.append((t, sup.mode, await sup.tick(t)))
-            return log
-        log = run(go())
-        connected = next(t for t, _, ev in log if "radio_connected" in ev)
-        lost = next(t for t, _, ev in log if "radio_lost" in ev)
+        def toggle(t):
+            if t in (5, 20, 45):
+                radio.link_up = not radio.link_up
+        modes = self.modes(radio, 60, toggle)
+        connected = modes.index(Mode.FULL)
+        lost = modes.index(Mode.COLLECT, connected)
         self.assertLessEqual(connected - 5, 10)      # full mode within 10 s of the radio answering
         self.assertLessEqual(lost - 20, 5)           # loss detected within 5 s
-        self.assertEqual(sum("radio_lost" in ev for _, _, ev in log), 1)
-        self.assertEqual(log[44][1], Mode.COLLECT)
-        self.assertEqual(log[-1][1], Mode.FULL)
-        self.assertEqual(radio.commands, [])         # the driver is never closed and opened again
+        self.assertEqual(modes[44:], [Mode.COLLECT] + [Mode.FULL] * 15)
+        self.assertEqual(radio.commands, [("close", None)])   # never closed and opened again before the end
+
+    def test_a_driver_that_raises_is_a_lost_link_not_a_crash(self):
+        self.assertEqual(self.modes(ExplodingRadio(), 15), [Mode.COLLECT] * 15)
 
 
 def fix(speed_mph, north_m=0.0):

@@ -30,6 +30,7 @@ from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, TuneReq
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
 from scout.radio.profile import ID_5100A  # noqa: E402
 from scout.radio.rigctld import Command  # noqa: E402
+from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 from tests.fake_rigctld import FIXTURES, band, radio, save  # noqa: E402
@@ -505,13 +506,15 @@ class LinkTest(unittest.TestCase):
     def test_a_radio_switched_off_and_on_gets_its_tone_back(self):
         async def scenario(driver):
             supervisor, controller = ModeSupervisor(driver), SubBandController(driver)
-            heard = []
+            modes = []
 
-            async def step(now: float) -> None:
-                events = await supervisor.tick(now)
-                heard.extend(events)
-                if "radio_connected" in events:
-                    controller.link_returned()
+            async def step(now: float) -> None:          # as the core does
+                was = supervisor.mode
+                await supervisor.tick(now)
+                if supervisor.mode is not was:
+                    modes.append(supervisor.mode)
+                    if supervisor.mode is Mode.FULL:
+                        controller.link_returned()
                 controller.observe(supervisor.last_state, now)
                 await controller.tick(now)
 
@@ -525,11 +528,11 @@ class LinkTest(unittest.TestCase):
             await until(driver)
             for now in range(9, 12):
                 await step(now)
-            return heard
+            return modes
 
         bench = Bench(self, radio(CALLING, DSTAR_BAND))
-        heard = drive(bench.driver(ID_52), scenario)
-        self.assertEqual(heard, ["radio_connected", "radio_lost", "radio_connected"])
+        modes = drive(bench.driver(ID_52), scenario)
+        self.assertEqual(modes, [Mode.FULL, Mode.COLLECT, Mode.FULL])
         self.assertEqual((bench.state["bands"]["Sub"]["TONE"], bench.state["bands"]["Main"]), (1, CALLING))
         self.assertEqual(bench.written_to("Main"), [])
 

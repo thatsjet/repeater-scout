@@ -86,7 +86,6 @@ class Replay:
             confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
                 fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, actions=actions,
-                radio_events=["radio_connected"] if self.full and t == 0 else [],
                 radio_state=QUIET_RADIO if self.full else None, mode=Mode.FULL if self.full else Mode.COLLECT))
             self.outputs.append(out)
         self.core.tracker.close_all("full" if self.full else "collect")
@@ -282,10 +281,10 @@ class StepTest(unittest.TestCase):
         def at(t, **inputs):
             near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)
             return asyncio.run(core.step(t, Inputs(fix=near_a, **inputs)))
-        at(1.0, radio_events=["radio_lost"], radio_state=RadioState(link_up=False))
+        at(1.0, radio_state=RadioState(link_up=False))       # collect mode: the radio is gone
         self.assertEqual(len(radio.commands), 1)
         radio.squelch_open = True
-        at(20.0, radio_events=["radio_connected"], radio_state=QUIET_RADIO, mode=Mode.FULL)
+        at(20.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
         self.assertEqual(len(radio.commands), 1)
         radio.squelch_open = False
         at(22.0, radio_state=QUIET_RADIO, mode=Mode.FULL)

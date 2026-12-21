@@ -129,7 +129,7 @@ class Scout:
         return False
 
     async def _step(self, now: float) -> Output:
-        events = await self.supervisor.tick(now)
+        await self.supervisor.tick(now)
         got, self.gathered = self.gathered, Gathered()
         radio_state = self.supervisor.last_state
         if self._tx_seen and radio_state.link_up:
@@ -137,7 +137,7 @@ class Scout:
         self._tx_seen = False
         out = await self.core.step(now, Inputs(
             fix=self.position.current(), fix_age_s=self.position.fix_age(), heard=got.heard, listened=got.listened,
-            blinded=got.blinded, confirmations=got.confirmations, actions=got.actions, radio_events=events,
+            blinded=got.blinded, confirmations=got.confirmations, actions=got.actions,
             radio_state=radio_state, mode=self.supervisor.mode))
         self.latest = out
         return out

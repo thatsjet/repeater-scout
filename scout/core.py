@@ -1,6 +1,6 @@
 """The core: one step a second. It takes what the edges gathered since the
 last step (the fix, what the SDR heard, ID and tone confirmations, tunes
-asked for on the phone, radio events) and returns the ScoutState the phone
+asked for on the phone, the radio's state and mode) and returns the ScoutState the phone
 view draws from. All hardware lives outside it, so a recorded drive can be
 replayed through it in collect or full mode.
 """
@@ -43,7 +43,6 @@ class Inputs:
     blinded: bool = False                        # the SDR was overloaded
     confirmations: list = field(default_factory=list)   # Confirmation, or (listing id, method, value)
     actions: list[TuneTo] = field(default_factory=list)    # from the phone view, through Scout.request_tune
-    radio_events: list[str] = field(default_factory=list)  # from ModeSupervisor.tick()
     radio_state: RadioState | None = None
     mode: Mode = Mode.COLLECT
 
@@ -82,6 +81,7 @@ class ScoutCore:
         self.times_heard.refresh(log.path)
         self.confirmed_now: set[int] = set()
         self.tone_blocked: set[int] = set()
+        self._mode = Mode.COLLECT
         self._live_at = now
         self._last_heard: dict[int, float] = {}
         self._tuned: Tune | None = None
@@ -97,11 +97,12 @@ class ScoutCore:
         mode = inp.mode.value
         stamp = None if inp.fix is None else inp.fix.stamp(now)
 
-        for event in inp.radio_events:
-            if event == "radio_lost":
-                self.drive_end.radio_dropped()
-            elif event == "radio_connected":
+        if inp.mode is not self._mode:             # the radio answered, or stopped answering
+            self._mode = inp.mode
+            if inp.mode is Mode.FULL:
                 self.subband.link_returned()
+            else:
+                self.drive_end.radio_dropped()
 
         confirmed_ids = set()
         for c in inp.confirmations:
