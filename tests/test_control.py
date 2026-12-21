@@ -177,14 +177,13 @@ class LinkReturnedTest(unittest.TestCase):
 
 
 class SupervisorTest(unittest.TestCase):
-    def test_no_radio_is_collect_mode_announced_once(self):
+    def test_no_radio_is_collect_mode(self):
         async def go():
             sup = ModeSupervisor(None)
             events = [await sup.tick(t) for t in range(10)]
             return sup, events
         sup, events = run(go())
-        self.assertIs(sup.mode, Mode.COLLECT)
-        self.assertEqual(sum(e.count("no_radio") for e in events), 1)
+        self.assertEqual((sup.mode, events), (Mode.COLLECT, [[]] * 10))
 
     def test_radio_appearing_and_dropping_switches_modes_without_restart(self):
         radio = SimulatedRadio(link_up=False)
@@ -206,13 +205,6 @@ class SupervisorTest(unittest.TestCase):
         self.assertEqual(log[44][1], Mode.COLLECT)
         self.assertEqual(log[-1][1], Mode.FULL)
         self.assertEqual(radio.commands, [])         # the driver is never closed and opened again
-
-    def test_a_radio_that_never_answers_is_announced_once_after_its_grace(self):
-        async def go():
-            sup = ModeSupervisor(SimulatedRadio(link_up=False))
-            return sup, [t for t in range(30) if "no_radio" in await sup.tick(t)]
-        sup, announced = run(go())
-        self.assertEqual((sup.mode, announced), (Mode.COLLECT, [10]))
 
 
 def fix(speed_mph, north_m=0.0):

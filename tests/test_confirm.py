@@ -65,8 +65,7 @@ class SupervisorSafetyTest(unittest.TestCase):  # review finding 8
             await sup.close()
             return events, sup
         events, sup = asyncio.run(go())
-        self.assertIs(sup.mode, Mode.COLLECT)
-        self.assertEqual(sum(e.count("no_radio") for e in events), 1)
+        self.assertEqual((sup.mode, events), (Mode.COLLECT, [[]] * 15))
 
 
 if __name__ == "__main__":

@@ -81,7 +81,7 @@ class Replay:
             confirmations = [(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
                 fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, actions=actions,
-                radio_events=(["radio_connected"] if self.full else ["no_radio"]) if t == 0 else [],
+                radio_events=["radio_connected"] if self.full and t == 0 else [],
                 radio_state=QUIET_RADIO if self.full else None, mode=Mode.FULL if self.full else Mode.COLLECT))
             self.outputs.append(out)
         self.core.tracker.close_all("full" if self.full else "collect")
