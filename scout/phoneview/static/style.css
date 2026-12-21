@@ -60,7 +60,6 @@ button, input { font: inherit; }
 .map.dim .layer { opacity: 0.4; }
 .logo { position: absolute; top: 8px; left: 10px; height: 40px; width: auto; }
 .status { position: absolute; top: 12px; left: 70px; color: var(--amber); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
-.status.bad { color: var(--red); }
 .fit {
   position: absolute;
   top: 8px;

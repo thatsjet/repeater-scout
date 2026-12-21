@@ -29,9 +29,8 @@ const LAND = "#17191c";
 const WATER = "#13212e";
 
 const $ = (id) => document.getElementById(id);
-const startedAt = performance.now();
 let latest = null;      // the last /api/state body
-let receivedAt = 0;     // performance.now() when it arrived
+let receivedAt = performance.now();  // when it arrived, or the page started
 let mapMode = "pending";
 let basemap = null;     // the MapLibre map when there's an offline map file
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
@@ -46,18 +45,18 @@ let askingCode = false; // the card is asking for the pairing code
 let jumpedTo = null;
 
 function current(now) {
-  const lost = now - (latest ? receivedAt : startedAt) > LINK_LOST_MS;
-  if (!latest) return { waiting: !lost, lost, noPosition: true, fixAge: null, position: null, targets: [], nearby: [] };
+  const lost = now - receivedAt > LINK_LOST_MS;
+  if (!latest) return { waiting: !lost, lost, noPosition: lost, fixAge: null, position: null, targets: [], nearby: [] };
   const fixAge = latest.fix_age_s === null ? null : latest.fix_age_s + (now - receivedAt) / 1000;
   // Between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
   return {
-    waiting: false, lost, noPosition, fixAge, bench: latest.bench === true,
+    waiting: false, lost, noPosition, fixAge, bench: latest.bench,
     position: noPosition ? null : latest.position,
     targets: latest.targets,
-    nearby: noPosition ? [] : latest.nearby ?? [],
-    radio: latest.radio ?? "collect",
-    sub: latest.sub ?? null,
+    nearby: noPosition ? [] : latest.nearby,
+    radio: latest.radio,
+    sub: latest.sub,
     band: latest.band,
   };
 }
@@ -72,21 +71,15 @@ function render() {
   renderList(v, now);
 }
 
-// Only what's wrong: a good GPS fix and a working map say nothing.
+// Only what's wrong: a good GPS fix and a working map say nothing, and the red card says there's no position.
 function renderStatus(v) {
-  let text = "";
-  if (v.lost) text = "";
-  else if (v.waiting) text = "Connecting";
-  else if (v.noPosition) text = "";   // the red card says it
-  else if (v.bench) text = "Bench";
-  else if (mapMode === "none") text = "No map";
+  const text = v.waiting ? "Connecting" : v.noPosition ? "" : v.bench ? "Bench" : mapMode === "none" ? "No map" : "";
   $("status").textContent = text;
   $("status").hidden = !text;
-  $("status").classList.toggle("bad", !v.waiting && v.noPosition);
 }
 
 function cardText(v) {
-  if (v.waiting || !v.noPosition) return null;
+  if (!v.noPosition) return null;
   if (v.lost) return ["Not connected", "Is the phone still on the scout Wi-Fi?"];
   if (v.fixAge === null) {
     return ["No position", "Waiting for the first GPS fix."];
@@ -99,7 +92,7 @@ function renderMap(v) {
   const box = $("map");
   const w = box.clientWidth;
   const h = box.clientHeight;
-  box.classList.toggle("dim", !v.waiting && v.noPosition);
+  box.classList.toggle("dim", v.noPosition);
   const card = cardText(v);
   $("card").hidden = !card;
   if (card) {
@@ -220,8 +213,7 @@ function sites(targets, at) {
 function renderList(v, now) {
   if (listHeld || (listDrawnAt !== null && now - listDrawnAt < LIST_REDRAW_MS)) return;
   listDrawnAt = now;
-  const needGps = !v.waiting && v.noPosition;
-  const proposal = needGps ? undefined : v.targets.find((t) => t.proposed);
+  const proposal = v.noPosition ? undefined : v.targets.find((t) => t.proposed);
   $("next").hidden = !proposal;
   if (proposal) {
     const [town, site] = placeName(proposal);
@@ -235,7 +227,7 @@ function renderList(v, now) {
   const rows = v.targets.filter((t) => t !== proposal).map((t) => {
     const row = el("li", "row");
     row.dataset.id = t.listing_id;
-    row.append(el("div", "freq", freqText(t)), el("div", "distance", needGps ? "—" : distanceText(t.distance_m)),
+    row.append(el("div", "freq", freqText(t)), el("div", "distance", v.noPosition ? "—" : distanceText(t.distance_m)),
       el("div", "town", placeName(t)[0]), el("div", t.last_heard ? "when heard" : "when", shortDate(t.last_heard)));
     return row;
   });
