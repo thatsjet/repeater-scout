@@ -16,7 +16,7 @@ from scout.idconfirm import callsign, ctcss, cw  # noqa: E402
 from scout.idconfirm.match import confirm  # noqa: E402
 from scout.listings import StoredListing  # noqa: E402
 from scout.radio.driver import tune_request  # noqa: E402
-from scout.radio.profile import ID_5100A  # noqa: E402
+from scout.radio.profile import ANY_FM  # noqa: E402
 
 HZ = 147_250_000
 
@@ -36,7 +36,7 @@ ELSEWHERE = listing(4, "KX0AAA", "100.0", output_hz=146_940_000)
 
 def written_tone(match):
     """The CTCSS tone a tune request for the match would write, if any."""
-    return tune_request(match.listing, ID_5100A, match.tone_ok).ctcss_hz
+    return tune_request(match.listing, ANY_FM, match.tone_ok).ctcss_hz
 
 
 class MatchTest(unittest.TestCase):

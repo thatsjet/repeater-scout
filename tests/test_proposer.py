@@ -15,7 +15,7 @@ from scout.core import coverage_from  # noqa: E402
 from scout.liveness import Liveness  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.proposer import Proposer  # noqa: E402
-from scout.radio.profile import ID_5100A  # noqa: E402
+from scout.radio.profile import ANY_FM  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,6 @@ class L:
     location: str = "Testville"
     callsign: str | None = "KX0AAA"
     position_exact: bool = True
-    dstar_repeater: str | None = None
 
 
 def fix(lat=45.0, lon=-122.0, track=0.0, speed=27.0):
@@ -52,7 +51,7 @@ COVERAGE_M = coverage_from(Config())                           # 40 km on 2 m, 3
 
 class ProposerTest(unittest.TestCase):
     def proposer(self, listings, **cfg):
-        return Proposer(ID_5100A, listings, ProposerSettings(**cfg), COVERAGE_M)
+        return Proposer(ANY_FM, listings, ProposerSettings(**cfg), COVERAGE_M)
 
     def test_no_position_no_proposal(self):
         out = self.proposer([A]).tick(0, None, {1: heard(1)})

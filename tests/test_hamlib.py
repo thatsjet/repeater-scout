@@ -28,7 +28,7 @@ from tests.civ_sim import Band, CivSimulator  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
-from scout.radio.profile import ID_5100A  # noqa: E402
+from scout.radio.profile import ANY_FM  # noqa: E402
 from scout.radio.rigctld import Command  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
@@ -196,11 +196,11 @@ class ChooseTest(unittest.TestCase):
         return replace(cfg, radio=replace(cfg.radio, **settings),
                        paths=replace(cfg.paths, hamlib_bin=str(self.bench.bin)))
 
-    def test_the_default_is_the_id_5100a_in_collect_mode(self):
-        self.assertEqual(choose.radio(Config()), (ID_5100A, None))
+    def test_with_no_model_named_scout_proposes_for_any_fm_radio_in_collect_mode(self):
+        self.assertEqual(choose.radio(Config()), (ANY_FM, None))
 
     def test_the_operator_picks_the_band_for_any_radio(self):
-        for model in ("ID-5100A", "ID-52A/E PLUS", "2035"):
+        for model in ("ID-52A/E PLUS", "2035"):
             for setting, tunes in (("B", Which.B), ("A", Which.A)):
                 _, driver = choose.radio(self.config(model=model, device="/dev/x", accept_tunes=setting))
                 self.assertIs(driver.tunes, tunes, (model, setting))
@@ -223,10 +223,8 @@ class ChooseTest(unittest.TestCase):
             self.assertIn(words, line)
 
     def test_config_mistakes_are_config_errors(self):
-        for settings, words in (({"model": "TM-V71"}, "TM-V71(A)"), ({"model": "ID-5100"}, "id-5100a"),
-                                ({"model": "FT-818", "civ_address": 0x8C}, "civ_address"),
-                                ({"model": "id-5100a", "device": "/dev/x", "baud": 1200}, "1200"),
-                                ({"model": "id-5100a", "device": "bluetooth:AA:BB:CC:DD:EE:FF"}, "Bluetooth")):
+        for settings, words in (({"model": "TM-V71"}, "TM-V71(A)"), ({"model": "ID-5100"}, "switches bands"),
+                                ({"model": "FT-818", "civ_address": 0x8C}, "civ_address")):
             with self.assertRaisesRegex(ConfigError, re.escape(words)):
                 choose.radio(self.config(**settings))
 

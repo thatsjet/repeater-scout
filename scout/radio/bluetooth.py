@@ -1,13 +1,15 @@
 """A radio on Bluetooth: one serial link, held for the whole session, and
 offered to Hamlib as a TCP port on this machine.
 
-rigctld is started again whenever it misses an answer, and the ID-52's serial
-service jams after many quick connections: it then refuses every one until the
-radio is restarted. So this module holds the link while rigctld comes and goes,
+rigctld is started again whenever it misses an answer, and a radio's Bluetooth
+serial service can jam after many quick connections: it then refuses every one
+until the radio is restarted. So this module holds the link while rigctld comes and goes,
 and waits longer after each failed try.
 
 For an Icom, or another maker's radio that speaks CI-V, it also reads every
-frame on the way to the radio and passes only those on an allowed list.
+frame on the way to the radio and passes only those on an allowed list. A CI-V
+frame is FE FE, the address it goes to, the address it comes from, a command,
+an optional subcommand and data, then FD; the radio answers FA for no good.
 Anything else gets the radio's own "no good" from here, so no mistake in Scout
 or in Hamlib can key the transmitter. Other radios' bytes pass unread, and the
 fixed commands of scout/radio/rigctld.py are the guard.
@@ -21,9 +23,8 @@ import logging
 import re
 import socket
 import time
+from dataclasses import dataclass
 from typing import Awaitable, Callable
-
-from scout.radio import civ
 
 RETRY_S = (2.0, 4.0, 8.0)      # between connection tries; the last one repeats
 STEADY_S = 30.0                # a link that lasted this long starts the waits over
@@ -58,7 +59,31 @@ CIV_ALLOWED_ALONE = frozenset((b"\x07", b"\x07\x00", b"\x07\x01", b"\x07\xd0", b
                                b"\x25\x01", b"\x26\x01",   # read the other band's frequency and mode
                                b"\x1c\x00"))     # read whether it's transmitting
 
+PREAMBLE = b"\xfe\xfe"
+END = b"\xfd"
+NG = b"\xfa"
+
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Frame:
+    to: int
+    sender: int
+    payload: bytes   # command, subcommand and data
+
+    def encode(self) -> bytes:
+        return PREAMBLE + bytes((self.to, self.sender)) + self.payload + END
+
+
+def decode(chunk: bytes) -> Frame | None:
+    """The frame that ends chunk, or None if chunk doesn't end in a whole
+    frame. Bytes before the last preamble, such as extra FE bytes or noise
+    after a collision, are skipped."""
+    start = chunk.rfind(PREAMBLE)
+    if start < 0 or not chunk.endswith(END) or len(chunk) - start < 6:
+        return None
+    return Frame(chunk[start + 2], chunk[start + 3], chunk[start + 4:-1])
 
 
 def civ_allowed(payload: bytes) -> bool:
@@ -199,8 +224,8 @@ class BluetoothLink:
                     await self._to_radio(chunk)
                     continue
                 waiting += chunk
-                while (end := waiting.find(civ.END)) >= 0:
-                    frame = civ.decode(bytes(waiting[:end + 1]))
+                while (end := waiting.find(END)) >= 0:
+                    frame = decode(bytes(waiting[:end + 1]))
                     del waiting[:end + 1]
                     if frame is not None:
                         await self._pass_or_refuse(frame, writer)
@@ -212,14 +237,14 @@ class BluetoothLink:
                 self._client = None
             writer.close()
 
-    async def _pass_or_refuse(self, frame: civ.Frame, writer: asyncio.StreamWriter) -> None:
+    async def _pass_or_refuse(self, frame: Frame, writer: asyncio.StreamWriter) -> None:
         if civ_allowed(frame.payload):
             await self._to_radio(frame.encode())
             return
         if frame.payload not in self._blocked:
             self._blocked.add(frame.payload)
             log.info("kept a command from the radio: %s", frame.payload.hex(" "))
-        writer.write(civ.Frame(frame.sender, frame.to, civ.NG).encode())
+        writer.write(Frame(frame.sender, frame.to, NG).encode())
 
     async def _to_radio(self, data: bytes) -> None:
         if self._radio is not None:      # with no link the bytes are lost, and rigctld hears nothing back

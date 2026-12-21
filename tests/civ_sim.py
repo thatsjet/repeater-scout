@@ -1,15 +1,15 @@
-"""A simulated ID-5100A that speaks CI-V over a pseudo-terminal, so tests drive
-the real ID5100Driver through a real serial port.
+"""A simulated Icom radio that speaks CI-V over a pseudo-terminal or a socket,
+so tests drive a real rigctld through a real serial port.
 
-It follows the Full Manual: an A band and a B band, one of them MAIN in
+It follows an Icom mobile's manual: an A band and a B band, one of them MAIN in
 Dualwatch, every command acting on MAIN, NG for any command it doesn't know,
 the echo of every frame on the one-wire bus, and the USA version's Auto
 Repeater function, which sets duplex when the frequency changes (on for
-duplex by default). Where the manual is silent it guesses, and docs/civ.md
-lists the guesses: it refuses writes while transmitting, and reports an RF
-power meter reading above 0 only while transmitting. It also answers the older
-tone switches (16 42, 16 43, 16 4B) and the ID read that Hamlib uses, so a
-real rigctld can drive it as another Icom at that radio's address.
+duplex by default). Where the manual is silent it guesses: it refuses writes
+while transmitting, and reports an RF power meter reading above 0 only while
+transmitting. It also answers the older tone switches (16 42, 16 43, 16 4B)
+and the ID read that Hamlib uses, so a real rigctld can drive it as any Icom
+at that radio's address.
 
 It logs every frame it receives with the band that was MAIN when the frame
 arrived, so a test can prove what reached which band.
@@ -22,9 +22,9 @@ import os
 import tty
 from dataclasses import dataclass, field
 
-from scout.radio import civ
+from scout.radio.bluetooth import END, NG, Frame, decode
 from scout.radio.driver import RadioError
-from scout.radio.serial_port import SerialPort
+from tests.serial_port import SerialPort
 
 MODES = {b"\x05\x01": "FM", b"\x05\x02": "FM-N", b"\x17\x01": "DV"}
 MODE_BYTES = {name: code for code, name in MODES.items()}
@@ -37,6 +37,41 @@ AUTO_REPEATER = ((145_200_000, 145_495_000, "DUP-"), (146_610_000, 146_995_000, 
 TONE_SWITCHES = {0x42: 1, 0x43: 2, 0x4B: 3}     # 16 42, 16 43 and 16 4B: one on-off switch per tone setting
 
 READ, WRITE, SELECT, REFUSED = "read", "write", "select", "refused"
+OK = b"\xfb"
+
+
+def bcd(value: int, digits: int) -> bytes:
+    """value as big-endian BCD, two decimal digits a byte: bcd(1365, 6) is 00 13 65."""
+    return bytes.fromhex(f"{value:0{digits}d}")
+
+
+def from_bcd(data: bytes) -> int:
+    if not data.hex().isdigit():
+        raise ValueError(f"{data.hex(' ')} isn't BCD")
+    return int(data.hex())
+
+
+def freq_bytes(hz: int) -> bytes:
+    """A frequency as commands 00, 03 and 05 carry it: 10 digits, least significant byte first."""
+    return bcd(hz, 10)[::-1]
+
+
+def freq_from(data: bytes) -> int:
+    return from_bcd(data[::-1])
+
+
+def offset_bytes(hz: int) -> bytes:
+    """A duplex offset as commands 0C and 0D carry it: 100 Hz steps in 6 digits, least significant byte first."""
+    return bcd(hz // 100, 6)[::-1]
+
+
+def offset_from(data: bytes) -> int:
+    return from_bcd(data[::-1]) * 100
+
+
+def tone_bytes(hz: float) -> bytes:
+    """A CTCSS tone as command 1B 00 carries it: tenths of a hertz in 6 digits, most significant first."""
+    return bcd(round(hz * 10), 6)
 
 
 @dataclass
@@ -108,12 +143,12 @@ class CivSimulator:
     async def _serve(self) -> None:
         while True:
             try:
-                chunk = await self._port.read_until(civ.END, None)
+                chunk = await self._port.read_until(END, None)
                 if self.echo:
                     await self._port.write(chunk)
             except OSError:
                 return
-            frame = civ.decode(chunk)
+            frame = decode(chunk)
             if frame is None or frame.to != self.address:
                 continue
             if self.silent_from is not None and frame.payload.startswith(self.silent_from):
@@ -124,24 +159,24 @@ class CivSimulator:
             try:
                 kind, reply = self._handle(frame.payload)
             except (RadioError, ValueError):
-                kind, reply = REFUSED, civ.NG
+                kind, reply = REFUSED, NG
             self.log.append(Received(frame.payload, main, kind))
-            await self._port.write(civ.Frame(frame.sender, self.address, reply).encode())
+            await self._port.write(Frame(frame.sender, self.address, reply).encode())
 
     def _handle(self, p: bytes) -> tuple[str, bytes]:
         if any(p.startswith(m) for m in self.missing):
-            return REFUSED, civ.NG
+            return REFUSED, NG
         if not self.firmware_e3 and (p == b"\x07" or p.startswith(b"\x16\x5d")):
-            return REFUSED, civ.NG
+            return REFUSED, NG
         band = self.bands[self.main]
         reply = self._read(band, p)
         if reply is not None:
             return READ, p + reply
         if self.transmitting and p != b"\x1c\x00\x00":
-            return REFUSED, civ.NG
+            return REFUSED, NG
         match p[:1], p[1:]:
-            case b"\x05", data if len(data) == 5 and any(lo <= civ.freq_from(data) <= hi for lo, hi in RX_HZ):
-                band.hz = civ.freq_from(data)
+            case b"\x05", data if len(data) == 5 and any(lo <= freq_from(data) <= hi for lo, hi in RX_HZ):
+                band.hz = freq_from(data)
                 self._auto_repeater(band)
             case b"\x06", data if data in MODES:
                 band.mode = MODES[data]
@@ -149,9 +184,9 @@ class CivSimulator:
                 band.vfo = True
             case b"\x07", b"\xd0" | b"\xd1" as data:
                 self.main = "A" if data == b"\xd0" else "B"
-                return SELECT, civ.OK
+                return SELECT, OK
             case b"\x0d", data if len(data) == 3:
-                band.offset_hz = civ.offset_from(data)
+                band.offset_hz = offset_from(data)
             case b"\x0f", data if len(data) == 1 and data[0] in DUPLEX:
                 band.duplex = DUPLEX[data[0]]
             case b"\x16", data if len(data) == 2 and data[0] == 0x59 and data[1] < 2:
@@ -165,7 +200,7 @@ class CivSimulator:
                 if data[1] or band.tone == setting:
                     band.tone = setting if data[1] else 0
             case b"\x1b", data if len(data) == 4 and data[0] == 0x00:
-                band.ctcss_hz = civ.from_bcd(data[1:]) / 10
+                band.ctcss_hz = from_bcd(data[1:]) / 10
             case b"\x1b", data if len(data) == 4 and data[0] == 0x02:
                 text = data[1:].hex()
                 band.dtcs_polarity, band.dtcs = int(text[:2], 16), text[3:]
@@ -175,24 +210,24 @@ class CivSimulator:
                 calls = data[1:].decode("ascii")
                 band.ur, band.rpt1, band.rpt2 = calls[:8], calls[8:16], calls[16:]
             case _:
-                return REFUSED, civ.NG
-        return WRITE, civ.OK
+                return REFUSED, NG
+        return WRITE, OK
 
     def _read(self, band: Band, p: bytes) -> bytes | None:
         """The value a read command returns, or None if p isn't a read."""
         match p:
             case b"\x03":
-                return civ.freq_bytes(band.hz)
+                return freq_bytes(band.hz)
             case b"\x04":
                 return MODE_BYTES[band.mode]
             case b"\x0c":
-                return civ.offset_bytes(band.offset_hz)
+                return offset_bytes(band.offset_hz)
             case b"\x0f":
                 return bytes((DUPLEX_CODES[band.duplex],))
             case b"\x15\x01":
                 return b"\x01" if band.squelch_open else b"\x00"
             case b"\x15\x11":
-                return civ.bcd(255 if self.transmitting else 0, 4)
+                return bcd(255 if self.transmitting else 0, 4)
             case b"\x16\x59":
                 return bytes((self.dualwatch,))
             case b"\x16\x5b":
@@ -204,7 +239,7 @@ class CivSimulator:
             case b"\x19\x00":
                 return bytes((self.address,))
             case b"\x1b\x00":
-                return civ.tone_bytes(band.ctcss_hz)
+                return tone_bytes(band.ctcss_hz)
             case b"\x1b\x02":
                 return bytes.fromhex(f"{band.dtcs_polarity:02x}0{band.dtcs}")
             case b"\x1c\x00":

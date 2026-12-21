@@ -1,6 +1,6 @@
 """A serial port for asyncio, from the standard library alone: raw bytes, 8N1,
-no flow control, at a fixed baud rate. It opens a USB serial adapter such as
-/dev/ttyUSB0, and the pseudo-terminal the CI-V simulator listens on.
+no flow control, at a fixed baud rate, for the CI-V simulator (tests/civ_sim.py)
+on a pseudo-terminal or a socket.
 
 Any failure of the device, such as the adapter being unplugged, surfaces as
 OSError from read_until() or write().

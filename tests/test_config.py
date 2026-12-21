@@ -33,7 +33,8 @@ class ConfigTest(unittest.TestCase):
     def test_every_setting_in_the_example_is_a_real_one(self):
         uncommented = re.sub(r"^# (\w+ = .*?)([ \t]+#.*)?$", r"\1", EXAMPLE.read_text(), flags=re.M)
         cfg = load(self.write(uncommented))
-        self.assertEqual((cfg.radio.model, cfg.radio.civ_address, cfg.radio.accept_tunes), ("id-5100a", 0x8C, "B"))
+        self.assertEqual((cfg.radio.civ_address, cfg.radio.accept_tunes), (0x88, "B"))
+        self.assertTrue(cfg.radio.model)
         self.assertTrue(cfg.radio.device.startswith("/dev/serial/by-id/"))
 
     def test_values_override_defaults(self):
@@ -58,9 +59,9 @@ class ConfigTest(unittest.TestCase):
     def test_mistakes_about_the_radio_are_named(self):
         for text, word in (('accept_tunes = "sub"', "accept_tunes"), ("accept_tunes = true", "accept_tunes"),
                            ('device = "bluetooth:AA:BB"', "device"), ('device = "bluetooth:"', "device"),
-                           ("device = 3", "device"), ('model = ""', "model"), ("model = true", "model"),
+                           ("device = 3", "device"), ("model = true", "model"), ('model = ""\ndevice = "/dev/x"', "model"),
                            ('baud = "fast"', "baud"), ("baud = 0", "baud"), ("civ_address = 0xE0", "civ_address"),
-                           ('profile = "id-5100a"', "profile"), ('civ_device = "/dev/x"', "civ_device")):
+                           ('profile = "x"', "profile"), ('civ_device = "/dev/x"', "civ_device")):
             with self.assertRaisesRegex(ConfigError, word):
                 load(self.write(f"[radio]\n{text}\n"))
 

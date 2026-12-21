@@ -3,10 +3,10 @@
 #   sudo systemctl restart repeater-scout
 
 [radio]
-# "id-5100a" is the Icom ID-5100A, which has a driver of its own. For any other
-# radio, use its name or number from Hamlib's list, such as "ID-52A/E PLUS" or
-# "TM-V71(A)". docs/radios.md says how to find yours and what to expect.
-# model = "id-5100a"
+# The radio's name or number in Hamlib's list, `rigctl -l`. Empty means no
+# radio: Scout proposes any FM repeater, and you tune by hand. docs/radios.md
+# says how to find yours and what to expect.
+# model = "its name in rigctl -l"
 # How the radio is connected. Empty means collect mode only. Find a cable with:
 #   ls -l /dev/serial/by-id/
 # A paired Bluetooth radio is "bluetooth:AA:BB:CC:DD:EE:FF", with its own address.
@@ -16,7 +16,7 @@
 # accept_tunes = "B"
 # Only if the radio isn't set to its usual ones:
 # baud = 19200
-# civ_address = 0x8C    # Icom only
+# civ_address = 0x88    # Icom only
 
 [gps]
 # For bench runs indoors, where the GPS may never get a fix: this position stands

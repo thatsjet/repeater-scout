@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+# The US 2 m, 1.25 m and 70 cm amateur bands, which repeaters Scout tunes are on.
+US_BANDS_HZ = ((144_000_000, 148_000_000), (222_000_000, 225_000_000), (420_000_000, 450_000_000))
 # RepeaterBook's words for the modes a radio can tune, mapped to Repeater
 # Scout's mode names.
 _RB_MODES = {"FM": "FM", "DSTAR": "DV", "D-STAR": "DV", "DMR": "DMR", "FUSION": "C4FM",
@@ -25,8 +27,6 @@ class ListingLike(Protocol):
     icom_mode: str
     modes: str
     tone_up: str | None
-    dstar_repeater: str | None
-    dstar_gateway: str | None
 
 
 def modes_of(listing: ListingLike) -> frozenset[str]:
@@ -61,8 +61,5 @@ class RadioProfile:
         return self.mode_for(listing) is not None
 
 
-ID_5100A = RadioProfile(
-    name="Icom ID-5100A",
-    bands_hz=((144_000_000, 148_000_000), (430_000_000, 450_000_000)),
-    modes=("FM", "FM-N", "DV"),
-)
+# With no radio named, Scout proposes what any FM radio could tune, for tuning by hand.
+ANY_FM = RadioProfile("an FM radio", US_BANDS_HZ, ("FM", "FM-N"))

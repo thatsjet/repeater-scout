@@ -16,9 +16,8 @@ from difflib import get_close_matches
 from functools import cached_property
 from pathlib import Path
 
-from scout.radio.profile import RadioProfile
+from scout.radio.profile import US_BANDS_HZ, RadioProfile
 
-US_BANDS_HZ = ((144_000_000, 148_000_000), (222_000_000, 225_000_000), (420_000_000, 450_000_000))
 HF_BELOW_HZ = 30_000_000
 CIV_MODELS = range(3000, 4000)     # Hamlib numbers a radio by the protocol it speaks: these speak Icom's CI-V
 RIGCTL_TIMEOUT_S = 20.0

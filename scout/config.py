@@ -16,7 +16,7 @@ DEFAULT_PATH = Path.home() / ".config" / "repeater-scout" / "config.toml"
 
 @dataclass(frozen=True)
 class RadioConfig:
-    model: str = "id-5100a"         # Scout's own driver, or a name or number from Hamlib's `rigctl -l`
+    model: str = ""                 # a name or number from Hamlib's `rigctl -l`; empty: no radio, collect mode only
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
@@ -137,8 +137,8 @@ def _radio_problem(radio: RadioConfig) -> str | None:
     def whole(value: object) -> bool:
         return value is None or isinstance(value, int) and not isinstance(value, bool)
 
-    if not isinstance(radio.model, str) or not radio.model.strip():
-        return 'model must be the name of a radio, such as "id-5100a" or "TM-V71(A)"'
+    if not isinstance(radio.model, str) or (radio.device and not radio.model.strip()):
+        return "model must name the radio on device: its name or number in Hamlib's list, `rigctl -l`"
     if not isinstance(radio.device, str) or (
             radio.device.startswith("bluetooth:") and not BLUETOOTH.fullmatch(radio.device)):
         return f'device must be a serial path or "bluetooth:AA:BB:CC:DD:EE:FF", not {radio.device!r}'

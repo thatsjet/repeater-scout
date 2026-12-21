@@ -12,12 +12,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.radio import civ, models  # noqa: E402
-from scout.radio.bluetooth import CIV_ALLOWED, CIV_ALLOWED_ALONE, BluetoothLink, civ_allowed  # noqa: E402
-from tests.civ_sim import Band, CivSimulator  # noqa: E402
+from scout.radio import models  # noqa: E402
+from scout.radio.bluetooth import (CIV_ALLOWED, CIV_ALLOWED_ALONE, NG, BluetoothLink, Frame, civ_allowed,  # noqa: E402
+                                   decode)
+from tests.civ_sim import Band, CivSimulator, freq_bytes  # noqa: E402
 from scout.radio.driver import TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
-from scout.radio.serial_port import SerialPort  # noqa: E402
+from tests.serial_port import SerialPort  # noqa: E402
 from tests.test_hamlib import real_hamlib, until  # noqa: E402
 from scout.config import Config  # noqa: E402
 
@@ -27,7 +28,7 @@ TX_FRAMES = [bytes.fromhex(h) for h in ("1c0001", "1c000101", "1800", "1801", "1
 
 
 def frame(payload: bytes) -> bytes:
-    return civ.Frame(RADIO, ME, payload).encode()
+    return Frame(RADIO, ME, payload).encode()
 
 
 class FakeRadio:
@@ -91,7 +92,7 @@ class AllowListTest(unittest.TestCase):
     def test_nothing_that_transmits_or_moves_a_band_is_allowed(self):
         for payload in TX_FRAMES:
             self.assertEqual(civ_allowed(payload), payload in (b"\x25\x01", b"\x26\x01"), payload.hex())
-        self.assertFalse(civ_allowed(b"\x25\x01" + civ.freq_bytes(146_520_000)))
+        self.assertFalse(civ_allowed(b"\x25\x01" + freq_bytes(146_520_000)))
         self.assertFalse(civ_allowed(b""))
 
     def test_reads_that_would_key_or_switch_with_data_are_allowed_only_bare(self):
@@ -107,6 +108,16 @@ class AllowListTest(unittest.TestCase):
         self.assertEqual({c for c in CIV_ALLOWED_ALONE if c[:1] == b"\x1c"}, {b"\x1c\x00"})
 
 
+class FrameTest(unittest.TestCase):
+    def test_a_frame_is_read_past_extra_preambles_and_noise(self):
+        self.assertEqual(decode(b"\xfe" * 7 + bytes.fromhex("fefe8ce01801fd")), Frame(0x8C, 0xE0, b"\x18\x01"))
+        self.assertEqual(decode(b"\xfc\xfc\x00" + bytes.fromhex("fefee08c0f12fd")), Frame(0xE0, 0x8C, b"\x0f\x12"))
+
+    def test_a_fragment_is_no_frame(self):
+        for chunk in (b"\xfd", b"\x12\x34\xfd", bytes.fromhex("fefe8ce0fd"), bytes.fromhex("fefe8ce003")):
+            self.assertIsNone(decode(chunk), chunk.hex())
+
+
 class GoBetweenTest(unittest.TestCase):
     def test_allowed_frames_pass_both_ways(self):
         async def scenario(link, radio, dial):
@@ -117,7 +128,7 @@ class GoBetweenTest(unittest.TestCase):
             await asyncio.sleep(0.02)
             writer.write(ask[4:])
             got = await radio.read(len(ask))
-            said = civ.Frame(ME, RADIO, b"\x03" + civ.freq_bytes(146_520_000)).encode()
+            said = Frame(ME, RADIO, b"\x03" + freq_bytes(146_520_000)).encode()
             radio.sock.send(said)
             return got == ask, await asyncio.wait_for(reader.readexactly(len(said)), 2) == said
 
@@ -125,7 +136,7 @@ class GoBetweenTest(unittest.TestCase):
 
     def test_transmit_frames_are_answered_ng_and_never_forwarded(self):
         blocked = [p for p in TX_FRAMES if not civ_allowed(p)]
-        ng = civ.Frame(ME, RADIO, civ.NG).encode()
+        ng = Frame(ME, RADIO, NG).encode()
 
         async def scenario(link, radio, dial):
             reader, writer = await dial()
@@ -212,7 +223,7 @@ class HeldLinkTest(unittest.TestCase):
 
 @unittest.skipUnless(real_hamlib(), "needs Hamlib 4.7 or later")
 class RealHamlibOverTheLinkTest(unittest.TestCase):
-    """The whole path but the air: driver, real rigctld, go-between, and a simulated ID-52."""
+    """The whole path but the air: driver, real rigctld, go-between, and a simulated Icom."""
 
     def test_a_tune_a_lost_link_and_the_tune_after_it(self):
         request = TuneRequest(147_320_000, 147_920_000, "FM", ctcss_hz=100.0)

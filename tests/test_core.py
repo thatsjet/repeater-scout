@@ -20,7 +20,7 @@ from scout.core import Inputs, ScoutCore  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import Band, RadioState  # noqa: E402
-from scout.radio.profile import ID_5100A  # noqa: E402
+from scout.radio.profile import ANY_FM  # noqa: E402
 from tests.sim import SimulatedRadio  # noqa: E402
 from scout.state import Mode, Tune  # noqa: E402
 from scout.subband import SubBandController  # noqa: E402
@@ -40,8 +40,6 @@ class L:
     icom_mode: str = "FM"
     modes: str = "FM"
     position_exact: bool = True
-    dstar_repeater: str | None = None
-    dstar_gateway: str | None = None
 
 
 A = L(1, 147_250_000, 147_850_000, 45.0, -122.05, location="Alpha Peak", callsign="KX0AAA")
@@ -74,7 +72,7 @@ class Replay:
         self.log.start_session(Config().coverage.min_silent_dwell_s)
         self.radio = SimulatedRadio() if full else None
         self.full = full
-        self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(self.radio), now=0.0)
+        self.core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(self.radio), now=0.0)
         self.outputs = []
 
     async def run(self, seconds=3000):
@@ -146,7 +144,7 @@ class StepTest(unittest.TestCase):
         self.log = ObservationLog(Path(tmp.name) / "obs.sqlite")
         self.addCleanup(self.log.close)
         self.log.start_session(Config().coverage.min_silent_dwell_s)
-        self.core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
+        self.core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(None), now=0.0)
 
     def step(self, t, fix=None, tune_ids=()):
         return asyncio.run(self.core.step(float(t), Inputs(fix=fix, tune_ids=list(tune_ids))))
@@ -168,7 +166,7 @@ class StepTest(unittest.TestCase):
 
     def test_never_shuts_itself_down_with_a_bench_position_set(self):
         at_bench = Config(gps=GpsConfig(bench_position=(44.6, -122.0)))
-        self.core = ScoutCore(at_bench, [A, B], self.log, ID_5100A, SubBandController(None), now=0.0)
+        self.core = ScoutCore(at_bench, [A, B], self.log, ANY_FM, SubBandController(None), now=0.0)
         self.drive_first()
         outs = [self.step(t, self.parked(t)) for t in range(20 * 60)]
         self.assertFalse([o for o in outs if o.halt])
@@ -194,7 +192,7 @@ class StepTest(unittest.TestCase):
 
     def test_a_carrier_two_nearby_listings_share_lights_neither(self):
         twin = L(3, A.output_hz, A.input_hz, 45.02, -122.0, location="Alpha Twin", callsign="KX0CCC")
-        core = ScoutCore(Config(), [A, B, twin], self.log, ID_5100A, SubBandController(None), now=0.0)
+        core = ScoutCore(Config(), [A, B, twin], self.log, ANY_FM, SubBandController(None), now=0.0)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         out = asyncio.run(core.step(0.0, Inputs(fix=near_a, heard={A.output_hz: 20.0}, listened=LISTENED)))
         self.assertEqual(sorted((s.listing_id, s.heard) for s in out.state.nearby), [(1, False), (3, False)])
@@ -212,7 +210,7 @@ class StepTest(unittest.TestCase):
         self.assertTrue(out.state.bench)
 
     def test_transmitting_blinds_the_sdr_in_full_mode(self):
-        core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
+        core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(SimulatedRadio()), now=0.0)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         tx = RadioState(True, transmitting=True)
 
@@ -238,7 +236,7 @@ class StepTest(unittest.TestCase):
 
     def full_core(self):
         radio = SimulatedRadio()
-        return ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(radio), now=0.0), radio
+        return ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(radio), now=0.0), radio
 
     def pick(self, core, listing_id, radio_state=QUIET_RADIO, mode=Mode.FULL, t=0.0):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)   # heading south, away from B

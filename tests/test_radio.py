@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio.driver import TuneRequest, tune_request  # noqa: E402
-from scout.radio.profile import ID_5100A, RadioProfile, modes_of  # noqa: E402
+from scout.radio.profile import ANY_FM, RadioProfile, modes_of  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -21,15 +21,12 @@ class L:
     icom_mode: str = "FM"
     modes: str = "FM"
     tone_up: str | None = None
-    dstar_repeater: str | None = None
-    dstar_gateway: str | None = None
 
 
 FM = L(147_250_000, 147_850_000, tone_up="136.5")
 NARROW = L(146_940_000, 146_340_000, icom_mode="FM-N", tone_up="100.0")
 DCS = L(444_500_000, 449_500_000, tone_up="D023")
-DSTAR = L(440_100_000, 445_100_000, icom_mode="DV", modes="DSTAR",
-          dstar_repeater="KX0CCC B", dstar_gateway="KX0CCC G")
+DSTAR = L(440_100_000, 445_100_000, icom_mode="DV", modes="DSTAR")
 MIXED = L(442_000_000, 447_000_000, icom_mode="DV", modes="FM DSTAR", tone_up="88.5")
 DMR = L(443_000_000, 448_000_000, modes="DMR")
 SIX = L(52_810_000, 51_110_000)
@@ -47,13 +44,13 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(modes_of(FUSION_FM), {"FM", "C4FM"})
         self.assertEqual(modes_of(L(1, 1, modes="FM AllStar EchoLink IRLP")), {"FM"})
 
-    def test_the_id_5100a_uses_only_its_bands_and_modes(self):
-        usable = [x for x in (FM, NARROW, DCS, DSTAR, MIXED, DMR, SIX, TWO22, FUSION_FM) if ID_5100A.can_use(x)]
-        self.assertEqual(usable, [FM, NARROW, DCS, DSTAR, MIXED, FUSION_FM])
+    def test_with_no_radio_named_any_fm_repeater_on_2_m_1_25_m_or_70_cm_is_usable(self):
+        usable = [x for x in (FM, NARROW, DCS, DSTAR, MIXED, DMR, SIX, TWO22, FUSION_FM) if ANY_FM.can_use(x)]
+        self.assertEqual(usable, [FM, NARROW, DCS, MIXED, TWO22, FUSION_FM])
 
     def test_a_mixed_repeater_uses_the_preferred_mode(self):
-        self.assertEqual(ID_5100A.mode_for(MIXED), "FM")
-        dv_first = RadioProfile("DV first", ID_5100A.bands_hz, ("DV", "FM"))
+        self.assertEqual(ANY_FM.mode_for(MIXED), "FM")
+        dv_first = RadioProfile("DV first", ANY_FM.bands_hz, ("DV", "FM"))
         self.assertEqual(dv_first.mode_for(MIXED), "DV")
 
     def test_another_profile_picks_differently_from_the_same_listings(self):
@@ -65,35 +62,30 @@ class ProfileTest(unittest.TestCase):
 
 class TuneRequestTest(unittest.TestCase):
     def test_a_confirmed_ctcss_listing(self):
-        req = tune_request(FM, ID_5100A, send_tone=True)
+        req = tune_request(FM, ANY_FM, send_tone=True)
         self.assertEqual((req.mode, req.ctcss_hz, req.dcs_code, req.offset_hz), ("FM", 136.5, None, 600_000))
 
     def test_without_send_tone_it_carries_no_tone(self):
         for listing in (FM, DCS, NARROW):
-            req = tune_request(listing, ID_5100A, send_tone=False)
+            req = tune_request(listing, ANY_FM, send_tone=False)
             self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
 
     def test_dcs_and_narrow(self):
-        self.assertEqual(tune_request(DCS, ID_5100A, True).dcs_code, "023")
-        req = tune_request(NARROW, ID_5100A, True)
+        self.assertEqual(tune_request(DCS, ANY_FM, True).dcs_code, "023")
+        req = tune_request(NARROW, ANY_FM, True)
         self.assertEqual((req.mode, req.ctcss_hz, req.offset_hz), ("FM-N", 100.0, -600_000))
 
-    def test_dstar_carries_routing_and_no_tone(self):
-        req = tune_request(DSTAR, ID_5100A, send_tone=True)
-        self.assertEqual((req.mode, req.dv_rpt1, req.dv_rpt2, req.ctcss_hz), ("DV", "KX0CCC B", "KX0CCC G", None))
-
     def test_unusable_listing_is_refused(self):
-        with self.assertRaises(ValueError):
-            tune_request(DMR, ID_5100A, True)
+        for listing in (DMR, DSTAR):
+            with self.assertRaises(ValueError):
+                tune_request(listing, ANY_FM, True)
 
     def test_a_request_cannot_hold_two_tones(self):
         with self.assertRaises(ValueError):
             TuneRequest(1, 1, "FM", ctcss_hz=100.0, dcs_code="023")
-        with self.assertRaises(ValueError):
-            TuneRequest(1, 1, "DV", ctcss_hz=100.0)
 
     def test_an_odd_tone_text_sends_no_tone(self):
-        req = tune_request(L(147_000_000, 147_600_000, tone_up="CC1"), ID_5100A, True)
+        req = tune_request(L(147_000_000, 147_600_000, tone_up="CC1"), ANY_FM, True)
         self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
 
 

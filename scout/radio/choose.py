@@ -1,49 +1,41 @@
 """From the config's [radio] section to the radio Scout works with: its profile,
-and its driver when there's one to connect to. The one place that knows which
-drivers exist."""
+and its driver when there's one to connect to."""
 
 from __future__ import annotations
 
 import logging
 
 from scout.config import BLUETOOTH, Config, ConfigError
-from scout.radio import id5100, models
+from scout.radio import models
 from scout.radio.bluetooth import BluetoothLink, Rfcomm
 from scout.radio.driver import Band, RadioDriver
 from scout.radio.hamlib import HamlibDriver
-from scout.radio.profile import ID_5100A, RadioProfile
+from scout.radio.profile import ANY_FM, RadioProfile
 
 log = logging.getLogger(__name__)
-OWN_DRIVER = "id-5100a"
-HAS_OWN_DRIVER = {"ID-5100"}       # by Hamlib's names
+# Radios Hamlib knows but Scout refuses, by Hamlib's model name, with why.
+REFUSED = {"ID-5100": "through Hamlib 4.7.2, reading its frequency switches bands, which would change the band "
+                      "you didn't choose"}
 
 
 def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     """The configured radio's profile, which decides what's proposed even with
     no radio connected, and its driver. The driver is None in collect
-    mode: no device is set, or the radio can't be tuned. Raises ConfigError.
-    Asks Hamlib and waits for it, so call it before the event loop starts."""
+    mode: no device is set, or the radio can't be tuned. With no model named,
+    the profile is any FM radio's. Raises ConfigError. Asks Hamlib and waits
+    for it, so call it before the event loop starts."""
     r = cfg.radio
+    if not r.model:
+        return ANY_FM, None
     tunes = Band(r.accept_tunes)
     bluetooth = BLUETOOTH.fullmatch(r.device)
-    if r.model.casefold() == OWN_DRIVER:
-        if bluetooth:
-            raise ConfigError("[radio] the ID-5100A's driver needs the CI-V cable's serial path, not Bluetooth")
-        if not r.device:
-            return ID_5100A, None
-        try:
-            return ID_5100A, id5100.ID5100Driver(r.device, r.baud or id5100.BAUD, r.civ_address or id5100.ADDRESS,
-                                                 tunes=tunes)
-        except ValueError as e:
-            raise ConfigError(f"[radio] {e}") from None
     try:
         about = models.look_up(cfg.paths.hamlib_bin, r.model)
         rigctld = models.program(cfg.paths.hamlib_bin, "rigctld")
     except models.ModelError as e:
         raise ConfigError(f"[radio] model: {e}") from None
-    if about.model in HAS_OWN_DRIVER:
-        # Through Hamlib 4.7.2, reading its frequency moves MAIN, and selecting a band turns Dualwatch off.
-        raise ConfigError(f'[radio] the {about.name} has a driver of its own: set model = "{OWN_DRIVER}"')
+    if about.model in REFUSED:
+        raise ConfigError(f"[radio] the {about.name} can't be used: {REFUSED[about.model]}")
     if r.civ_address is not None and not about.speaks_civ:
         raise ConfigError(f"[radio] civ_address is for Icom radios, and the {about.name} isn't one")
     if about.lacks:

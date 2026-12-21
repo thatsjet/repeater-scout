@@ -157,10 +157,10 @@ class ListingsImportTest(unittest.TestCase):
             import_route([group_path], self.db)
 
     def test_other_export_formats_are_refused(self):
-        memory = self.dir / "id5100.csv"
+        memory = self.dir / "radio-memory.csv"
         memory.write_text(",".join(MEMORY_HEADER) + "\n01,146.940000,DUP-,0.6,5k,FM,KX0AAA,OFF,OFF\n")
         csv_path, _ = write_route(self.dir)
-        with self.assertRaisesRegex(ImportRefused, "id5100.csv isn't a RepeaterBook CSV export"):
+        with self.assertRaisesRegex(ImportRefused, "radio-memory.csv isn't a RepeaterBook CSV export"):
             import_route([csv_path, memory], self.db)
 
     def test_row_counts_must_agree(self):

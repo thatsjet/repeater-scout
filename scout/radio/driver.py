@@ -32,11 +32,9 @@ class TuneRequest:
     """Everything a radio needs to put one band on one repeater."""
     output_hz: int
     input_hz: int
-    mode: str                        # FM, FM-N or DV
+    mode: str                        # FM or FM-N
     ctcss_hz: float | None = None    # tone to send (TONE mode); None sends no CTCSS
     dcs_code: str | None = None      # DCS code to send, such as "023"
-    dv_rpt1: str | None = None       # D-STAR: the repeater's callsign and module, "W7ABC  B"
-    dv_rpt2: str | None = None       # D-STAR: its gateway, "W7ABC  G"
     label: str = ""                  # for logs: "147.250+ Grants Pass"
 
     @property
@@ -47,8 +45,6 @@ class TuneRequest:
     def __post_init__(self) -> None:
         if self.ctcss_hz is not None and self.dcs_code is not None:
             raise ValueError("a tune request carries a CTCSS tone or a DCS code, not both")
-        if self.mode == "DV" and (self.ctcss_hz is not None or self.dcs_code is not None):
-            raise ValueError("a D-STAR tune request carries no tone")
 
 
 def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, label: str = "") -> TuneRequest:
@@ -58,9 +54,6 @@ def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, l
     mode = profile.mode_for(listing)
     if mode is None:
         raise ValueError(f"{profile.name} can't use the listing on {listing.output_hz} Hz")
-    if mode == "DV":
-        return TuneRequest(listing.output_hz, listing.input_hz, mode, dv_rpt1=listing.dstar_repeater,
-                           dv_rpt2=listing.dstar_gateway, label=label)
     tone = parse_tone(listing.tone_up) if send_tone else None
     return TuneRequest(listing.output_hz, listing.input_hz, mode, ctcss_hz=tone.hz if isinstance(tone, Ctcss) else None,
                        dcs_code=tone.code if isinstance(tone, Dcs) else None, label=label)
