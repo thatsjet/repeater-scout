@@ -21,7 +21,6 @@ try:
 except ImportError:
     raise unittest.SkipTest("needs numpy") from None
 
-from scout import dstar  # noqa: E402
 from scout.dstar import FRAME_SYNC, PREAMBLE, Header, crc, decode, find_headers, match_dstar  # noqa: E402
 from scout.listings import StoredListing  # noqa: E402
 from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, iq_from_u8  # noqa: E402
