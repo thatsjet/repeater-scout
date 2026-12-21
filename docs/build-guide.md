@@ -56,6 +56,8 @@ Then build the power lead:
 
 You need the assembled Pi and its power lead, a 12 V source, the microSD card, and a computer on your home Wi-Fi. The system goes onto the card first, then moves to the NVMe drive.
 
+**Starting over on a Pi that already boots from its NVMe drive?** It boots the drive before the card, so the new card would never run. Before you shut the old system down, run `sudo rpi-eeprom-config --edit` and set `BOOT_ORDER=0xf461`, which tries the card first. Step 8 below sets it back. Copy anything you want to keep off the Pi first: step 7 erases the drive. On your computer, `ssh-keygen -R scout.local` forgets the old system's SSH key, which would otherwise block step 4.
+
 1. On your computer, install Raspberry Pi Imager from [raspberrypi.com/software](https://www.raspberrypi.com/software/).
 2. In Imager, choose **Raspberry Pi 5**, then **Raspberry Pi OS Lite (64-bit)** under **Raspberry Pi OS (other)**, then your microSD card.
 3. In the customization settings, set the hostname to `scout`. Set your username and password, your home Wi-Fi network and its country, and your time zone. Turn SSH on. Then write the card.
