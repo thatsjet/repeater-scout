@@ -57,13 +57,11 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
     proposal_id = state.proposal.listing_id if state.proposal else None
     pos = state.position
     return {
-        "phase": state.phase.value,
         "fix_age_s": None if age is None else round(age, 1),
         "bench": state.health.gps_bench,
         "stale_after_s": MAX_FIX_AGE_S,
         "no_position": no_position,
-        "position": None if no_position else {
-            "lat": pos.lat, "lon": pos.lon, "speed_mps": pos.speed_mps, "track_deg": pos.track_deg},
+        "position": None if no_position else {"lat": pos.lat, "lon": pos.lon, "track_deg": pos.track_deg},
         "targets": [_target_json(t, t.listing_id == proposal_id, no_position)
                     for t in shown_targets(state, max_targets)],
         "radio": state.mode.value,

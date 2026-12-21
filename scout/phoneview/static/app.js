@@ -22,7 +22,6 @@ const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not 
 const DOUBLE_TAP_MS = 400; // a card just opened ignores Tune this long: its button can land under a double tap
 const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
 const PHONE_KEY = "scout-phone-key";  // where the phone keeps its key from pairing; one scout refuses is dropped
-const MPH = 0.44704;
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];

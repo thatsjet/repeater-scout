@@ -55,11 +55,10 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 
 | Field | Meaning |
 | --- | --- |
-| `phase` | The `ScoutState` phase, such as `"proposing"` or `"no_position"`. |
 | `fix_age_s` | Age of the latest GPS fix in seconds, or `null` with no fix since the scout started. |
 | `stale_after_s` | `30`. A fix older than this is no position. |
 | `no_position` | `true` when there's no position to show. |
-| `position` | `lat`, `lon`, `speed_mps` and `track_deg`, or `null` when `no_position` is `true`. |
+| `position` | `lat`, `lon` and `track_deg`, or `null` when `no_position` is `true`. |
 | `targets` | Up to four targets ahead, nearest first. The proposal is always among them. |
 
 Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `lat`, `lon`, `distance_m` (`null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.

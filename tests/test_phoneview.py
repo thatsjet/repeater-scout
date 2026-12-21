@@ -80,10 +80,9 @@ def no_position(fix_age_s=45.0) -> ScoutState:
 class ApiJsonTest(unittest.TestCase):
     def test_a_proposal(self):
         got = state_json(proposing())
-        self.assertEqual(got["phase"], "proposing")
         self.assertFalse(got["no_position"])
         self.assertEqual(got["fix_age_s"], 2.0)
-        self.assertEqual(got["position"], {"lat": 42.40, "lon": -123.35, "speed_mps": 61 * 0.44704, "track_deg": 2.0})
+        self.assertEqual(got["position"], {"lat": 42.40, "lon": -123.35, "track_deg": 2.0})
         self.assertEqual([t["listing_id"] for t in got["targets"]], [11, 12, 13, 14])  # nearest four
         first, second, third = got["targets"][:3]
         self.assertEqual(first, {
@@ -100,8 +99,7 @@ class ApiJsonTest(unittest.TestCase):
 
     def test_no_position(self):
         got = state_json(no_position())
-        self.assertEqual((got["phase"], got["no_position"], got["position"], got["fix_age_s"]),
-                         ("no_position", True, None, 45.0))
+        self.assertEqual((got["no_position"], got["position"], got["fix_age_s"]), (True, None, 45.0))
         self.assertEqual([t["distance_m"] for t in got["targets"]], [None, None, None])
         self.assertFalse(any(t["proposed"] for t in got["targets"]))
 
