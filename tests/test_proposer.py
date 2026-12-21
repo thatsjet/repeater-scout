@@ -114,6 +114,12 @@ class ProposerTest(unittest.TestCase):
         self.assertEqual(out.proposal.listing_id, 9)
         self.assertIsNone(p.tick(2, fix(track=200.0), {9: heard(9)}).proposal)   # now it's behind
 
+    def test_a_target_carries_its_listings_callsign(self):
+        unnamed = L(7, 146_940_000, 45.30, -122.0, callsign=None)
+        out = self.proposer([A, unnamed]).tick(0, fix(), {1: heard(1)})
+        self.assertEqual((out.proposal.listing_id, out.proposal.callsign), (1, "KX0AAA"))
+        self.assertEqual([(t.listing_id, t.callsign) for t in out.targets_ahead], [(1, "KX0AAA"), (7, None)])
+
     def test_targets_are_nearest_first_and_capped(self):
         many = [L(10 + i, 147_000_000 + i * 15_000, 45.0 + 0.02 * (i + 1), -122.0) for i in range(12)]
         out = self.proposer(many).tick(0, fix(), {})
