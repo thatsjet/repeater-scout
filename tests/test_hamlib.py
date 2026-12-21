@@ -96,7 +96,7 @@ class Bench:
         """Every line that could change a setting while that band was selected."""
         return [line for selected, line in self.sent if selected == name and line[1] in "FMROCDU"]
 
-    def driver(self, number: int, tunes: Which = Which.B, **settings) -> HamlibDriver:
+    def driver(self, number: int, tunes: Which = Which.SUB, **settings) -> HamlibDriver:
         quick = {"reply_timeout": 0.6, "first_reply_timeout": 5.0, "retry_s": (0.1,)}
         return HamlibDriver(about(number), str(self.bin / "rigctld"), str(self.path), tunes, **(quick | settings))
 
@@ -201,12 +201,12 @@ class ChooseTest(unittest.TestCase):
 
     def test_the_operator_picks_the_band_for_any_radio(self):
         for model in ("ID-52A/E PLUS", "2035"):
-            for setting, tunes in (("B", Which.B), ("A", Which.A)):
-                _, driver = choose.radio(self.config(model=model, device="/dev/x", accept_tunes=setting))
+            for setting, tunes in (("Sub", Which.SUB), ("Main", Which.MAIN)):
+                _, driver = choose.radio(self.config(model=model, device="/dev/x", tune_band=setting))
                 self.assertIs(driver.tunes, tunes, (model, setting))
 
     def test_a_radio_with_one_receiver_has_that_one_tuned(self):
-        _, driver = choose.radio(self.config(model="FT-818", device="/dev/x", accept_tunes="B"))
+        _, driver = choose.radio(self.config(model="FT-818", device="/dev/x"))
         self.assertIsNone(driver.tunes)
 
     def test_with_no_device_a_hamlib_radio_still_sets_the_profile(self):
@@ -253,7 +253,7 @@ class TuneTest(unittest.TestCase):
         """On a radio that can't say which band is selected, and on one that can."""
         bands = (band(146_520_000, TONE=1, ctcss=770), dict(DSTAR_BAND))
         for number, names, reports in ((ID_52, ("Main", "Sub"), False), (TM_V71, ("VFOA", "VFOB"), True)):
-            for tunes, tuned, other in ((Which.B, names[1], names[0]), (Which.A, names[0], names[1])):
+            for tunes, tuned, other in ((Which.SUB, names[1], names[0]), (Which.MAIN, names[0], names[1])):
                 for on in names:
                     before = radio(*bands, names=names, selected=on, reports_band=reports)
                     bench = Bench(self, before)
@@ -265,7 +265,7 @@ class TuneTest(unittest.TestCase):
                     self.assertEqual(after["selected"], on, case)
 
     def test_bands_set_alike_leave_you_where_your_frequency_still_is(self):
-        for tunes, tuned, other in ((Which.B, "Sub", "Main"), (Which.A, "Main", "Sub")):
+        for tunes, tuned, other in ((Which.SUB, "Sub", "Main"), (Which.MAIN, "Main", "Sub")):
             for on in ("Main", "Sub"):
                 bench = Bench(self, radio(CALLING, dict(CALLING), selected=on))
                 drive(bench.driver(ID_52, tunes), tune(FM_TONE))
@@ -300,7 +300,7 @@ class TuneTest(unittest.TestCase):
             return again
 
         bench = Bench(self, radio(CALLING, DSTAR_BAND, selected="Sub"))
-        self.assertEqual(drive(bench.driver(ID_52, Which.A), scenario), 1)
+        self.assertEqual(drive(bench.driver(ID_52, Which.MAIN), scenario), 1)
         self.assertEqual((bench.state["bands"]["Main"]["freq"], bench.state["selected"]), (146_460_000, "Sub"))
 
     def test_one_receiver_has_its_channel_tuned_without_choosing_a_band(self):
@@ -352,7 +352,7 @@ class RefusalTest(unittest.TestCase):
             self.assertEqual([line for _, line in bench.sent if line.startswith("+V")], [])
 
     def test_while_the_band_about_to_be_tuned_receives(self):
-        for tunes, busy in ((Which.B, "Sub"), (Which.A, "Main")):
+        for tunes, busy in ((Which.SUB, "Sub"), (Which.MAIN, "Main")):
             state = radio(dict(CALLING), dict(DSTAR_BAND))
             state["bands"][busy]["squelch"] = 1
             bench = Bench(self, state)
@@ -360,7 +360,7 @@ class RefusalTest(unittest.TestCase):
             self.assert_untouched(bench, state)
 
     def test_a_signal_on_the_other_band_doesnt_matter(self):
-        for tunes, busy, tuned in ((Which.B, "Main", "Sub"), (Which.A, "Sub", "Main")):
+        for tunes, busy, tuned in ((Which.SUB, "Main", "Sub"), (Which.MAIN, "Sub", "Main")):
             state = radio(dict(CALLING), dict(DSTAR_BAND))
             state["bands"][busy]["squelch"] = 1
             bench = Bench(self, state)
@@ -592,7 +592,7 @@ def real_hamlib() -> bool:
 class RealHamlibTest(unittest.TestCase):
     """The same driver on the real library."""
 
-    def driver(self, model: str, device: str, tunes: Which = Which.B) -> HamlibDriver:
+    def driver(self, model: str, device: str, tunes: Which = Which.SUB) -> HamlibDriver:
         hamlib_bin = Config().paths.hamlib_bin
         return HamlibDriver(models.look_up(hamlib_bin, model), models.program(hamlib_bin, "rigctld"), device, tunes)
 
@@ -605,12 +605,12 @@ class RealHamlibTest(unittest.TestCase):
                     await driver.tune(request)
             return int((await driver._ask(Command.GET_FREQ))[0])       # the band you're on
 
-        for tunes, yours in ((Which.B, 145_000_000), (Which.A, 146_960_000)):      # it starts on A
+        for tunes, yours in ((Which.SUB, 145_000_000), (Which.MAIN, 146_960_000)):      # it starts on Main
             self.assertEqual(drive(self.driver("Dummy", "/dev/null", tunes), scenario), yours)
 
     def test_icoms_by_model_name_alone(self):
         """The CI-V simulator at three radios' addresses, by what reached each band."""
-        bands = {"A": Band(146_520_000, tone=1, ctcss_hz=77.0), "B": Band(446_000_000, mode="DV", tone=2)}
+        bands = {"Main": Band(146_520_000, tone=1, ctcss_hz=77.0), "Sub": Band(446_000_000, mode="DV", tone=2)}
 
         async def go(model, address, tunes, on):
             async with CivSimulator(address=address, echo=False, bands=copy.deepcopy(bands)) as sim:
@@ -618,7 +618,7 @@ class RealHamlibTest(unittest.TestCase):
                 got = {}
                 try:
                     await until(driver)
-                    sim.main = on          # only now: Hamlib selects A itself when it opens an IC-2730
+                    sim.selected = on      # only now: Hamlib selects Main itself when it opens some radios
                     for name, request in (("tone", FM_TONE), ("narrow", NARROW), ("none", NO_TONE)):
                         await driver.tune(request)
                         b = sim.bands[tunes.value]
@@ -629,14 +629,14 @@ class RealHamlibTest(unittest.TestCase):
 
         for model, address in (("ID-52A/E PLUS", 0xB4), ("IC-2730", 0x90), ("ID-4100", 0x9A)):
             for tunes in Which:
-                for on in ("A", "B"):
+                for on in ("Main", "Sub"):
                     got, sim = asyncio.run(go(model, address, tunes, on))
                     self.assertEqual(got, {"tone": (147_320_000, "FM", "DUP+", 600_000, 1, 100.0),
                                            "narrow": (444_500_000, "FM-N", "DUP+", 5_000_000, 1, 136.5),
                                            "none": (146_960_000, "FM", "simplex", 600_000, 0, 136.5)}, (model, tunes, on))
                     other = tunes.other.value
-                    self.assertEqual((sim.main, sim.bands[other], sim.transmitting), (on, bands[other], False))
-                    self.assertEqual([r.payload for r in sim.log if r.kind == "write" and r.main == other], [])
+                    self.assertEqual((sim.selected, sim.bands[other], sim.transmitting), (on, bands[other], False))
+                    self.assertEqual([r.payload for r in sim.log if r.kind == "write" and r.selected == other], [])
                     self.assertFalse([r for r in sim.log if r.payload.startswith(b"\x1c\x00") and len(r.payload) > 2])
 
 

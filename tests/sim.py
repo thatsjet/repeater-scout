@@ -10,7 +10,7 @@ from scout.radio.driver import Band, MovedOff, RadioBusy, RadioError, RadioState
 
 @dataclass
 class SimulatedRadio:
-    tunes: Band | None = Band.B
+    tunes: Band | None = Band.SUB
     reports_tx: bool = True
     link_up: bool = True
     tuned_hz: int = 446_000_000      # what the band Scout tunes is on

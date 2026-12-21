@@ -20,7 +20,7 @@ class RadioConfig:
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
-    accept_tunes: str = "B"         # or "A": the band a Tune puts on the repeater, whichever one you're on
+    tune_band: str = "Sub"          # or "Main": the band a Tune puts on the repeater, whichever one you're on
 
 
 @dataclass(frozen=True)
@@ -111,6 +111,8 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         if not isinstance(given, dict):
             raise ConfigError(f"{path}: [{section.name}] must be a table")
         current = getattr(cfg, section.name)
+        if section.name == "radio" and "accept_tunes" in given:
+            raise ConfigError(f'{path}: [radio] accept_tunes is now tune_band, with "Sub" for "B" and "Main" for "A"')
         known = {f.name: f.type for f in fields(current)}
         unknown = set(given) - set(known)
         if unknown:
@@ -128,7 +130,7 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         cfg = replace(cfg, radio=replace(cfg.radio, model=str(cfg.radio.model)))   # a Hamlib number without quotes
     if problem := _radio_problem(cfg.radio):
         raise ConfigError(f"{path}: [radio] {problem}")
-    return replace(cfg, radio=replace(cfg.radio, accept_tunes=cfg.radio.accept_tunes.upper()))
+    return replace(cfg, radio=replace(cfg.radio, tune_band=cfg.radio.tune_band.capitalize()))
 
 
 def _radio_problem(radio: RadioConfig) -> str | None:
@@ -146,7 +148,7 @@ def _radio_problem(radio: RadioConfig) -> str | None:
         return f"baud must be a speed such as 19200, not {radio.baud!r}"
     if not whole(radio.civ_address) or not (radio.civ_address is None or 0x01 <= radio.civ_address <= 0xDF):
         return f"civ_address must be 0x01 to 0xDF, not {radio.civ_address!r}"
-    if not isinstance(radio.accept_tunes, str) or radio.accept_tunes.upper() not in ("A", "B"):
-        return (f'accept_tunes must be "B" or "A", the band a Tune puts on the repeater, not {radio.accept_tunes!r}. '
-                'Use "B" where it said "second", and "A" where it said "main"')
+    if not isinstance(radio.tune_band, str) or radio.tune_band.capitalize() not in ("Main", "Sub"):
+        return (f'tune_band must be "Sub" or "Main", the band a Tune puts on the repeater, not {radio.tune_band!r}. '
+                'Use "Sub" where it said "B", and "Main" where it said "A"')
     return None

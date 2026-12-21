@@ -80,5 +80,5 @@ class ScoutState:
     proposal: Target | None = None
     targets_ahead: tuple[Target, ...] = ()    # nearest first
     position: Position | None = None
-    band: str = "B"                           # the band Scout tunes: "A", "B", or "channel" on a radio with only one
+    band: str = "Sub"                         # the band Scout tunes: "Main", "Sub", or "channel" on a radio with one
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map

@@ -1,5 +1,5 @@
-"""The controller of the band Scout tunes. That's always the same band, B
-unless the config's accept_tunes says "A", whichever one you're on. A radio
+"""The controller of the band Scout tunes. That's always the same band, Sub
+unless the config's tune_band says "Main", whichever one you're on. A radio
 with one band has that one tuned. The guards apply to whichever it is.
 
 A tune from the phone view is the only thing that moves the band. The
@@ -19,7 +19,7 @@ is receiving, and the controller keeps the request waiting and tries again.
 
 A radio that was off can come back with its tone switched off. So once a lost
 link returns, the last repeater tuned is put back in full, behind the same
-guards. On A, or a radio's only band, that happens only if the band
+guards. On Main, or a radio's only band, that happens only if the band
 is still on the repeater's frequency: what you talk on changes only with your
 touch.
 
@@ -59,8 +59,8 @@ class SubBandController:
 
     @property
     def band(self) -> str:
-        """The band Scout tunes, as the phone view names it: "Tune B", "On B now"."""
-        tunes = Band.B if self.radio is None else self.radio.tunes
+        """The band Scout tunes, as the phone view names it: "Tune Sub", "On Sub now"."""
+        tunes = Band.SUB if self.radio is None else self.radio.tunes
         return "channel" if tunes is None else tunes.value
 
     def observe(self, state: RadioState, now: float) -> None:
@@ -127,7 +127,7 @@ class SubBandController:
     async def _restore(self, now: float) -> Outcome | None:
         name = self.tuned.label or self.tuned.output_hz
         try:
-            await self.radio.tune(self.tuned, only_if_there=self.radio.tunes is not Band.B)
+            await self.radio.tune(self.tuned, only_if_there=self.radio.tunes is not Band.SUB)
         except MovedOff:
             log.info("you've moved off %s, so it isn't put back", name)
             self._restore_tries = 0

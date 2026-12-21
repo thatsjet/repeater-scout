@@ -32,8 +32,8 @@ RETRY_S = (1.0, 2.0, 4.0)   # between tries to reach the radio; the last one rep
 log = logging.getLogger(__name__)
 
 
-# What Hamlib calls the A and B bands. On the ID-52, Main and Sub are A and B, whichever one is selected.
-VFO_PAIRS = ({Band.A: "Main", Band.B: "Sub"}, {Band.A: "VFOA", Band.B: "VFOB"})
+# What Hamlib calls the Main and Sub bands: Main and Sub, or VFOA and VFOB.
+VFO_PAIRS = ({Band.MAIN: "Main", Band.SUB: "Sub"}, {Band.MAIN: "VFOA", Band.SUB: "VFOB"})
 
 
 class Func(Enum):
@@ -142,7 +142,7 @@ class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
     background: until it answers, and again after it stops, poll() says the
     link is down without waiting."""
 
-    def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, tunes: Band = Band.B,
+    def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, tunes: Band = Band.SUB,
                  baud: int | None = None, civ_address: int | None = None, *, reply_timeout: float = REPLY_TIMEOUT_S,
                  first_reply_timeout: float = FIRST_REPLY_TIMEOUT_S, retry_s: tuple[float, ...] = RETRY_S):
         self.radio = radio

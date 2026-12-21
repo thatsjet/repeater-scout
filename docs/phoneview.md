@@ -2,7 +2,7 @@
 
 The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the vehicle is, which way it's heading, and the target repeaters ahead, each with the date it was last heard. It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-Anyone nearby can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune B button (Tune A if `accept_tunes` says so, Tune channel on a radio with one band).
+Anyone nearby can join the open hotspot and look. Only a paired phone can act: a repeater's card has a Tune Sub button (Tune Main if `tune_band` says so, Tune channel on a radio with one band).
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
 
@@ -24,7 +24,7 @@ The phone gets a key of its own, keeps it, and doesn't ask again. To see the pai
 
 The Pi keeps one file per phone in `data/phones`, holding a hash of its key, never the key itself. The server answers every method except GET and HEAD with 405, with two exceptions. `POST /api/pair` trades a code in its `X-Scout-Code` header for a key, and `POST /api/tune` tunes for a key it knows, sent in `X-Scout-Key`. Five wrong codes within ten minutes lock pairing for ten minutes. Phones already paired still tune.
 
-**What pairing doesn't protect.** The hotspot has no password and the page is plain HTTP, so a phone's key crosses the air with every tune. Someone nearby capturing Wi-Fi traffic can copy it and tune your radio until you remove that phone. Tuning never keys the radio, so the most a copied key can do is put B on another repeater.
+**What pairing doesn't protect.** The hotspot has no password and the page is plain HTTP, so a phone's key crosses the air with every tune. Someone nearby capturing Wi-Fi traffic can copy it and tune your radio until you remove that phone. Tuning never keys the radio, so the most a copied key can do is put the band Scout tunes on another repeater.
 
 ## What the page shows
 
@@ -35,7 +35,7 @@ The page is for a phone held upright in a dash mount. Everything needed while dr
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune B. After a press the button reads "Tuning…", then turns green with "✓ On B now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
+Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all, and Tune Sub. After a press the button reads "Tuning…", then turns green with "✓ On Sub now" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio.
 
 A GPS fix older than 30 s counts as no position. With no position, the arrow leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
 
@@ -62,7 +62,7 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 | `position` | `lat`, `lon` and `track_deg`, or `null` when `no_position` is `true`. |
 | `targets` | Up to four targets ahead, nearest first. The proposal is always among them. |
 | `radio` | `"full"` when the radio answers, so Tune works, or `"collect"` without it. |
-| `band` | The band Tune uses: `"A"`, `"B"`, or `"channel"` on a radio with one band. |
+| `band` | The band Tune uses: `"Main"`, `"Sub"`, or `"channel"` on a radio with one band. |
 | `sub` | What that band is doing for a Tune, or `null` when it isn't on or waiting for one. |
 | `nearby` | Every listing in range, for the map's dots. Empty when `no_position` is `true`. |
 

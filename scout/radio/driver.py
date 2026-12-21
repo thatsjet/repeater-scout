@@ -17,14 +17,14 @@ from scout.radio.profile import ListingLike, RadioProfile
 
 
 class Band(Enum):
-    """A radio's two bands, as most radios' own screens name them. Where a
-    radio says Main and Sub, A is Main."""
-    A = "A"
-    B = "B"
+    """A radio's two bands: Main, the one the radio's Main select picks, and
+    Sub, the other."""
+    MAIN = "Main"
+    SUB = "Sub"
 
     @property
     def other(self) -> Band:
-        return Band.B if self is Band.A else Band.A
+        return Band.SUB if self is Band.MAIN else Band.MAIN
 
 
 @dataclass(frozen=True)

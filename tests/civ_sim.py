@@ -1,8 +1,8 @@
 """A simulated Icom radio that speaks CI-V over a pseudo-terminal or a socket,
 so tests drive a real rigctld through a real serial port.
 
-It follows an Icom mobile's manual: an A band and a B band, one of them MAIN in
-Dualwatch, every command acting on MAIN, NG for any command it doesn't know,
+It follows an Icom mobile's manual: a Main band and a Sub band, one of them
+selected in Dualwatch, every command acting on that one, NG for any command it doesn't know,
 the echo of every frame on the one-wire bus, and the USA version's Auto
 Repeater function, which sets duplex when the frequency changes (on for
 duplex by default). Where the manual is silent it guesses: it refuses writes
@@ -11,8 +11,8 @@ transmitting. It also answers the older tone switches (16 42, 16 43, 16 4B)
 and the ID read that Hamlib uses, so a real rigctld can drive it as any Icom
 at that radio's address.
 
-It logs every frame it receives with the band that was MAIN when the frame
-arrived, so a test can prove what reached which band.
+It logs every frame it receives with the band that was selected when the
+frame arrived, so a test can prove what reached which band.
 """
 
 from __future__ import annotations
@@ -95,22 +95,22 @@ class Band:
 @dataclass(frozen=True)
 class Received:
     payload: bytes   # command, subcommand and data
-    main: str        # the band that was MAIN when the frame arrived: "A" or "B"
-    kind: str        # READ, WRITE (changes a setting), SELECT (moves MAIN) or REFUSED
+    selected: str    # the band selected when the frame arrived: "Main" or "Sub"
+    kind: str        # READ, WRITE (changes a setting), SELECT (selects a band) or REFUSED
 
 
 @dataclass
 class CivSimulator:
     address: int = 0x8C
     echo: bool = True             # a CT-17 or USB cable echoes; Bluetooth doesn't by default
-    main: str = "A"
+    selected: str = "Main"
     dualwatch: bool = True
     transmitting: bool = False
     answering: bool = True        # False: the radio is off or its end of the cable is out
     firmware_e3: bool = True      # False: before Release E3, which added 07 alone and 16 5D
     silent_from: bytes | None = None    # stop answering when a command starting with these bytes arrives
     missing: frozenset[bytes] = frozenset()   # answer NG to any command starting with these bytes
-    bands: dict[str, Band] = field(default_factory=lambda: {"A": Band(146_520_000), "B": Band(446_000_000)})
+    bands: dict[str, Band] = field(default_factory=lambda: {"Main": Band(146_520_000), "Sub": Band(446_000_000)})
     log: list[Received] = field(default_factory=list)
     path: str = ""
     _task: asyncio.Task | None = None
@@ -155,12 +155,12 @@ class CivSimulator:
                 self.answering = False
             if not self.answering:
                 continue
-            main = self.main
+            selected = self.selected
             try:
                 kind, reply = self._handle(frame.payload)
             except (RadioError, ValueError):
                 kind, reply = REFUSED, NG
-            self.log.append(Received(frame.payload, main, kind))
+            self.log.append(Received(frame.payload, selected, kind))
             await self._port.write(Frame(frame.sender, self.address, reply).encode())
 
     def _handle(self, p: bytes) -> tuple[str, bytes]:
@@ -168,7 +168,7 @@ class CivSimulator:
             return REFUSED, NG
         if not self.firmware_e3 and (p == b"\x07" or p.startswith(b"\x16\x5d")):
             return REFUSED, NG
-        band = self.bands[self.main]
+        band = self.bands[self.selected]
         reply = self._read(band, p)
         if reply is not None:
             return READ, p + reply
@@ -183,7 +183,7 @@ class CivSimulator:
             case b"\x07", b"":
                 band.vfo = True
             case b"\x07", b"\xd0" | b"\xd1" as data:
-                self.main = "A" if data == b"\xd0" else "B"
+                self.selected = "Main" if data == b"\xd0" else "Sub"
                 return SELECT, OK
             case b"\x0d", data if len(data) == 3:
                 band.offset_hz = offset_from(data)

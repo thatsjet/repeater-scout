@@ -100,13 +100,13 @@ class SubBandTest(unittest.TestCase):
 
     def test_the_band_is_named_as_the_radios_screen_does(self):
         names = []
-        for tunes in (Band.B, Band.A, None):
+        for tunes in (Band.SUB, Band.MAIN, None):
             self.radio.tunes = tunes
             names.append(self.sub.band)
-        self.assertEqual(names, ["B", "A", "channel"])
+        self.assertEqual(names, ["Sub", "Main", "channel"])
 
-    def test_the_guards_hold_for_the_a_band_too(self):
-        self.radio.tunes, self.radio.squelch_open = Band.A, True
+    def test_the_guards_hold_for_main_too(self):
+        self.radio.tunes, self.radio.squelch_open = Band.MAIN, True
         self.sub.observe(QUIET, 0)
         self.assertIsNone(ask(self.sub))
         self.radio.squelch_open = False
@@ -165,8 +165,8 @@ class LinkReturnedTest(unittest.TestCase):
             run(self.sub.tick(t))
         self.assertEqual(self.tunes(), [REQ, other])
 
-    def test_on_a_or_an_only_band_it_isnt_put_back_once_youve_moved_off_it(self):
-        for tunes, moved, count in ((Band.A, True, 1), (None, True, 1), (Band.A, False, 2), (None, False, 2), (Band.B, True, 2)):
+    def test_on_main_or_an_only_band_it_isnt_put_back_once_youve_moved_off_it(self):
+        for tunes, moved, count in ((Band.MAIN, True, 1), (None, True, 1), (Band.MAIN, False, 2), (None, False, 2), (Band.SUB, True, 2)):
             self.setUp()
             self.radio.tunes = tunes
             if moved:

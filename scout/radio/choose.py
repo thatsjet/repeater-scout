@@ -27,7 +27,7 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     r = cfg.radio
     if not r.model:
         return ANY_FM, None
-    tunes = Band(r.accept_tunes)
+    tunes = Band(r.tune_band)
     bluetooth = BLUETOOTH.fullmatch(r.device)
     try:
         about = models.look_up(cfg.paths.hamlib_bin, r.model)

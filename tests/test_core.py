@@ -300,9 +300,9 @@ class StepTest(unittest.TestCase):
 
     def test_the_state_names_the_band_scout_tunes(self):
         core, radio = self.full_core()
-        self.assertEqual(self.pick(core, B.id).state.band, "B")
-        radio.tunes = Band.A
-        self.assertEqual(self.pick(core, B.id, t=1.0).state.band, "A")
+        self.assertEqual(self.pick(core, B.id).state.band, "Sub")
+        radio.tunes = Band.MAIN
+        self.assertEqual(self.pick(core, B.id, t=1.0).state.band, "Main")
 
     def test_collect_mode_ignores_a_phone_pick(self):
         core, radio = self.full_core()

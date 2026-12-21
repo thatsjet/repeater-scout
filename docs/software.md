@@ -20,7 +20,7 @@ The core holds the logic:
 - `scout/observations.py` logs every pass through a listing's coverage as heard or silent, with position. Heard needs a decoded ID or tone, or a signal twice at least a minute apart, because a lone blip isn't a repeater.
 - `scout/liveness.py` scores each listing from those passes across trips.
 - `scout/proposer.py` picks the best confirmed repeater ahead that your radio can use.
-- `scout/subband.py` puts a repeater on the radio only when that band is quiet and you haven't just transmitted. It's always the same band, B unless the config says A. It also puts the repeater back after the radio has been off.
+- `scout/subband.py` puts a repeater on the radio only when that band is quiet and you haven't just transmitted. It's always the same band, Sub unless the config says Main. It also puts the repeater back after the radio has been off.
 - `scout/driveend.py` starts the shutdown countdown when the drive ends.
 
 `scout/state.py` defines the snapshot the phone view draws from.
