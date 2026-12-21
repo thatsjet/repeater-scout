@@ -13,6 +13,7 @@ from pathlib import Path
 from scout import listings as listings_module
 from scout.liveness import liveness
 from scout.observations import DEFAULT_LOG
+from scout.state import offset_sign
 
 
 def summary(db: Path, log: Path) -> str:
@@ -34,8 +35,7 @@ def summary(db: Path, log: Path) -> str:
         x = listings.get(i)
         if x is None:
             return f"listing {i} (no longer in the listings)"
-        sign = "+" if x.input_hz > x.output_hz else "-" if x.input_hz < x.output_hz else ""
-        return f"{x.output_hz / 1e6:.3f}{sign} {x.callsign or 'no call'} {x.location}, {x.state}"
+        return f"{x.output_hz / 1e6:.3f}{offset_sign(x)} {x.callsign or 'no call'} {x.location}, {x.state}"
 
     heard = sorted((lv for lv in live.values() if lv.heard_trips), key=lambda lv: (-lv.score, lv.listing_id))
     lines.append("")

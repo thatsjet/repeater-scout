@@ -32,9 +32,9 @@ class ReportTest(unittest.TestCase):
             log.close()
             text = summary(db, log_path)
         self.assertIn("3 trip(s) logged; 9 listings; 2 with evidence.", text)
-        self.assertIn("146.940- KX0AAA Testville, Oregon: heard on 3 of 3 trips", text)
+        self.assertIn("146.940− KX0AAA Testville, Oregon: heard on 3 of 3 trips", text)
         self.assertIn("confirmed", text)
-        self.assertIn("145.290- KX0BBB Sample City, Arizona: silent on 3 passes", text)
+        self.assertIn("145.290− KX0BBB Sample City, Arizona: silent on 3 passes", text)
 
     def test_no_log_yet(self):
         with tempfile.TemporaryDirectory() as tmp:

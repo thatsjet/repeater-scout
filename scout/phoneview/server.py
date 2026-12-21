@@ -28,7 +28,7 @@ from urllib.parse import unquote, urlsplit
 from scout import geo
 from scout.position import MAX_FIX_AGE_S
 from scout.pairing import Paired, Phones
-from scout.state import Position, ScoutState, Target, Tune
+from scout.state import Position, ScoutState, Target, Tune, offset_sign
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 MAX_TARGETS = 4
@@ -71,7 +71,7 @@ def state_json(state: ScoutState) -> dict:
         "sub": _sub_json(state.tune),
         "nearby": [] if pos is None else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
-             "heard": s.heard, "offset": s.offset_sign, "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
+             "heard": s.heard, "offset": offset_sign(s), "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
              "last_heard": s.last_heard, "heard_now": s.heard_now, "times_heard": s.times_heard,
              "distance_m": round(geo.distance_m(pos.lat, pos.lon, s.lat, s.lon)),
              "bearing_deg": round(geo.bearing_deg(pos.lat, pos.lon, s.lat, s.lon))}
@@ -97,7 +97,7 @@ def shown_targets(targets_ahead: tuple[Target, ...], proposed: Target | None) ->
 
 def _target_json(t: Target, proposed: bool, pos: Position | None) -> dict:
     return {
-        "listing_id": t.listing_id, "output_hz": t.output_hz, "offset": t.offset_sign, "mode": t.mode,
+        "listing_id": t.listing_id, "output_hz": t.output_hz, "offset": offset_sign(t), "mode": t.mode,
         "tone": t.tone, "name": t.name, "callsign": t.callsign, "lat": t.lat, "lon": t.lon,
         "distance_m": None if pos is None or t.distance_m is None else round(t.distance_m),
         "bearing_deg": None if pos is None else round(geo.bearing_deg(pos.lat, pos.lon, t.lat, t.lon)),

@@ -182,7 +182,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual([(s.listing_id, s.heard, s.heard_now) for s in again.state.nearby], [(1, True, True)])
         s = again.state.nearby[0]
         self.assertEqual(s.times_heard, 2)        # both signals, counted at the minute's refresh
-        self.assertEqual((s.offset_sign, s.tone, s.mode, s.callsign, s.last_heard), ("+", "100.0", "FM", "KX0AAA", None))
+        self.assertEqual((s.input_hz, s.tone, s.mode, s.callsign, s.last_heard), (A.input_hz, "100.0", "FM", "KX0AAA", None))
         self.assertEqual(asyncio.run(self.core.step(62.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
 
     def test_a_decoded_id_lights_a_nearby_listing_at_once(self):

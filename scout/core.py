@@ -19,7 +19,7 @@ from scout.position import Fix
 from scout.proposer import Proposer, target_for
 from scout.radio.driver import RadioState, tune_request
 from scout.radio.profile import RadioProfile
-from scout.state import Mode, NearbySite, Position, ScoutState, Tune
+from scout.state import Mode, NearbySite, Position, ScoutState, Tune, offset_sign
 from scout.subband import Outcome, SubBandController
 
 TUNED_SHOW_S = 5.0
@@ -146,9 +146,8 @@ class ScoutCore:
             live = self.live.get(x.id)
             last_heard = None if live is None else live.last_heard
             heard_now = x.id in self.confirmed_now or pass_heard
-            out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location,
-                                  heard_now or last_heard is not None, input_hz=x.input_hz, tone=x.tone_up,
-                                  mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now,
+            out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location, input_hz=x.input_hz,
+                                  tone=x.tone_up, mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now,
                                   times_heard=self.times_heard[x.id]))
         return tuple(out)
 
@@ -175,7 +174,7 @@ class ScoutCore:
                                                                listing.latitude, listing.longitude)
         target = target_for(listing, self.profile, lv, distance)
         request = tune_request(listing, self.profile, send_tone=tone_ok,
-                               label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
+                               label=f"{listing.output_hz / 1e6:.3f}{offset_sign(listing)} {listing.location}")
         confirmed = listing_id in self.confirmed_now or lv.confirmed
         tone = "none" if request.tone is None else "confirmed" if confirmed else "unconfirmed"
         self._pending, self._pending_since = Tune(target, None, tone), now

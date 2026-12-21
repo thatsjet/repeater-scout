@@ -18,7 +18,7 @@ class Target:
     listing_id: int
     output_hz: int
     input_hz: int
-    mode: str                        # what the radio would use: FM, FM-N, DV
+    mode: str                        # what the radio would use: FM or FM-N
     tone: str | None                 # as listed: "136.5", "D023"; None for no tone
     name: str                        # RepeaterBook's location, "Grants Pass"
     lat: float
@@ -26,11 +26,6 @@ class Target:
     distance_m: float | None         # None with no position
     last_heard: str | None           # date it was last heard, ISO 8601; None if never
     callsign: str | None = None      # None when RepeaterBook lists none
-
-    @property
-    def offset_sign(self) -> str:
-        d = self.input_hz - self.output_hz
-        return "+" if d > 0 else "−" if d < 0 else ""
 
 
 @dataclass(frozen=True)
@@ -49,7 +44,6 @@ class NearbySite:
     lon: float
     output_hz: int
     name: str
-    heard: bool        # heard on this pass, as the pass tracker counts heard, or on an earlier trip
     input_hz: int = 0
     tone: str | None = None
     mode: str = "FM"
@@ -59,9 +53,15 @@ class NearbySite:
     times_heard: int = 0            # separate signals on its output, every trip (liveness.TimesHeard)
 
     @property
-    def offset_sign(self) -> str:
-        d = self.input_hz - self.output_hz
-        return "+" if d > 0 else "−" if d < 0 else ""
+    def heard(self) -> bool:
+        """Heard on this pass, as the pass tracker counts heard, or on an earlier trip."""
+        return self.heard_now or self.last_heard is not None
+
+
+def offset_sign(x) -> str:
+    """Where a repeater listens from its output, as the operator reads it: "+", "−", or "" for simplex."""
+    d = x.input_hz - x.output_hz
+    return "+" if d > 0 else "−" if d < 0 else ""
 
 
 @dataclass(frozen=True)

@@ -68,13 +68,13 @@ def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
     """A listing in range: miles_north of HERE, then km off along bearing."""
     lat, lon = geo.destination(*geo.destination(42.40, -123.35, 0.0, miles_north * geo.METRES_PER_MILE),
                                bearing, km * 1000)
-    return NearbySite(listing_id, lat, lon, round(mhz * 1e6), f"Site {listing_id}", heard,
+    return NearbySite(listing_id, lat, lon, round(mhz * 1e6), f"Site {listing_id}",
                       input_hz=round((mhz + (0.6 if mhz < 200 else 5.0)) * 1e6), tone="100.0",
                       callsign=f"KX0S{listing_id}", heard_now=heard)
 
 
 NEARBY = (replace(site(21, 145.430, 25, 90, 20, True), times_heard=7), site(22, 442.100, 40, 270, 25, False),
-          NearbySite(11, TARGETS[0].lat, TARGETS[0].lon, TARGETS[0].output_hz, "Testville", True))
+          NearbySite(11, TARGETS[0].lat, TARGETS[0].lon, TARGETS[0].output_hz, "Testville", last_heard="2026-11-28"))
 
 
 def no_position(fix_age_s=45.0) -> ScoutState:
