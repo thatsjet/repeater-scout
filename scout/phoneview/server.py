@@ -183,6 +183,10 @@ class _Handler(BaseHTTPRequestHandler):
         if path not in ("/api/tune", "/api/pair") or self.server.tuner is None:
             self._refuse()
             return
+        if path == "/api/pair":
+            self.close_connection = True   # any body goes unread, so the connection can't carry another request
+            self._pair()
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -192,9 +196,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
             return
         raw = self.rfile.read(length)
-        if path == "/api/pair":
-            self._pair()
-            return
         if not self.server.phones.knows(self.headers.get("X-Scout-Key")):
             self._reply(HTTPStatus.FORBIDDEN, "This phone isn't paired.")
             return

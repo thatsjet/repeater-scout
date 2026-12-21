@@ -562,8 +562,7 @@ async function pressPair() {
   try {
     const res = await fetch("api/pair", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Scout-Code": code },
-      body: "{}",
+      headers: { "X-Scout-Code": code },
       signal: AbortSignal.timeout ? AbortSignal.timeout(POLL_TIMEOUT_MS) : undefined,
     });
     const { message, key } = await res.json();

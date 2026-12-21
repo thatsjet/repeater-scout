@@ -307,8 +307,7 @@ class TuneTest(unittest.TestCase):
         return status, json.loads(raw)["message"]
 
     def pair(self, code):
-        status, _, raw = self.served.request("POST", "/api/pair", {"Content-Type": "application/json",
-                                                                   "X-Scout-Code": code}, b"{}")
+        status, _, raw = self.served.request("POST", "/api/pair", {"X-Scout-Code": code})
         return status, json.loads(raw)
 
     def test_a_paired_phone_tunes(self):
@@ -345,7 +344,7 @@ class TuneTest(unittest.TestCase):
         code = self.phones.offer("Pixel")
         status, _, _ = self.served.request("POST", "/api/tune", {"X-Scout-Code": code}, b'{"listing_id": 11}')
         self.assertEqual(status, 403)
-        status, _, _ = self.served.request("POST", "/api/pair", {"X-Scout-Key": self.key}, b"{}")
+        status, _, _ = self.served.request("POST", "/api/pair", {"X-Scout-Key": self.key})
         self.assertEqual(status, 403)
         self.assertEqual(self.asked, [])
 
