@@ -228,6 +228,11 @@ def fix(speed_mph, north_m=0.0):
     return Fix(45.0 + north_m / 111_195, -122.0, "2026-12-13T20:00:00Z", 0.0, speed_mph * 0.44704, 0.0)
 
 
+def drive_end():
+    """A DriveEnd with the config's defaults: 15 minutes parked, then a 60 s countdown."""
+    return DriveEnd(parked_s=15 * 60, countdown_s=60)
+
+
 def driving(d, seconds, speed_mph=30, start=0):
     """Feeds d one fix a second, moving north at that speed, through start + seconds."""
     for t in range(seconds + 1):
@@ -236,100 +241,97 @@ def driving(d, seconds, speed_mph=30, start=0):
 
 def driven():
     """A DriveEnd that has seen the truck drive at 30 mph for the 2 minutes just past."""
-    d = DriveEnd()
+    d = drive_end()
     driving(d, 119, start=-120)
     return d
 
 
 class DriveEndTest(unittest.TestCase):
-    def test_a_bench_session_that_never_moves_never_counts_down(self):
-        d = DriveEnd()
+    def test_a_bench_session_that_never_moves_never_halts(self):
+        d = drive_end()
         self.assertFalse([t for t in range(3 * 3600) if d.update(t, fix(0))])
-        d.radio_dropped()
-        self.assertIsNone(d.update(3 * 3600, fix(0)))
+        d.radio_dropped(3 * 3600)
+        self.assertFalse(d.update(3 * 3600, fix(0)))
 
     def test_parked_15_min_counts_down_60_s_then_halts(self):
         d = driven()
-        events = {t: d.update(t, fix(0)) for t in range(0, 15 * 60 + 19)}
-        self.assertEqual(events[15 * 60], "countdown")
-        events.update({t: d.update(t, fix(0)) for t in range(15 * 60 + 19, 15 * 60 + 61)})
-        self.assertEqual(events[15 * 60 + 60], "halt")
-        self.assertEqual([e for e in events.values() if e], ["countdown", "halt"])
+        self.assertEqual([t for t in range(15 * 60 + 61) if d.update(t, fix(0))], [15 * 60 + 60])
 
-    def test_a_parked_gps_jittering_past_5_mph_never_counts_down(self):
-        # Parked in a window, the scout's GPS read up to 4.1 mph. Single readings
-        # and bursts over 5 mph, all night, aren't a drive.
-        d = DriveEnd()
+    def test_a_parked_gps_jittering_past_5_mph_never_halts(self):
+        # A parked GPS can read up to 4 mph. Single readings and bursts over
+        # 5 mph, all night, aren't a drive.
+        d = drive_end()
         noisy = lambda t: fix(8) if t == 60 or 4000 <= t < 4009 else fix(0)
         self.assertFalse([t for t in range(8 * 3600) if d.update(t, noisy(t))])
 
-    def counts_down_once_parked(self, d, start):
-        return "countdown" in [d.update(t, fix(0)) for t in range(start, start + 15 * 60 + 1)]
+    def halts_once_parked(self, d, start):
+        return any(d.update(t, fix(0)) for t in range(start, start + 15 * 60 + 61))
 
     def test_a_minute_over_5_mph_is_a_drive(self):
         for seconds, ends in ((59, False), (60, True)):
-            d = DriveEnd()
+            d = drive_end()
             driving(d, seconds)
-            self.assertEqual(self.counts_down_once_parked(d, seconds + 1), ends, seconds)
+            self.assertEqual(self.halts_once_parked(d, seconds + 1), ends, seconds)
 
     def test_a_drive_also_goes_somewhere(self):
         # 60 s at 11 mph covers 295 m, and at 12 mph 322 m.
         for mph, ends in ((11, False), (12, True)):
-            d = DriveEnd()
+            d = drive_end()
             driving(d, 60, speed_mph=mph)
-            self.assertEqual(self.counts_down_once_parked(d, 61), ends, mph)
-        d = DriveEnd()
+            self.assertEqual(self.halts_once_parked(d, 61), ends, mph)
+        d = drive_end()
         for t in range(600):                         # "moving" for 10 minutes without leaving the spot
             d.update(t, fix(8, 40 * (t % 2)))
-        self.assertFalse(self.counts_down_once_parked(d, 600))
+        self.assertFalse(self.halts_once_parked(d, 600))
 
     def test_a_gps_jump_on_the_bench_is_not_a_drive(self):
-        # 2026-12-20, 18:46 UTC: a GPS in a window jumped 73 m and was 51 m off 11 s later. Scout powered off at 19:02.
-        d = DriveEnd()
+        d = drive_end()                              # a GPS in a window jumped 73 m, and was 51 m off 11 s later
         for t in range(40):
             d.update(t, fix(0) if t < 10 or t >= 30 else fix(15, 73 - abs(t - 14) * 3))
-        self.assertFalse(self.counts_down_once_parked(d, 40))
+        self.assertFalse(self.halts_once_parked(d, 40))
 
     def test_a_weak_first_fix_settling_is_not_a_drive(self):
-        d = DriveEnd()                               # the same morning's first fix was 435 m off
+        d = drive_end()                              # a first fix 435 m off
         for t in range(20):
             d.update(t, fix(40, 435 - t * 22))
-        self.assertFalse(self.counts_down_once_parked(d, 20))
+        self.assertFalse(self.halts_once_parked(d, 20))
 
     def test_a_spike_then_no_fix_is_not_a_drive(self):
-        d = DriveEnd()
+        d = drive_end()
         d.update(0, fix(30))
         self.assertFalse([t for t in range(1, 3600) if d.update(t, None)])
-        self.assertIsNone(d.update(3600, fix(0)))
+        self.assertFalse(d.update(3600, fix(0)))
         self.assertFalse([t for t in range(3601, 7200) if d.update(t, fix(0))])
 
     def test_never_starts_while_moving(self):
-        d = DriveEnd()
+        d = drive_end()
         self.assertFalse([t for t in range(3600) if d.update(t, fix(6))])
-        d.radio_dropped()
-        self.assertIsNone(d.update(3601, fix(30)))
+        d.radio_dropped(3601)
+        self.assertFalse(d.update(3601, fix(30)))
 
     def test_moving_cancels_a_countdown(self):
         d = driven()
         for t in range(15 * 60 + 1):
             d.update(t, fix(0))
-        self.assertEqual(d.update(15 * 60 + 5, fix(10)), "cancelled")
+        d.update(15 * 60 + 5, fix(10))
+        halts = [t for t in range(15 * 60 + 6, 32 * 60) if d.update(t, fix(0))]
+        self.assertEqual(halts[0], 15 * 60 + 6 + 15 * 60 + 60)      # parked again from 15:06
 
     def test_no_fix_after_a_stop_counts_as_parked(self):
         d = driven()
         d.update(0, fix(0))
-        self.assertEqual(d.update(15 * 60, None), "countdown")
+        self.assertEqual([t for t in range(1, 15 * 60 + 61) if d.update(t, None)], [15 * 60 + 60])
 
-    def test_no_fix_after_moving_never_counts_down(self):
-        d = DriveEnd()
+    def test_no_fix_after_moving_never_halts(self):
+        d = drive_end()
         d.update(0, fix(40))
         self.assertFalse([t for t in range(1, 3600) if d.update(t, None)])
 
     def test_radio_dropping_while_parked_counts_down_at_once(self):
         d = driven()
         d.update(0, fix(0))
-        d.radio_dropped()
-        self.assertEqual(d.update(1, fix(0)), "countdown")
+        d.radio_dropped(1)
+        self.assertEqual([t for t in range(1, 62) if d.update(t, fix(0))], [61])
 
 
 if __name__ == "__main__":

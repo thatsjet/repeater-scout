@@ -75,7 +75,7 @@ class ScoutCore:
             lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,
             propose_unconfirmed=p.propose_unconfirmed), coverage_m=coverage_m)
         self._on_bench = bool(cfg.gps.bench_position)      # then no drive ever ends, whatever the GPS says
-        self.drive_end = DriveEnd(parked_s=cfg.drive_end.parked_min * 60, countdown_s=cfg.drive_end.countdown_s)
+        self.drive_end = DriveEnd(cfg.drive_end.parked_min * 60, cfg.drive_end.countdown_s)
         self.live = liveness(log.path)
         self.times_heard = TimesHeard(listings, coverage_m)
         self.times_heard.refresh(log.path)
@@ -102,7 +102,7 @@ class ScoutCore:
             if inp.mode is Mode.FULL:
                 self.subband.link_returned()
             else:
-                self.drive_end.radio_dropped()
+                self.drive_end.radio_dropped(now)
 
         confirmed_ids = set()
         for c in inp.confirmations:
@@ -147,7 +147,7 @@ class ScoutCore:
             self.subband.cancel()                    # it waited too long, or the radio is gone
             self._pending = None
 
-        if not self._on_bench and self.drive_end.update(now, inp.fix) == "halt":
+        if not self._on_bench and self.drive_end.update(now, inp.fix):
             self._halting = True
 
         halt_now = self._halting and not self._halt_sent
