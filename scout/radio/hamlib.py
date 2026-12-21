@@ -106,8 +106,9 @@ def mode_setting(mode: str, radio: Capabilities) -> Setting:
     return Setting(Command.SET_MODE, ("FM", width), MODE, ("FM",) if radio.speaks_civ else ("FM", str(width)))
 
 
-def plan(request: TuneRequest, radio: Capabilities) -> tuple[Setting, ...]:
-    """What the band must hold for the request, in the order to write it. The
+def plan(request: TuneRequest, radio: Capabilities) -> tuple[tuple[Setting, ...], Setting]:
+    """What the band must hold for the request, in the order to write it, and
+    the switch that sends its tone or turns tones off, to write last. The
     frequency goes first, because many radios set the offset direction
     themselves when it changes. The tone goes out only once its value is set.
     Raises RadioError for a tone this radio can't send: better no tune than
@@ -125,17 +126,17 @@ def plan(request: TuneRequest, radio: Capabilities) -> tuple[Setting, ...]:
         code = int(request.dcs_code)
         if not radio.sends_dcs or code not in radio.dcs_codes:
             raise RadioError(f"Hamlib can't send DCS {request.dcs_code} on the {radio.name}, so it isn't tuned")
-        return (*settings, set_func(Func.TONE, False),
-                Setting(Command.SET_DCS, (code,), DCS, (str(code),)), set_func(Func.DCS, True))
+        settings += [set_func(Func.TONE, False), Setting(Command.SET_DCS, (code,), DCS, (str(code),))]
+        return tuple(settings), set_func(Func.DCS, True)
     if request.ctcss_hz is None:
-        return (*settings, set_func(Func.TONE, False))
+        return tuple(settings), set_func(Func.TONE, False)
     tenths = round(request.ctcss_hz * 10)
     if tenths not in radio.ctcss_tenths:
         raise RadioError(f"the {radio.name} has no {request.ctcss_hz} Hz tone, so it isn't tuned")
-    return (*settings, Setting(Command.SET_CTCSS, (tenths,), CTCSS, (str(tenths),)), set_func(Func.TONE, True))
+    return (*settings, Setting(Command.SET_CTCSS, (tenths,), CTCSS, (str(tenths),))), set_func(Func.TONE, True)
 
 
-class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
+class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):
     """RadioDriver for any radio Hamlib can set to a repeater. `device` is a
     serial device's path or a Bluetooth link. The radio is reached in the
     background: until it answers, and again after it stops, poll() says the
@@ -176,7 +177,7 @@ class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
         if isinstance(self._device, BluetoothLink):
             await self._device.close()
 
-    def _plan(self, request: TuneRequest) -> tuple[Setting, ...]:
+    def _plan(self, request: TuneRequest) -> tuple[tuple[Setting, ...], Setting]:
         return plan(request, self.radio)
 
     async def _transmitting(self) -> bool | None:
@@ -188,16 +189,17 @@ class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
         await self._ask(Command.GET_FREQ)       # nothing else shows that it still answers
         return None
 
-    async def _put(self, settings: tuple[Setting, ...], only_if_there: bool) -> None:
-        """Writes the settings to the selected band, and reads back each one the radio can report."""
-        if only_if_there and await self._ask(FREQ.command) != settings[0].want:
+    async def _put(self, planned: tuple[tuple[Setting, ...], Setting], only_if_there: bool) -> None:
+        """Writes the plan to the selected band, and reads back each setting the radio can report."""
+        body, tone_switch = planned
+        if only_if_there and await self._ask(FREQ.command) != body[0].want:
             raise MovedOff("the band isn't on this repeater any more")
         if self._reports_squelch and await self._flag(Command.GET_SQUELCH) is not False:
             raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
-        sends_dcs = settings[-1].read == DCS_ON
+        sends_dcs = tone_switch.read == DCS_ON
         if sends_dcs and DCS_ON.possible(self.radio) and await self._read_or_none(DCS_ON) is None:
             raise RadioError(f"the {self.radio.name} refused to say whether it sends DCS, so it isn't tuned")
-        settings = (*settings[:-1], *await self._other_squelches_off(sends_dcs), settings[-1])
+        settings = (*body, *await self._other_squelches_off(sends_dcs), tone_switch)
         for s in settings:
             await self._ask(s.write, *s.arguments)
         for s in settings:
