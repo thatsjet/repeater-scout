@@ -167,11 +167,12 @@ footer { font-size: 12px; font-weight: 400; color: var(--secondary); }
 }
 .detail-title { font-size: 44px; line-height: 1.05; padding-right: 60px; }
 .detail-text { margin-top: 6px; color: var(--secondary); }
-.detail-sub { margin-top: 8px; color: var(--amber); }
-.detail-sub:empty { display: none; }
+.detail-tune { margin-top: 8px; color: var(--amber); }
+.detail-tune:empty { display: none; }
 .detail-close { position: absolute; top: 2px; right: 4px; width: 60px; height: 60px; border: 0; background: none; color: #ffffff; font-size: 44px; line-height: 1; }
 .tune, .pair button { border: 0; border-radius: 12px; background: var(--amber); color: #000000; }
-.tune { width: 100%; margin-top: 12px; padding: 16px; font-size: 32px; }
+.tune-first { margin-top: 12px; color: var(--secondary); }
+.tune { width: 100%; margin-top: 8px; padding: 16px; font-size: 32px; }
 .tune:disabled { background: var(--rule); color: #ffffff; opacity: 1; }
 .tune.done { background: var(--heard); color: #000000; }
 .pair { display: flex; gap: 10px; margin-top: 12px; }

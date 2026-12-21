@@ -190,4 +190,4 @@ class ScoutCore:
             mode=inp.mode, fix_age_s=inp.fix_age_s, bench=fix is not None and fix.bench, tune=tune,
             proposal=proposal.proposal, targets_ahead=proposal.targets_ahead,
             position=None if fix is None else Position(fix.lat, fix.lon, fix.track_deg),
-            band=self.subband.band, nearby=() if fix is None else self._nearby())
+            nearby=() if fix is None else self._nearby())

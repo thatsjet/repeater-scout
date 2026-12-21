@@ -138,15 +138,11 @@ class ApiJsonTest(unittest.TestCase):
         got = state_json(no_position(fix_age_s=None))
         self.assertEqual((got["no_position"], got["fix_age_s"]), (True, None))
 
-    def test_the_state_says_what_sub_is_doing(self):
+    def test_the_state_says_where_the_last_tune_is(self):
         got = state_json(tuned(tone="unconfirmed"))
-        self.assertEqual((got["radio"], got["sub"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
-                                                               "tone": "unconfirmed"}))
-        self.assertIsNone(state_json(proposing())["sub"])
-
-    def test_the_state_names_the_band_scout_tunes(self):
-        self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="Main"))],
-                         ["Sub", "Main"])
+        self.assertEqual((got["radio"], got["tune"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
+                                                                "tone": "unconfirmed"}))
+        self.assertIsNone(state_json(proposing())["tune"])
 
 
 class Served:
@@ -303,7 +299,7 @@ class TuneTest(unittest.TestCase):
         self.phones = Phones(Path(tmp.name) / "phones")
         self.key = self.phones.pair(self.phones.offer("Test phone")).key
         self.served = Served(Path(tmp.name) / "map.pmtiles", phones=self.phones,
-                             tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning B to 147.250."))
+                             tuner=lambda listing_id: self.asked.append(listing_id) or (202, "Tuning to 147.250."))
         self.addCleanup(self.served.close)
 
     def tune(self, key, body=b'{"listing_id": 11}'):
@@ -316,7 +312,7 @@ class TuneTest(unittest.TestCase):
         return status, json.loads(raw)
 
     def test_a_paired_phone_tunes(self):
-        self.assertEqual(self.tune(self.key), (202, "Tuning B to 147.250."))
+        self.assertEqual(self.tune(self.key), (202, "Tuning to 147.250."))
         self.assertEqual(self.asked, [11])
 
     def test_an_unknown_or_missing_key_tunes_nothing(self):
@@ -482,11 +478,15 @@ class PageRenderTest(unittest.TestCase):
         # .detail is the pop-up card, placed over the page: a row using it lands on the card's spot
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
 
-    def test_the_card_names_the_band_scout_tunes(self):
-        for band in ("Sub", "Main", "channel"):
-            self.assertIn(f">Tune {band}</button>", self.render(replace(proposing(), band=band), tapped=11))
-            self.assertIn(f">On {band} now · no tone set<", self.render(tuned(band=band), tapped=11))
-            self.assertIn(f">Waiting: {band} is busy<", self.render(tuned("band busy", band=band), tapped=11))
+    def test_the_card_asks_for_the_band_to_be_selected_on_the_radio_first(self):
+        first = '<div id="tune-first" class="tune-first">Select the band to tune on your radio first.</div>'
+        card = self.render(proposing(), tapped=11)
+        self.assertIn(first + '\n  <button id="tune" class="tune" type="button">Tune radio</button>', card)
+        self.assertNotIn(first, self.render(replace(proposing(), mode=Mode.COLLECT), tapped=11))
+        for waiting, text in (("band busy", "the radio is receiving"), ("transmitting", "you just transmitted"),
+                              ("just transmitted", "you just transmitted")):
+            self.assertIn(f">Waiting: {text}<", self.render(tuned(waiting), tapped=11))
+        self.assertIn(">Tuned · no tone set<", self.render(tuned(), tapped=11))
 
     def press_tune(self, ends: ScoutState | None, phone: str = "paired", more: str = "", **waits) -> str:
         """The page 5 s after Tune is pressed on an open card. `ends` is the
@@ -538,7 +538,7 @@ class PageRenderTest(unittest.TestCase):
 
     def test_a_finished_tune_says_so_then_closes_the_card(self):
         shown = self.press_tune(tuned(), TUNED_SHOW_MS=60_000)
-        self.assertIn(">✓ On Sub now</button>", shown)
+        self.assertIn(">✓ Tuned</button>", shown)
         self.assertRegex(shown, r'id="tune" class="tune done"')
         self.assertNotRegex(shown, r'id="detail" class="detail" hidden')
         closed = self.press_tune(tuned(), TUNED_SHOW_MS=500)
@@ -548,7 +548,7 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn(">Tuning…</button>", self.press_tune(None))
         self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
         held = self.press_tune(tuned("band busy"), TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
-        self.assertIn(">Waiting: Sub is busy<", held)
+        self.assertIn(">Waiting: the radio is receiving<", held)
         self.assertIn(">Tuning…</button>", held)
 
     def test_a_new_phone_pairs_with_its_code_then_tunes(self):

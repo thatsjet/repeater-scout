@@ -67,8 +67,7 @@ def state_json(state: ScoutState) -> dict:
         "targets": [_target_json(t, t.listing_id == proposed_id, pos)
                     for t in shown_targets(state.targets_ahead, proposed)],
         "radio": state.mode.value,
-        "band": state.band,
-        "sub": _sub_json(state.tune),
+        "tune": _tune_json(state.tune),
         "nearby": [] if pos is None else [
             {"listing_id": s.listing_id, "lat": s.lat, "lon": s.lon, "output_hz": s.output_hz, "name": s.name,
              "heard": s.heard, "offset": offset_sign(s), "tone": s.tone, "mode": s.mode, "callsign": s.callsign,
@@ -79,8 +78,8 @@ def state_json(state: ScoutState) -> dict:
     }
 
 
-def _sub_json(tune: Tune | None) -> dict | None:
-    """What the band a Tune uses is doing: on a repeater just tuned, or waiting to be quiet for one."""
+def _tune_json(tune: Tune | None) -> dict | None:
+    """Where the last Tune is: on its repeater just now, or waiting for the radio to be quiet."""
     if tune is None:
         return None
     return {"listing_id": tune.target.listing_id, "state": "waiting" if tune.waiting else "tuned",

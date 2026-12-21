@@ -55,8 +55,7 @@ function current(now) {
     targets: latest.targets,
     nearby: noPosition ? [] : latest.nearby,
     radio: latest.radio,
-    sub: latest.sub,
-    band: latest.band,
+    tune: latest.tune,
   };
 }
 
@@ -495,21 +494,21 @@ function renderDetail(v) {
   const lastHeard = t.last_heard ? `heard ${shortDate(t.last_heard)}` : "never heard";
   const heard = (near?.heard_now ? "heard since scout started" : lastHeard) + times;
   $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
-  $("detail-sub").textContent = subText(v, t.listing_id);
+  $("detail-tune").textContent = tuneText(v, t.listing_id);
   const mine = tuning !== null && tuning.id === t.listing_id;
   const done = mine && tuning.doneAt !== null;
-  $("tune").textContent = done ? `✓ On ${v.band} now` : mine ? "Tuning…" : `Tune ${v.band}`;
+  $("tune").textContent = done ? "✓ Tuned" : mine ? "Tuning…" : "Tune radio";
   $("tune").disabled = mine;
   $("tune").classList.toggle("done", done);
-  $("tune").hidden = v.radio !== "full" || askingCode;
+  $("tune").hidden = $("tune-first").hidden = v.radio !== "full" || askingCode;
   $("pair").hidden = !askingCode;
 }
 
-// Follows a Tune press to its end: says so when the band is on the repeater, then closes the card.
-// Waiting for the band to be quiet can take any time; hearing nothing at all can't.
+// Follows a Tune press to its end: says so when the radio is on the repeater, then closes the card.
+// Waiting for the radio to be quiet can take any time; hearing nothing at all can't.
 function followTune(v, now) {
   if (!tuning) return;
-  const state = v.sub && v.sub.listing_id === tuning.id ? v.sub.state : null;
+  const state = v.tune && v.tune.listing_id === tuning.id ? v.tune.state : null;
   if (tuning.doneAt !== null) {
     if (now - tuning.doneAt < TUNED_SHOW_MS) return;
     if (selectedId === tuning.id) selectedId = null;
@@ -525,12 +524,15 @@ function followTune(v, now) {
   }
 }
 
-// What the card says about the band Scout tunes: tuned or waiting for this repeater, or what the
+const WAITING = { "band busy": "Waiting: the radio is receiving", transmitting: "Waiting: you just transmitted",
+                  "just transmitted": "Waiting: you just transmitted" };
+
+// What the card says about the radio: tuned or waiting for this repeater, or what the
 // last Tune press came to, or that tuning needs the radio.
-function subText(v, id) {
-  if (v.sub && v.sub.listing_id === id) {
-    if (v.sub.state === "waiting") return `Waiting: ${v.sub.reason === "just transmitted" ? "you just transmitted" : `${v.band} is busy`}`;
-    return `On ${v.band} now · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.sub.tone]}`;
+function tuneText(v, id) {
+  if (v.tune && v.tune.listing_id === id) {
+    if (v.tune.state === "waiting") return WAITING[v.tune.reason] ?? "Waiting for the radio";
+    return `Tuned · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.tune.tone]}`;
   }
   if (tuneNote && tuneNote.id === id) return tuneNote.text;
   return v.radio === "full" ? "" : "Tuning needs the radio connected.";

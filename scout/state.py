@@ -30,7 +30,7 @@ class Target:
 
 @dataclass(frozen=True)
 class Tune:
-    """A repeater picked on the phone, while it waits for the band and just after it's tuned."""
+    """A repeater picked on the phone, while it waits for the radio and just after it's tuned."""
     target: Target
     waiting: str | None              # why it waits: "band busy", "just transmitted"...; None once tuned
     tone: str                        # what went out: "confirmed" or "unconfirmed" (its listed tone), or "none"
@@ -80,5 +80,4 @@ class ScoutState:
     proposal: Target | None = None
     targets_ahead: tuple[Target, ...] = ()    # nearest first
     position: Position | None = None
-    band: str = "Sub"                         # the band Scout tunes: "Main", "Sub", or "channel" on a radio with one
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map

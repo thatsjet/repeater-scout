@@ -210,7 +210,7 @@ class Scout:
         if self.profile.mode_for(listing) is None:
             return 422, f"The {self.profile.name} can't use that repeater."
         self._loop.call_soon_threadsafe(lambda: self.gathered.tune_ids.append(listing_id))
-        return 202, f"Tuning {self.subband.band} to {listing.output_hz / 1e6:.3f}."
+        return 202, f"Tuning to {listing.output_hz / 1e6:.3f}."
 
     def start_phoneview(self) -> None:
         if not self.cfg.phoneview.enabled:

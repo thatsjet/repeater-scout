@@ -57,12 +57,6 @@ class SubBandController:
     busy_reason: str | None = None
     _restore_tries: int = 0      # above 0: the tuned repeater still has to be put back after a lost link
 
-    @property
-    def band(self) -> str:
-        """The band Scout tunes, as the phone view names it: "Tune Sub", "On Sub now"."""
-        tunes = Band.SUB if self.radio is None else self.radio.tunes
-        return "channel" if tunes is None else tunes.value
-
     def observe(self, state: RadioState, now: float) -> None:
         """Feed every poll result here, so the guards know the TX state."""
         was_tx = bool(self._state and self._state.transmitting)

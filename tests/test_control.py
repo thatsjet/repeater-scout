@@ -99,13 +99,6 @@ class SubBandTest(unittest.TestCase):
         self.sub.observe(RadioState(True, transmitting=None), 0)
         self.assertEqual(ask(self.sub), Outcome.TUNED)
 
-    def test_the_band_is_named_as_the_radios_screen_does(self):
-        names = []
-        for tunes in (Band.SUB, Band.MAIN, None):
-            self.radio.tunes = tunes
-            names.append(self.sub.band)
-        self.assertEqual(names, ["Sub", "Main", "channel"])
-
     def test_the_guards_hold_for_main_too(self):
         self.radio.tunes, self.radio.squelch_open = Band.MAIN, True
         self.sub.observe(QUIET, 0)
