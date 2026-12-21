@@ -1,8 +1,8 @@
 """The core: one step a second. It takes what the edges gathered since the
 last step (the fix, what the SDR heard, ID and tone confirmations, tunes
-asked for on the phone, the radio's state and mode) and returns the ScoutState the phone
-view draws from. All hardware lives outside it, so a recorded drive can be
-replayed through it in collect or full mode.
+asked for on the phone, the radio's state and mode) and returns the
+ScoutState the phone view draws from. All hardware lives outside it, so a
+recorded drive can be replayed through it in collect or full mode.
 """
 
 from __future__ import annotations
@@ -147,8 +147,8 @@ class ScoutCore:
             last_heard = None if live is None else live.last_heard
             heard_now = x.id in self.confirmed_now or pass_heard
             out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location, input_hz=x.input_hz,
-                                  tone=x.tone_up, mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard, heard_now=heard_now,
-                                  times_heard=self.times_heard[x.id]))
+                                  tone=x.tone_up, mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard,
+                                  heard_now=heard_now, times_heard=self.times_heard[x.id]))
         return tuple(out)
 
     def _log_blinding(self, blinded: bool, reason: str) -> None:

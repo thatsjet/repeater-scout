@@ -2,10 +2,10 @@
 so tests drive a real rigctld through a real serial port.
 
 It follows an Icom mobile's manual: a Main band and a Sub band, one of them
-selected in Dualwatch, every command acting on that one, NG for any command it doesn't know,
-the echo of every frame on the one-wire bus, and the USA version's Auto
-Repeater function, which sets duplex when the frequency changes (on for
-duplex by default). Where the manual is silent it guesses: it refuses writes
+selected in Dualwatch, every command acting on that one, NG for any command
+it doesn't know, the echo of every frame on the one-wire bus, and the USA
+version's Auto Repeater function, which sets duplex when the frequency
+changes (on for duplex by default). Where the manual is silent it guesses: it refuses writes
 while transmitting, and reports an RF power meter reading above 0 only while
 transmitting. It also answers the older tone switches (16 42, 16 43, 16 4B)
 and the ID read that Hamlib uses, so a real rigctld can drive it as any Icom
