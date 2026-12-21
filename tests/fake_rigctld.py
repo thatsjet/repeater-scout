@@ -1,6 +1,6 @@
 """Stand-ins for Hamlib's rigctl and rigctld 4.7.2, run as real programs so a
 test drives the real driver. The wording of every answer is as captured from
-the real ones on 2026-12-20.
+the real ones.
 
     python3 fake_rigctld.py rigctl -l | -m N -u
     python3 fake_rigctld.py rigctld -m N -r RADIO.json -T ADDRESS -t PORT

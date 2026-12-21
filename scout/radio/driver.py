@@ -35,7 +35,7 @@ class TuneRequest:
     """Everything a radio needs to put one band on one repeater."""
     output_hz: int
     input_hz: int
-    mode: str                        # FM, FM-N or DV (others as drivers add them)
+    mode: str                        # FM, FM-N or DV
     ctcss_hz: float | None = None    # tone to send (TONE mode); None sends no CTCSS
     dcs_code: str | None = None      # DCS code to send, such as "023"
     dv_rpt1: str | None = None       # D-STAR: the repeater's callsign and module, "W7ABC  B"

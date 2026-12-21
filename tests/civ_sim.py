@@ -1,6 +1,5 @@
 """A simulated ID-5100A that speaks CI-V over a pseudo-terminal, so tests drive
-the real ID5100Driver through a real serial port before the radio is on the
-bench.
+the real ID5100Driver through a real serial port.
 
 It follows the Full Manual: an A band and a B band, one of them MAIN in
 Dualwatch, every command acting on MAIN, NG for any command it doesn't know,

@@ -3,15 +3,14 @@ offered to Hamlib as a TCP port on this machine.
 
 rigctld is started again whenever it misses an answer, and the ID-52's serial
 service jams after many quick connections: it then refuses every one until the
-radio is restarted. Linux's own serial device for Bluetooth, /dev/rfcomm0, was
-unreliable too. So this module holds the link, keeps it while rigctld comes and
-goes, and waits longer after each failed try.
+radio is restarted. So this module holds the link while rigctld comes and goes,
+and waits longer after each failed try.
 
 For an Icom, or another maker's radio that speaks CI-V, it also reads every
 frame on the way to the radio and passes only those on an allowed list.
 Anything else gets the radio's own "no good" from here, so no mistake in Scout
-or in Hamlib can key the transmitter. Other radios' bytes pass unread, and the fixed commands of
-scout/radio/rigctld.py are the guard.
+or in Hamlib can key the transmitter. Other radios' bytes pass unread, and the
+fixed commands of scout/radio/rigctld.py are the guard.
 """
 
 from __future__ import annotations
