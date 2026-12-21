@@ -16,26 +16,21 @@ than a newcomer does, so a curve in the road doesn't flip it away and back.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from scout import geo
+from scout.config import ProposerSettings
 from scout.liveness import NO_EVIDENCE, Liveness
 from scout.position import Fix
 from scout.radio.profile import RadioProfile
 from scout.state import Target
 
 
-@dataclass(frozen=True)
-class ProposerConfig:
-    lookahead_m: float = 80_000.0      # how far ahead to look
-    cone_deg: float = 60.0             # "ahead" is within this many degrees of the direction of travel
-    keep_extra_deg: float = 45.0       # the current proposal stays "ahead" this much further round
-    moving_mps: float = 2.0            # below this, direction of travel is unknown: every direction counts
-    hold_s: float = 20.0
-    distance_weight: float = 0.5       # how much a far repeater loses against a near one
-    propose_unconfirmed: bool = False  # propose listings never confirmed (off: evidence beats the directory)
-    targets_listed: int = 8            # how many targets ahead the phone view lists
+KEEP_EXTRA_DEG = 45.0       # the current proposal stays "ahead" this much further round
+MOVING_MPS = 2.0            # below this, direction of travel is unknown: every direction counts
+DISTANCE_WEIGHT = 0.5       # how much a far repeater loses against a near one
+TARGETS_LISTED = 8          # how many targets ahead it lists
 
 
 @dataclass(frozen=True)
@@ -48,8 +43,8 @@ class Proposal:
 class Proposer:
     profile: RadioProfile
     listings: Iterable
-    config: ProposerConfig = field(default_factory=ProposerConfig)
-    coverage_m: Callable[[object], float] = field(kw_only=True)   # core.coverage_from(cfg)
+    settings: ProposerSettings
+    coverage_m: Callable[[object], float]   # core.coverage_from(cfg)
     _current: int | None = None
     _challenger: int | None = None
     _challenger_since: float | None = None
@@ -66,9 +61,9 @@ class Proposer:
             self._current = self._challenger = self._challenger_since = None
             return Proposal(None, ())
         scored = self._candidates(fix, live, keep_id=self._current)
-        targets = tuple(sorted((t for t, _ in scored), key=lambda t: t.distance_m)[: self.config.targets_listed])
+        targets = tuple(sorted((t for t, _ in scored), key=lambda t: t.distance_m)[:TARGETS_LISTED])
         eligible = [(t, s) for t, s in scored
-                    if self.config.propose_unconfirmed or t.listing_id in confirmed_now
+                    if self.settings.propose_unconfirmed or t.listing_id in confirmed_now
                     or live.get(t.listing_id, NO_EVIDENCE).confirmed]
         eligible.sort(key=lambda ts: (-ts[1], ts[0].distance_m, ts[0].listing_id))
         ids = [t.listing_id for t, _ in eligible]
@@ -79,7 +74,7 @@ class Proposer:
         elif ids and ids[0] != self._current:
             if self._challenger != ids[0]:
                 self._challenger, self._challenger_since = ids[0], now
-            elif now - self._challenger_since >= self.config.hold_s:
+            elif now - self._challenger_since >= self.settings.hold_s:
                 self._current, self._challenger, self._challenger_since = ids[0], None, None
         else:
             self._challenger = self._challenger_since = None
@@ -87,22 +82,23 @@ class Proposer:
         return Proposal({t.listing_id: t for t, _ in eligible}.get(self._current), targets)
 
     def _candidates(self, fix: Fix, live: dict[int, Liveness], keep_id: int | None) -> list[tuple[Target, float]]:
-        cfg = self.config
-        moving = fix.track_deg is not None and (fix.speed_mps or 0.0) >= cfg.moving_mps
+        s = self.settings
+        lookahead_m = s.lookahead_km * 1000
+        moving = fix.track_deg is not None and (fix.speed_mps or 0.0) >= MOVING_MPS
         out = []
         for x in self.listings:
             d = geo.distance_m(fix.lat, fix.lon, x.latitude, x.longitude)
-            if d > cfg.lookahead_m:
+            if d > lookahead_m:
                 continue
             in_range = d <= self.coverage_m(x)
-            cone = cfg.cone_deg + (cfg.keep_extra_deg if x.id == keep_id else 0.0)
+            cone = s.cone_deg + (KEEP_EXTRA_DEG if x.id == keep_id else 0.0)
             ahead = not moving or geo.angle_between(geo.bearing_deg(fix.lat, fix.lon, x.latitude, x.longitude),
                                                     fix.track_deg) <= cone
             if not (in_range or ahead):
                 continue
             lv = live.get(x.id, NO_EVIDENCE)
             target = target_for(x, self.profile, lv, d)
-            out.append((target, lv.score - cfg.distance_weight * d / cfg.lookahead_m))
+            out.append((target, lv.score - DISTANCE_WEIGHT * d / lookahead_m))
         return out
 
 

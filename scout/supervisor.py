@@ -24,7 +24,6 @@ LOST_AFTER_S = 5.0
 @dataclass
 class ModeSupervisor:
     driver: RadioDriver | None
-    lost_after_s: float = LOST_AFTER_S
     mode: Mode = Mode.COLLECT
     last_state: RadioState = field(default_factory=lambda: RadioState(link_up=False))
     _last_ok: float | None = None
@@ -40,7 +39,7 @@ class ModeSupervisor:
             if self.last_state.link_up:
                 self._last_ok = now
                 self.mode = Mode.FULL
-            elif self.mode is Mode.FULL and (self._last_ok is None or now - self._last_ok >= self.lost_after_s):
+            elif self.mode is Mode.FULL and (self._last_ok is None or now - self._last_ok >= LOST_AFTER_S):
                 self.mode = Mode.COLLECT
 
     async def close(self) -> None:

@@ -51,7 +51,6 @@ class Outcome(Enum):
 @dataclass
 class SubBandController:
     radio: RadioDriver | None
-    quiet_after_tx_s: float = QUIET_AFTER_TX_S
     pending: TuneRequest | None = None
     tuned: TuneRequest | None = None
     _state: RadioState | None = None
@@ -84,7 +83,7 @@ class SubBandController:
             return "radio state unknown"
         if s.transmitting:
             return "transmitting"
-        if self._tx_ended_at is not None and now - self._tx_ended_at < self.quiet_after_tx_s:
+        if self._tx_ended_at is not None and now - self._tx_ended_at < QUIET_AFTER_TX_S:
             return "just transmitted"
         if now < self._busy_until:
             return self.busy_reason or "band busy"    # the radio refused a moment ago: wait before asking again

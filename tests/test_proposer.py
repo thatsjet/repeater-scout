@@ -10,11 +10,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.config import Config  # noqa: E402
+from scout.config import Config, ProposerSettings  # noqa: E402
 from scout.core import coverage_from  # noqa: E402
 from scout.liveness import Liveness  # noqa: E402
 from scout.position import Fix  # noqa: E402
-from scout.proposer import Proposer, ProposerConfig  # noqa: E402
+from scout.proposer import Proposer  # noqa: E402
 from scout.radio.profile import ID_5100A  # noqa: E402
 
 
@@ -52,7 +52,7 @@ COVERAGE_M = coverage_from(Config())                           # 40 km on 2 m, 3
 
 class ProposerTest(unittest.TestCase):
     def proposer(self, listings, **cfg):
-        return Proposer(ID_5100A, listings, ProposerConfig(**cfg), coverage_m=COVERAGE_M)
+        return Proposer(ID_5100A, listings, ProposerSettings(**cfg), COVERAGE_M)
 
     def test_no_position_no_proposal(self):
         out = self.proposer([A]).tick(0, None, {1: heard(1)})

@@ -80,10 +80,8 @@ class PositionService:
     left set in the truck can't place a drive at home when the sky is lost.
     Its observations carry fix_time "bench"."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic, max_age_s: float = MAX_FIX_AGE_S,
-                 bench: tuple[float, float] | None = None):
+    def __init__(self, clock: Callable[[], float] = time.monotonic, bench: tuple[float, float] | None = None):
         self._clock = clock
-        self._max_age = max_age_s
         self._fix: Fix | None = None
         self._bench = bench
 
@@ -98,7 +96,7 @@ class PositionService:
         """The latest fix, or None when there's none or it's older than 30 s.
         Before the first fix, the bench position if one is set."""
         fix = self.last()
-        if fix is None or fix.age(self._clock()) > self._max_age:
+        if fix is None or fix.age(self._clock()) > MAX_FIX_AGE_S:
             return None
         return fix
 

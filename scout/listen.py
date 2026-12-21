@@ -18,6 +18,7 @@ from scout.confirm import Clip, Confirmation
 from scout.sdr import RtlTcpClient, Window
 
 LISTEN_OFFSET_HZ = 100_000      # tune beside the channel, so it's clear of the DC spike
+RETRY_S = 120.0                 # a frequency is listened to at most this often
 
 # (one listen's IQ, the listings on that frequency) -> what it confirmed
 Confirmer = Callable[[Clip, list], Awaitable[list[Confirmation]]]
@@ -28,7 +29,6 @@ class Listener:
     client: RtlTcpClient
     confirmer: Confirmer
     listen_s: float = 8.0
-    retry_s: float = 120.0
     clock: Callable[[], float] = time.monotonic
     _last: dict[int, float] = field(default_factory=dict)
 
@@ -43,7 +43,7 @@ class Listener:
             if not candidates or all(x.id in confirmed for x in candidates):
                 continue
             now = self.clock()
-            if now - self._last.get(hz, float("-inf")) < self.retry_s:
+            if now - self._last.get(hz, float("-inf")) < RETRY_S:
                 continue
             self._last[hz] = now
             cap = await self.client.capture(Window(hz + LISTEN_OFFSET_HZ, (hz,)), self.listen_s)

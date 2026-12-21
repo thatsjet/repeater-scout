@@ -16,7 +16,7 @@ from scout import geo
 from scout.liveness import NO_EVIDENCE, TimesHeard, liveness
 from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
-from scout.proposer import Proposer, ProposerConfig, target_for
+from scout.proposer import Proposer, target_for
 from scout.radio.driver import RadioState, tune_request
 from scout.radio.profile import RadioProfile
 from scout.state import Mode, NearbySite, Position, ScoutState, Tune
@@ -64,10 +64,7 @@ class ScoutCore:
         self.cfg, self.log, self.profile, self.subband = cfg, log, profile, subband
         self.listings = {x.id: x for x in listings}
         self.tracker = PassTracker(log, listings, coverage_m, cfg.coverage.min_silent_dwell_s)
-        p = cfg.proposer
-        self.proposer = Proposer(profile, listings, ProposerConfig(
-            lookahead_m=p.lookahead_km * 1000, cone_deg=p.cone_deg, hold_s=p.hold_s,
-            propose_unconfirmed=p.propose_unconfirmed), coverage_m=coverage_m)
+        self.proposer = Proposer(profile, listings, cfg.proposer, coverage_m)
         self._on_bench = bool(cfg.gps.bench_position)      # then no drive ever ends, whatever the GPS says
         self.drive_end = DriveEnd(cfg.drive_end.parked_min * 60, cfg.drive_end.countdown_s)
         self.live = liveness(log.path)
