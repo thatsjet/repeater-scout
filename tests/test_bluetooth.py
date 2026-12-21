@@ -25,7 +25,8 @@ from scout.config import Config  # noqa: E402
 
 RADIO, ME = 0xB4, 0xE0
 TX_FRAMES = [bytes.fromhex(h) for h in ("1c0001", "1c000101", "1800", "1801", "164601", "14160255", "2200414243", "1f004b",
-                                        "1700", "1a0500", "07b0", "07a0", "165900", "165901", "150101", "2501", "2601")]
+                                        "1700", "1a0500", "165900", "165901", "150101", "2501", "2601")]
+BAND_SELECTS = [bytes.fromhex(h) for h in ("07", "0700", "0701", "07d0", "07d1", "07b0", "07a0", "07c0", "07c1", "07c2")]
 
 
 def frame(payload: bytes) -> bytes:
@@ -93,6 +94,9 @@ class AllowListTest(unittest.TestCase):
     def test_nothing_that_transmits_or_moves_a_band_is_allowed(self):
         for payload in TX_FRAMES:
             self.assertEqual(civ_allowed(payload), payload in (b"\x25\x01", b"\x26\x01"), payload.hex())
+        for data in range(256):
+            self.assertFalse(civ_allowed(b"\x07" + bytes((data,))), data)
+        self.assertFalse(civ_allowed(b"\x07"))
         self.assertFalse(civ_allowed(b"\x25\x01" + freq_bytes(146_520_000)))
         self.assertFalse(civ_allowed(b""))
 
@@ -103,7 +107,7 @@ class AllowListTest(unittest.TestCase):
                 self.assertFalse(civ_allowed(payload + bytes((data,))))
 
     def test_everything_a_tune_needs_is(self):
-        for text in ("03", "050000324701", "060501", "0f12", "0d006000", "1b00001000", "164201", "07d1"):
+        for text in ("03", "050000324701", "060501", "0f12", "0d006000", "1b00001000", "164201"):
             self.assertTrue(civ_allowed(bytes.fromhex(text)), text)
         self.assertFalse({b"\x1c", b"\x18", b"\x17", b"\x22"} & {c[:1] for c in CIV_ALLOWED})
         self.assertEqual({c for c in CIV_ALLOWED_ALONE if c[:1] == b"\x1c"}, {b"\x1c\x00"})
@@ -135,8 +139,8 @@ class GoBetweenTest(unittest.TestCase):
 
         self.assertEqual(linked(scenario), (True, True))
 
-    def test_transmit_frames_are_answered_ng_and_never_forwarded(self):
-        blocked = [p for p in TX_FRAMES if not civ_allowed(p)]
+    def test_transmit_frames_and_band_selects_are_answered_ng_and_never_forwarded(self):
+        blocked = [p for p in TX_FRAMES + BAND_SELECTS if not civ_allowed(p)]
         ng = Frame(ME, RADIO, NG).encode()
 
         async def scenario(link, radio, dial):

@@ -11,8 +11,8 @@ frame on the way to the radio and passes only those on an allowed list. A CI-V
 frame is FE FE, the address it goes to, the address it comes from, a command,
 an optional subcommand and data, then FD; the radio answers FA for no good.
 Anything else gets the radio's own "no good" from here, so no mistake in Scout
-or in Hamlib can key the transmitter. Other radios' bytes pass unread, and the
-fixed commands of scout/radio/rigctld.py are the guard.
+or in Hamlib can key the transmitter or select a band. Other radios' bytes pass
+unread, and the fixed commands of scout/radio/rigctld.py are the guard.
 """
 
 from __future__ import annotations
@@ -51,10 +51,10 @@ CIV_ALLOWED = (b"\x03",          # read the frequency
                b"\x25\x00",      # the selected band's frequency, on newer radios
                b"\x26\x00")      # the selected band's mode
 # CI-V commands that may reach the radio exactly as they are. With data, 1C 00
-# keys the transmitter and 16 59 changes what the radio shows; 07 B0 and 07 A0
-# would swap or copy the bands. 25 01 and 26 01 write the band that isn't selected.
-CIV_ALLOWED_ALONE = frozenset((b"\x07", b"\x07\x00", b"\x07\x01", b"\x07\xd0", b"\x07\xd1",   # VFO mode, select a band
-                               b"\x15\x01",      # read the squelch
+# keys the transmitter and 16 59 changes what the radio shows. 25 01 and 26 01
+# write the band that isn't selected. No 07 passes: it selects a band, a VFO or
+# memory, or swaps or copies the bands, and Scout tunes the band you selected.
+CIV_ALLOWED_ALONE = frozenset((b"\x15\x01",      # read the squelch
                                b"\x16\x59",      # read Dualwatch
                                b"\x25\x01", b"\x26\x01",   # read the other band's frequency and mode
                                b"\x1c\x00"))     # read whether it's transmitting
