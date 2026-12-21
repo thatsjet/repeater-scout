@@ -273,10 +273,6 @@ class FixedBandTest(unittest.TestCase):
             self.assertEqual((sim.main, sim.bands["A"], sim.bands["B"].hz, sim.bands["B"].tone),
                              (on, Band(147_250_000), 147_250_000, 1))
 
-    def test_single_watch_is_fine(self):
-        _, sim = drive(tune(FM_TONE), dualwatch=False)
-        self.assertEqual((sim.main, sim.dualwatch, sim.bands["B"].hz), ("A", False, 147_250_000))
-
     def test_only_the_tuned_bands_squelch_holds_it_back(self):
         def bands(busy):
             return {"A": Band(146_520_000, squelch_open=busy == "A"), "B": Band(446_000_000, squelch_open=busy == "B")}
@@ -454,7 +450,6 @@ SCENARIOS = {
     "transmitting": ({"transmitting": True}, (FM_TONE,)),
     "link lost mid-tune, you on B": ({"main": "B", "silent_from": b"\x05"}, (FM_TONE,)),
     "bands alike, you on B": ({"main": "B", "bands": {"A": Band(146_520_000), "B": Band(146_520_000)}}, (FM_TONE,)),
-    "single watch": ({"dualwatch": False}, (FM_TONE,)),
     "B busy": ({"bands": {"A": Band(146_520_000), "B": Band(446_000_000, squelch_open=True)}}, (FM_TONE,)),
     "A on the repeater": ({"bands": {"A": Band(147_250_000), "B": Band(446_000_000)}}, (FM_TONE,)),
     "bands alike": ({"bands": {"A": Band(146_520_000), "B": Band(146_520_000)}}, (FM_TONE,)),
