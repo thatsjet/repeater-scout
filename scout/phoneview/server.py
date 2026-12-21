@@ -167,6 +167,7 @@ class PhoneViewServer(ThreadingHTTPServer):
 class _Handler(BaseHTTPRequestHandler):
     server: PhoneViewServer
     protocol_version = "HTTP/1.1"
+    timeout = 30   # seconds: a phone that leaves without closing its connection doesn't hold a thread for good
 
     def version_string(self):
         return "RepeaterScout"
@@ -224,10 +225,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.FORBIDDEN, "Wrong code, or it's used or expired.")
 
     def _reply(self, status: HTTPStatus, message: str, **more: str):
-        body = json.dumps({"message": message} | more, ensure_ascii=False).encode()
+        self._send_json(status, {"message": message} | more)
+
+    def _send_json(self, status: HTTPStatus, data: dict, send_body: bool = True):
+        body = json.dumps(data, ensure_ascii=False).encode()
         self._send_head(status, {"Content-Type": "application/json; charset=utf-8",
                                  "Content-Length": str(len(body)), "Cache-Control": "no-store"})
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
 
     def __getattr__(self, name):
         # http.server answers a method by looking up do_<METHOD>: every one but GET and HEAD gets 405.
@@ -237,6 +242,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_request(self, code="-", size="-"):
         pass  # one map load is hundreds of range requests; errors still log
+
+    def log_error(self, format, *args):
+        if not format.startswith("Request timed out"):   # an idle connection closing isn't an error
+            super().log_error(format, *args)
 
     def _refuse(self):
         self.close_connection = True
@@ -250,11 +259,7 @@ class _Handler(BaseHTTPRequestHandler):
             if state is None:  # the daemon hasn't taken its first step
                 self._send_head(HTTPStatus.SERVICE_UNAVAILABLE, {"Content-Length": "0", "Cache-Control": "no-store"})
                 return
-            body = json.dumps(state_json(state), ensure_ascii=False).encode()
-            self._send_head(HTTPStatus.OK, {"Content-Type": "application/json; charset=utf-8",
-                                            "Content-Length": str(len(body)), "Cache-Control": "no-store"})
-            if send_body:
-                self.wfile.write(body)
+            self._send_json(HTTPStatus.OK, state_json(state), send_body)
             return
         if path == "/map.pmtiles":
             file = self.server.map_path if self.server.map_path.is_file() else None
