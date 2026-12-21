@@ -33,7 +33,7 @@ class Listener:
     _last: dict[int, float] = field(default_factory=dict)
 
     async def after_sweep(self, heard: dict[int, float], candidates_by_hz: dict[int, list],
-                          confirmed: set[int], listened: dict[int, float] | None = None) -> list[Confirmation]:
+                          confirmed: set[int], listened: dict[int, float]) -> list[Confirmation]:
         """Listens to each heard, unconfirmed frequency, strongest first (heard
         maps each to its SNR); adds the listening time to listened, and
         returns what the listens confirmed."""
@@ -49,7 +49,6 @@ class Listener:
             cap = await self.client.capture(Window(hz + LISTEN_OFFSET_HZ, (hz,)), self.listen_s)
             if cap.blinded:
                 continue
-            if listened is not None:
-                listened[hz] = listened.get(hz, 0.0) + self.listen_s
+            listened[hz] = listened.get(hz, 0.0) + self.listen_s
             found += await self.confirmer(Clip(cap.iq, self.client.sample_rate, cap.window.center_hz, hz), candidates)
         return found

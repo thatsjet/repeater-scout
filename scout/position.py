@@ -123,7 +123,7 @@ async def follow_gpsd(service: PositionService, host: str = "127.0.0.1", port: i
             reader, writer = await asyncio.open_connection(host, port)
         except OSError as e:
             log.warning("gpsd not reachable at %s:%d (%s); retrying", host, port, e)
-            await _sleep_or_stop(stop, retry_s)
+            await sleep_or_stop(stop, retry_s)
             continue
         try:
             writer.write(b'?WATCH={"enable":true,"json":true};\n')
@@ -140,7 +140,7 @@ async def follow_gpsd(service: PositionService, host: str = "127.0.0.1", port: i
             log.warning("gpsd connection lost (%s); reconnecting", e)
         finally:
             writer.close()
-        await _sleep_or_stop(stop, retry_s)
+        await sleep_or_stop(stop, retry_s)
 
 
 async def _readline_or_stop(reader: asyncio.StreamReader, stop: asyncio.Event) -> bytes:
@@ -152,7 +152,8 @@ async def _readline_or_stop(reader: asyncio.StreamReader, stop: asyncio.Event) -
     return read.result() if read in done else b""
 
 
-async def _sleep_or_stop(stop: asyncio.Event, seconds: float) -> None:
+async def sleep_or_stop(stop: asyncio.Event, seconds: float) -> None:
+    """Waits for seconds, or until stop is set."""
     try:
         await asyncio.wait_for(stop.wait(), timeout=seconds)
     except asyncio.TimeoutError:

@@ -25,9 +25,10 @@ from typing import Awaitable, Callable
 
 from scout import config as config_module
 from scout import geo, listings as listings_module
+from scout.confirm import build as build_confirmer
 from scout.core import Inputs, Output, ScoutCore
 from scout.observations import ObservationLog
-from scout.position import PositionService, follow_gpsd
+from scout.position import PositionService, follow_gpsd, sleep_or_stop
 from scout.radio import choose
 from scout.state import Mode
 from scout.subband import SubBandController
@@ -93,10 +94,7 @@ class Scout:
                     raise
                 except Exception:  # noqa: BLE001 - an edge must never take the service down
                     log.exception("%s failed; starting it again in %g s", name, RESTART_S)
-                try:
-                    await asyncio.wait_for(self.stop.wait(), timeout=RESTART_S)
-                except asyncio.TimeoutError:
-                    pass
+                await sleep_or_stop(self.stop, RESTART_S)
         return asyncio.create_task(forever(), name=name)
 
     async def _main_loop(self) -> bool:
@@ -111,10 +109,7 @@ class Scout:
             if out is not None and out.halt:
                 return True
             next_step = max(next_step + STEP_S, time.monotonic())
-            try:
-                await asyncio.wait_for(self.stop.wait(), timeout=max(0.0, next_step - time.monotonic()))
-            except asyncio.TimeoutError:
-                pass
+            await sleep_or_stop(self.stop, max(0.0, next_step - time.monotonic()))
         return False
 
     async def _step(self, now: float) -> Output:
@@ -150,19 +145,15 @@ class Scout:
                 else:
                     if state.link_up and state.transmitting:
                         self._tx_seen = True
-            try:
-                await asyncio.wait_for(self.stop.wait(), timeout=0.4)
-            except asyncio.TimeoutError:
-                pass
+            await sleep_or_stop(self.stop, 0.4)
 
     async def _sdr_loop(self) -> None:
-        from scout.listen import Listener
+        from scout.listen import Listener                    # here, so the service runs without numpy with no SDR
         from scout.sdr import Discovery, RtlTcpClient
         s = self.cfg.sdr
         client = RtlTcpClient(s.rtl_tcp_host, s.rtl_tcp_port, gain_tenths_db=int(s.gain_db * 10))
         discovery = Discovery(client, threshold_db=s.threshold_db, dwell_s=s.dwell_s)
-        confirmer = self.build_confirmer()
-        listener = Listener(client, confirmer) if confirmer is not None else None
+        listener = Listener(client, build_confirmer(self.cfg))
         down = False
         try:
             while not self.stop.is_set():
@@ -173,7 +164,7 @@ class Scout:
                         log.info("SDR back")
                         down = False
                     self._report(heard, blinded, listened)            # at once: a listen can take seconds
-                    if listener is not None and heard and not blinded:
+                    if heard and not blinded:
                         more: dict[int, float] = {}
                         found = await listener.after_sweep(heard, self._candidates_by_hz(near, heard),
                                                            self.core.confirmed_now, more)
@@ -205,11 +196,6 @@ class Scout:
             if x.output_hz in heard:
                 out.setdefault(x.output_hz, []).append(x)
         return out
-
-    def build_confirmer(self):
-        """The audio confirmer from the ID, tone and D-STAR modules."""
-        from scout.confirm import build
-        return build(self.cfg)
 
     def request_tune(self, listing_id: int) -> tuple[int, str]:
         """From the phone view's thread, once the phone is known: hands the next
