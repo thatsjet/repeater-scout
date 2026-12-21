@@ -50,7 +50,7 @@ class Inputs:
 @dataclass(frozen=True)
 class Output:
     state: ScoutState
-    halt: bool                                   # shut the Pi down now
+    halt: bool                                   # the drive has ended: shut the Pi down
 
 
 def coverage_from(cfg: Config):
@@ -87,8 +87,6 @@ class ScoutCore:
         self._tuned: Tune | None = None
         self._tuned_until = 0.0
         self._pending: Tune | None = None
-        self._halting = False
-        self._halt_sent = False
         self._pending_since = 0.0
         self._blind_since: str | None = None
         self._blind_reason = "clipping"
@@ -147,17 +145,14 @@ class ScoutCore:
             self.subband.cancel()                    # it waited too long, or the radio is gone
             self._pending = None
 
-        if not self._on_bench and self.drive_end.update(now, inp.fix):
-            self._halting = True
+        halt = not self._on_bench and self.drive_end.update(now, inp.fix)
+        return Output(self._state(now, inp, proposal), halt)
 
-        halt_now = self._halting and not self._halt_sent
-        if halt_now:
-            self._halt_sent = True
-            self.tracker.close_all(mode)
-            self._log_blinding(False, self._blind_reason)   # a blinded stretch still open gets its row
-            self.log.end_session()
-
-        return Output(self._state(now, inp, proposal), halt_now)
+    def close(self) -> None:
+        """Ends the session: open passes close, and a blinded stretch still open gets its row."""
+        self.tracker.close_all(self._mode.value)
+        self._log_blinding(False, self._blind_reason)
+        self.log.end_session()
 
     def _nearby(self) -> tuple[NearbySite, ...]:
         """Every listing in range, and whether it's been heard: on an earlier trip, or

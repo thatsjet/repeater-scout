@@ -85,8 +85,7 @@ class Scout:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await self.supervisor.close()
-            self.core.tracker.close_all(self.supervisor.mode.value)
-            self.log.end_session()
+            self.core.close()
             self.log.close()
             if self.phoneview is not None:
                 self.phoneview.stop()

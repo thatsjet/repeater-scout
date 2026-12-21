@@ -88,8 +88,7 @@ class Replay:
                 fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, actions=actions,
                 radio_state=QUIET_RADIO if self.full else None, mode=Mode.FULL if self.full else Mode.COLLECT))
             self.outputs.append(out)
-        self.core.tracker.close_all("full" if self.full else "collect")
-        self.log.end_session()
+        self.core.close()
         self.log.close()
 
     def table(self, sql):
@@ -163,7 +162,7 @@ class StepTest(unittest.TestCase):
         outs = [self.step(t, self.parked(t)) for t in range(15 * 60 + 1)]
         outs += [self.step(15 * 60 + 1, self.parked(15 * 60 + 1), [TuneTo(A.id)])]
         outs += [self.step(t, self.parked(t)) for t in range(15 * 60 + 2, 15 * 60 + 70)]
-        self.assertEqual([t for t, o in enumerate(outs) if o.halt], [15 * 60 + 60])   # once
+        self.assertEqual(next(t for t, o in enumerate(outs) if o.halt), 15 * 60 + 60)
 
     def test_never_shuts_itself_down_with_a_bench_position_set(self):
         at_bench = Config(gps=GpsConfig(bench_position=(44.6, -122.0)))
@@ -228,7 +227,7 @@ class StepTest(unittest.TestCase):
         finally:
             con.close()
         self.assertEqual((detections, blinded), (0, [("transmitting",)]))
-        core.tracker.close_all("full")
+        core.close()
         con = sqlite3.connect(self.log.path)
         try:
             self.assertEqual(con.execute("SELECT count(*) FROM passes WHERE result = 'heard'").fetchone()[0], 0)

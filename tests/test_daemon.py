@@ -67,6 +67,14 @@ class DaemonTest(unittest.TestCase):
         self.assertIn(146_940_000, {hz for hz, _, _ in detections})
         self.assertEqual({fix_time for _, _, fix_time in detections}, {"bench"})
 
+    def test_a_blinded_stretch_still_open_when_the_service_stops_is_logged(self):
+        self.run_scout(fake_gpsd, clip=True)       # a strong transmitter nearby overloads the SDR all along
+        con = sqlite3.connect(self.obs)
+        try:
+            self.assertEqual(con.execute("SELECT reason FROM blinded").fetchall(), [("clipping",)])
+        finally:
+            con.close()
+
     def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
         from scout.core import TuneTo
@@ -106,22 +114,23 @@ class DaemonTest(unittest.TestCase):
         self.assertTrue(self.scout.supervisor.last_state.link_up)
         self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
 
-    def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin=""):
+    def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin="", clip=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        listings_db = Path(tmp.name) / "listings.sqlite"
+        listings_db, self.obs = Path(tmp.name) / "listings.sqlite", Path(tmp.name) / "obs.sqlite"
         import_route(list(test_listings.write_route(Path(tmp.name))), listings_db)
 
         async def go():
             gps = await asyncio.start_server(gpsd_handler, "127.0.0.1", 0)
-            rtl = await asyncio.start_server(FakeRtlTcp(lambda: [(146_940_000, None)]).handle, "127.0.0.1", 0)
+            rtl = await asyncio.start_server(FakeRtlTcp(lambda: [(146_940_000, None)], clip=clip).handle,
+                                             "127.0.0.1", 0)
             cfg = config_module.Config()
             cfg = replace(cfg,
                           gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position),
                           sdr=replace(cfg.sdr, rtl_tcp_port=rtl.sockets[0].getsockname()[1], dwell_s=0.2),
                           phoneview=replace(cfg.phoneview, enabled=False), radio=replace(cfg.radio, **(radio or {})),
                           paths=replace(cfg.paths, hamlib_bin=hamlib_bin, listings_db=str(listings_db),
-                                        observations_db=str(Path(tmp.name) / "obs.sqlite")))
+                                        observations_db=str(self.obs)))
             scout = Scout(cfg)
             run = asyncio.create_task(scout.run())
             await asyncio.sleep(4.0)
@@ -135,7 +144,7 @@ class DaemonTest(unittest.TestCase):
         self.scout = scout
         self.assertEqual(code, 0)
         self.assertIsNotNone(scout.latest)
-        con = sqlite3.connect(Path(tmp.name) / "obs.sqlite")
+        con = sqlite3.connect(self.obs)
         try:
             return (con.execute("SELECT output_hz, lat, fix_time FROM detections").fetchall(),
                     con.execute("SELECT ended_at FROM sessions").fetchall())
