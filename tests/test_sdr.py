@@ -76,9 +76,9 @@ class SpectrumTest(unittest.TestCase):
     def test_a_carrier_stands_out_from_the_floor(self):
         center = 146_200_000
         iq = sdr.iq_from_u8(u8_iq(center, [146_940_000], 0.25))
-        got = {r.freq_hz: r for r in channel_levels(iq, FS, center, [146_940_000, 145_490_000])}
-        self.assertGreater(got[146_940_000].snr_db, 20)
-        self.assertLess(got[145_490_000].snr_db, 6)
+        got = channel_levels(iq, FS, center, [146_940_000, 145_490_000])
+        self.assertGreater(got[146_940_000], 20)
+        self.assertLess(got[145_490_000], 6)
 
     # What scout heard on its bench on 2026-12-19: noise about 200 kHz wide and
     # 15 dB up, near 442.1 MHz, that it logged as four repeaters.
@@ -86,7 +86,7 @@ class SpectrumTest(unittest.TestCase):
 
     def levels(self, carriers, freqs, center=442_887_500, **kw):
         iq = sdr.iq_from_u8(u8_iq(center, carriers, 0.5, noise=0.01, **kw))
-        return {r.freq_hz: r.snr_db for r in channel_levels(iq, FS, center, freqs)}
+        return channel_levels(iq, FS, center, freqs)
 
     def test_a_wide_patch_of_noise_is_not_a_signal(self):
         channels = range(441_800_000, 442_450_000, 12_500)
@@ -173,8 +173,7 @@ class RtlTcpTest(unittest.TestCase):
             return await client.capture(Window(146_250_000, (146_940_000, 145_490_000)), 0.2)
         cap = self.serve(fake, body)
         self.assertFalse(cap.blinded)
-        snr = {r.freq_hz: r.snr_db for r in cap.readings}
-        self.assertGreater(snr[146_940_000], 20)
+        self.assertGreater(cap.snr_db[146_940_000], 20)
         self.assertIn((CMD_FREQ, 146_250_000), fake.commands)
 
     def test_clipping_means_blinded_and_no_readings(self):
@@ -184,7 +183,7 @@ class RtlTcpTest(unittest.TestCase):
             return await client.capture(Window(146_250_000, (146_940_000,)), 0.1)
         cap = self.serve(fake, body)
         self.assertTrue(cap.blinded)
-        self.assertEqual(cap.readings, [])
+        self.assertEqual(cap.snr_db, {})
 
     def test_a_sweep_reports_what_was_heard_across_windows(self):
         fake = FakeRtlTcp([146_940_000, 444_500_000])
@@ -260,8 +259,8 @@ class NoGhostTest(unittest.TestCase):  # review finding 5
 
         for gap_s, block_s in ((0.25, 0.0), (1.5, 0.0), (0.1, 0.08)):
             first, second = asyncio.run(go(gap_s, block_s))
-            self.assertGreater({r.freq_hz: r.snr_db for r in first.readings}[carrier], 20)
-            self.assertLess({r.freq_hz: r.snr_db for r in second.readings}[ghost], 6, (gap_s, block_s))
+            self.assertGreater(first.snr_db[carrier], 20)
+            self.assertLess(second.snr_db[ghost], 6, (gap_s, block_s))
 
 
 if __name__ == "__main__":

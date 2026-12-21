@@ -18,7 +18,7 @@ except ImportError:
 from scout import sdr  # noqa: E402
 from scout.confirm import Confirmation  # noqa: E402
 from scout.listen import Listener  # noqa: E402
-from scout.sdr import ChannelReading, RtlTcpClient  # noqa: E402
+from scout.sdr import RtlTcpClient  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ class ListenerTest(unittest.TestCase):
         return asyncio.run(go()), calls, fake
 
     def test_listens_once_and_hands_over_audio(self):
-        heard = {146_940_000: ChannelReading(146_940_000, -20.0, 30.0)}
+        heard = {146_940_000: 30.0}
         results, calls, fake = self.run_listener(heard, {146_940_000: [L(7, 146_940_000)]}, set(), [0.0, 30.0])
         self.assertEqual(results, [[Confirmation(7, "ctcss", "100.0")], []])   # the second is within 2 minutes
         self.assertEqual(len(calls), 1)
@@ -66,7 +66,7 @@ class ListenerTest(unittest.TestCase):
         self.assertIn((sdr.CMD_FREQ, 146_940_000 + 100_000), fake.commands)
 
     def test_skips_listings_already_confirmed(self):
-        heard = {146_940_000: ChannelReading(146_940_000, -20.0, 30.0)}
+        heard = {146_940_000: 30.0}
         results, calls, _ = self.run_listener(heard, {146_940_000: [L(7, 146_940_000)]}, {7}, [0.0])
         self.assertEqual((results, calls), ([[]], []))
 

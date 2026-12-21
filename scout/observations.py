@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS detections (
   receiver    TEXT NOT NULL,
   mode        TEXT NOT NULL,
   output_hz   INTEGER NOT NULL,
-  level_db    REAL,
+  level_db    REAL,             -- the SNR in dB
   lat REAL NOT NULL, lon REAL NOT NULL, fix_age_s REAL NOT NULL, fix_time TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS confirmations (
@@ -194,12 +194,11 @@ class ObservationLog:
                                  session_id=session_id, ended_at=updated_at)
         self.con.execute("DELETE FROM open_passes")
 
-    def record_detection(self, receiver: str, mode: str, output_hz: int, level_db: float | None,
-                         stamp: dict) -> None:
+    def record_detection(self, receiver: str, mode: str, output_hz: int, snr_db: float, stamp: dict) -> None:
         self.con.execute(
             "INSERT INTO detections (session_id, ts, receiver, mode, output_hz, level_db, lat, lon, fix_age_s,"
             " fix_time) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), self._now(), receiver, mode, output_hz, level_db,
+            (self._session(), self._now(), receiver, mode, output_hz, snr_db,
              stamp["lat"], stamp["lon"], stamp["fix_age_s"], stamp["fix_time"]))
 
     def record_confirmation(self, listing_id: int, method: str, value: str, receiver: str, mode: str,

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from scout.confirm import Clip, Confirmation
-from scout.sdr import ChannelReading, RtlTcpClient, Window
+from scout.sdr import RtlTcpClient, Window
 
 LISTEN_OFFSET_HZ = 100_000      # tune beside the channel, so it's clear of the DC spike
 
@@ -33,12 +33,13 @@ class Listener:
     clock: Callable[[], float] = time.monotonic
     _last: dict[int, float] = field(default_factory=dict)
 
-    async def after_sweep(self, heard: dict[int, ChannelReading], candidates_by_hz: dict[int, list],
+    async def after_sweep(self, heard: dict[int, float], candidates_by_hz: dict[int, list],
                           confirmed: set[int], listened: dict[int, float] | None = None) -> list[Confirmation]:
-        """Listens to each heard, unconfirmed frequency; adds the listening
-        time to listened, and returns what the listens confirmed."""
+        """Listens to each heard, unconfirmed frequency, strongest first (heard
+        maps each to its SNR); adds the listening time to listened, and
+        returns what the listens confirmed."""
         found: list[Confirmation] = []
-        for hz in sorted(heard, key=lambda h: -heard[h].snr_db):
+        for hz in sorted(heard, key=lambda h: -heard[h]):
             candidates = candidates_by_hz.get(hz, [])
             if not candidates or all(x.id in confirmed for x in candidates):
                 continue

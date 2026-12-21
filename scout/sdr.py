@@ -87,24 +87,18 @@ def clipped_fraction(raw: bytes) -> float:
     return (raw.count(b"\x00") + raw.count(b"\xff")) / len(raw)
 
 
-@dataclass(frozen=True)
-class ChannelReading:
-    freq_hz: int
-    level_db: float          # strongest bin in the channel, dB relative to full scale
-    snr_db: float            # above the noise: the window's floor, or the noise beside the channel if higher
-
-
-def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]) -> list[ChannelReading]:
-    """Averaged power spectrum (Welch, Hann window), then each channel's peak
-    against the noise: the highest of three medians, the whole window's and
-    those of the stretches just below and just above the channel. An FM signal
-    fills its own channel and leaves both stretches quiet. Noise from a power
-    supply fills at least one of them too. A median, because a busy repeater
-    in a stretch fills too little of it to move one."""
+def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]) -> dict[int, float]:
+    """Each channel's SNR in dB, by frequency: an averaged power spectrum
+    (Welch, Hann window), then the channel's peak against the noise, the
+    highest of three medians: the whole window's and those of the stretches
+    just below and just above the channel. An FM signal fills its own
+    channel and leaves both stretches quiet. Noise from a power supply fills
+    at least one of them too. A median, because a busy repeater in a stretch
+    fills too little of it to move one."""
     nfft = 4096
     n = (len(iq) // nfft) * nfft
     if n == 0:
-        return []
+        return {}
     frames = iq[:n].reshape(-1, nfft) * np.hanning(nfft).astype(np.float32)
     power = np.mean(np.abs(np.fft.fftshift(np.fft.fft(frames, axis=1), axes=1)) ** 2, axis=0)
     power_db = 10 * np.log10(power / (nfft ** 2) + 1e-20)
@@ -115,7 +109,7 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
     quiet = usable & ~dc
     floor = float(np.median(power_db[quiet]))
     near, far = BESIDE_HZ
-    out = []
+    out = {}
     for f in freqs_hz:
         sel = (np.abs(bins - f) <= CHANNEL_HALF_WIDTH_HZ) & ~dc
         if not sel.any():
@@ -124,7 +118,7 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
         offset = bins - f
         sides = [quiet & (offset >= -far) & (offset <= -near), quiet & (offset >= near) & (offset <= far)]
         noise = max([floor] + [float(np.median(power_db[s])) for s in sides if s.any()])
-        out.append(ChannelReading(f, round(level, 1), round(level - noise, 1)))
+        out[f] = round(level - noise, 1)
     return out
 
 
@@ -166,7 +160,7 @@ def rtl_tcp_command(cmd: int, value: int) -> bytes:
 @dataclass
 class Capture:
     window: Window
-    readings: list[ChannelReading]
+    snr_db: dict[int, float]     # by output frequency; empty when blinded
     blinded: bool
     iq: object = None            # kept only when audio is wanted
 
@@ -260,8 +254,8 @@ class RtlTcpClient:
     def _analyse(self, window: Window, raw: bytes, keep_iq: bool) -> Capture:
         blinded = clipped_fraction(raw) >= CLIP_FRACTION
         iq = iq_from_u8(raw)
-        readings = [] if blinded else channel_levels(iq, self.sample_rate, window.center_hz, window.freqs_hz)
-        return Capture(window, readings, blinded, iq if keep_iq and not blinded else None)
+        snr_db = {} if blinded else channel_levels(iq, self.sample_rate, window.center_hz, window.freqs_hz)
+        return Capture(window, snr_db, blinded, iq if keep_iq and not blinded else None)
 
     async def close(self) -> None:
         if self._pump_task is not None:
@@ -274,14 +268,15 @@ class RtlTcpClient:
 
 @dataclass
 class Discovery:
-    """One sweep of the planned windows: the outputs heard, how long each
-    output was listened to unblinded, and whether any window was blinded."""
+    """One sweep of the planned windows: the outputs heard, with their SNR,
+    how long each output was listened to unblinded, and whether any window
+    was blinded."""
     client: RtlTcpClient
     threshold_db: float = 10.0
     dwell_s: float = 1.0
 
-    async def sweep(self, freqs_hz: Iterable[int]) -> tuple[dict[int, ChannelReading], bool, dict[int, float]]:
-        heard: dict[int, ChannelReading] = {}
+    async def sweep(self, freqs_hz: Iterable[int]) -> tuple[dict[int, float], bool, dict[int, float]]:
+        heard: dict[int, float] = {}
         listened: dict[int, float] = {}
         blinded = False
         for window in plan_windows(freqs_hz):
@@ -291,7 +286,5 @@ class Discovery:
                 continue
             for f in window.freqs_hz:
                 listened[f] = listened.get(f, 0.0) + self.dwell_s
-            for r in cap.readings:
-                if r.snr_db >= self.threshold_db:
-                    heard[r.freq_hz] = r
+            heard |= {f: snr for f, snr in cap.snr_db.items() if snr >= self.threshold_db}
         return heard, blinded, listened

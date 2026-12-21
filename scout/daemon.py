@@ -205,8 +205,8 @@ class Scout:
         """Adds what the SDR heard and listened to, to what the next step gets."""
         g = self.gathered
         g.blinded = g.blinded or blinded
-        for hz, reading in heard.items():
-            g.heard[hz] = max(reading.snr_db, g.heard.get(hz, -999.0))
+        for hz, snr in heard.items():
+            g.heard[hz] = max(snr, g.heard.get(hz, -999.0))
         for hz, seconds in listened.items():
             g.listened[hz] = g.listened.get(hz, 0.0) + seconds
 
