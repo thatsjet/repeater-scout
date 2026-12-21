@@ -1,9 +1,9 @@
-"""The interface every radio driver implements (ISC-67), and the one request
+"""The interface every radio driver implements, and the one request
 Repeater Scout ever sends a radio: put a band on a repeater.
 
-There is deliberately no way to key the transmitter (ISC-30), and no way for a
+There is deliberately no way to key the transmitter, and no way for a
 caller to pick the band: the operator's config does that once, when the driver
-is made (ISC-84). The other band is never written (ISC-31).
+is made. The other band is never written.
 """
 
 from __future__ import annotations
@@ -63,11 +63,11 @@ def tune_request(listing: ListingLike, profile: RadioProfile, tone_confirmed: bo
     """The request that puts a radio with this profile on the listing.
 
     tone_confirmed says whether the repeater's ID or decoded tone matched this
-    listing (ISC-18). Without that, the request carries no tone at all: a
-    frequency match alone never writes a tone (ISC-32), and the operator can
+    listing. Without that, the request carries no tone at all: a
+    frequency match alone never writes a tone, and the operator can
     still listen for the repeater's ID. operator_pick is the exception: the
     operator chose this repeater on the phone's map, so its listed tone goes
-    out, shown as unconfirmed (ISC-78).
+    out, shown as unconfirmed.
     """
     mode = profile.mode_for(listing)
     if mode is None:
@@ -102,7 +102,7 @@ class RadioDriver(Protocol):
 
     profile: RadioProfile
     tunes: Band | None     # the band Scout tunes, whichever one you're on; None: the radio has only one
-    checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know (ISC-8)
+    checks_squelch: bool   # tune() itself refuses while the band receives, so poll() needn't know
     reports_tx: bool       # False: this radio can't say when it transmits, so nobody can wait for it to stop
 
     async def poll(self) -> RadioState:

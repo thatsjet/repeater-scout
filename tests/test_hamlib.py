@@ -1,4 +1,4 @@
-"""Tests for the shared radio driver (ISC-83): what Hamlib says about each
+"""Tests for the shared radio driver: what Hamlib says about each
 radio, against output captured from Hamlib 4.7.2; the driver end to end with a
 stand-in rigctld run as a real program; and, where the real Hamlib 4.7 is
 installed, with that, its own simulated radio and the CI-V simulator."""
@@ -187,7 +187,7 @@ class ModelsTest(unittest.TestCase):
 
 
 class ChooseTest(unittest.TestCase):
-    """From the config to a radio (ISC-67, ISC-83, ISC-84)."""
+    """From the config to a radio."""
 
     def config(self, **settings) -> Config:
         self.bench = Bench(self, radio(CALLING, DSTAR_BAND))
@@ -251,7 +251,7 @@ class TuneTest(unittest.TestCase):
         self.assertEqual(bench.written_to("Main"), [])
         self.assertEqual((state.main_hz, state.tuned_hz, state.transmitting), (146_520_000, 147_320_000, False))
 
-    def test_two_tunes_in_a_row_land_on_the_chosen_band_whichever_one_youre_on(self):  # ISC-84, ISC-31
+    def test_two_tunes_in_a_row_land_on_the_chosen_band_whichever_one_youre_on(self):
         """On a radio that can't say which band is selected, and on one that can."""
         bands = (band(146_520_000, TONE=1, ctcss=770), dict(DSTAR_BAND))
         for number, names, reports in ((ID_52, ("Main", "Sub"), False), (TM_V71, ("VFOA", "VFOB"), True)):
@@ -290,7 +290,7 @@ class TuneTest(unittest.TestCase):
         self.assertEqual((after["selected"], after["bands"]["Main"]), ("Main", band(147_320_000)))
         self.assertEqual((after["bands"]["Sub"]["freq"], after["bands"]["Sub"]["TONE"]), (147_320_000, 1))
 
-    def test_only_if_there_leaves_a_band_thats_been_moved(self):  # ISC-85
+    def test_only_if_there_leaves_a_band_thats_been_moved(self):
         async def scenario(driver):
             await driver.tune(FM_TONE)
             bench.change_band("Main", TONE=0)
@@ -355,7 +355,7 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual((after["selected"], after["bands"]), (before["selected"], before["bands"]))
         self.assertEqual(bench.written_to("Main") + bench.written_to("Sub"), [])
 
-    def test_while_transmitting(self):  # ISC-9
+    def test_while_transmitting(self):
         for tunes in Which:
             state = radio(CALLING, DSTAR_BAND, ptt=1)
             bench = Bench(self, state)
@@ -363,7 +363,7 @@ class RefusalTest(unittest.TestCase):
             self.assert_untouched(bench, state)
             self.assertEqual([line for _, line in bench.sent if line.startswith("+V")], [])
 
-    def test_while_the_band_about_to_be_tuned_receives(self):  # ISC-8
+    def test_while_the_band_about_to_be_tuned_receives(self):
         for tunes, busy in ((Which.B, "Sub"), (Which.A, "Main")):
             state = radio(dict(CALLING), dict(DSTAR_BAND))
             state["bands"][busy]["squelch"] = 1
@@ -379,7 +379,7 @@ class RefusalTest(unittest.TestCase):
             drive(bench.driver(ID_52, tunes), tune(FM_TONE))
             self.assertEqual(bench.state["bands"][tuned]["freq"], 147_320_000)
 
-    def test_a_tone_the_radio_cant_send_is_refused_before_anything_is_written(self):  # ISC-83
+    def test_a_tone_the_radio_cant_send_is_refused_before_anything_is_written(self):
         for number, request, words in ((TM_V71, DCS, "DCS 023"),
                                        (TM_V71, replace(FM_TONE, ctcss_hz=159.8), "159.8"),
                                        (ID_52, DCS, "DCS")):
@@ -478,7 +478,7 @@ class LinkTest(unittest.TestCase):
         drive(bench.driver(ID_52), scenario)
         self.assertIsNotNone(self.process.returncode)
 
-    def test_after_a_link_lost_mid_tune_the_next_tune_still_lands_right(self):  # ISC-31
+    def test_after_a_link_lost_mid_tune_the_next_tune_still_lands_right(self):
         """The radio comes back on whichever band the lost tune had selected."""
         async def scenario(driver):
             with self.assertRaises(RadioError):
@@ -513,7 +513,7 @@ class LinkTest(unittest.TestCase):
             self.assertEqual(drive(bench.driver(ID_52), scenario), ("Sub", on))
             self.assertEqual(bench.written_to("Main"), [])
 
-    def test_a_radio_switched_off_and_on_gets_its_tone_back(self):  # ISC-85
+    def test_a_radio_switched_off_and_on_gets_its_tone_back(self):
         async def scenario(driver):
             supervisor, controller = ModeSupervisor(driver), SubBandController(driver)
             heard = []
@@ -546,7 +546,7 @@ class LinkTest(unittest.TestCase):
 
 
 class SafetyTest(unittest.TestCase):
-    """The anti-probes (ISC-30)."""
+    """The anti-probes."""
 
     FORBIDDEN = {"T", "b", "w", "W", "G", "g", "E", "H", "set_ptt", "send_morse", "send_voice_mem", "send_dtmf",
                  "send_cmd", "send_cmd_rx", "send_raw", "set_powerstat", "vfo_op", "set_vfo_opt", "set_channel", "set_mem", "reset"}
@@ -598,7 +598,7 @@ def real_hamlib() -> bool:
 
 @unittest.skipUnless(real_hamlib(), "needs Hamlib 4.7 or later")
 class RealHamlibTest(unittest.TestCase):
-    """The same driver on the real library (ISC-83)."""
+    """The same driver on the real library."""
 
     def driver(self, model: str, device: str, tunes: Which = Which.B) -> HamlibDriver:
         hamlib_bin = Config().paths.hamlib_bin

@@ -1,4 +1,4 @@
-"""Tests for scout/position.py (ISC-12, ISC-13) and scout/geo.py."""
+"""Tests for scout/position.py and scout/geo.py."""
 
 from __future__ import annotations
 

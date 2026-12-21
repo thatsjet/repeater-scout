@@ -1,5 +1,4 @@
-"""Which listing was heard, and whether its tone may be written (ISC-18,
-ISC-19, ISC-32).
+"""Which listing was heard, and whether its tone may be written.
 
 Evidence picks listings among those on the heard frequency:
 
@@ -14,10 +13,10 @@ Evidence picks listings among those on the heard frequency:
 
 One listing picked is confirmed. Several is ambiguous, and so is several on
 the frequency with nothing picking among them: report them all and write no
-tone (ISC-19). One listing with no evidence is a frequency match only, and
-never gets its tone written (ISC-32).
+tone. One listing with no evidence is a frequency match only, and
+never gets its tone written.
 
-A confirmed listing gets its tone written (ISC-18) unless a decoded tone
+A confirmed listing gets its tone written unless a decoded tone
 disputes it: the callsign matched, but the repeater's output carries a tone
 the listing doesn't list. Then the listing may be stale, so no tone.
 """

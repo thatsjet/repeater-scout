@@ -1,4 +1,4 @@
-"""Tests for the phone view (ISC-60, ISC-61): scout/phoneview/.
+"""Tests for the phone view: scout/phoneview/.
 
 Every repeater here is made up: invented places, KX0 callsigns, and
 frequencies picked for the test. No RepeaterBook data lives in this repo.
@@ -122,7 +122,7 @@ class ApiJsonTest(unittest.TestCase):
         self.assertFalse(state_json(proposing())["bench"])
 
     def test_a_fix_older_than_30_s_is_no_position_even_with_a_position(self):
-        """ISC-61: a stale fix shows as no position, never as a stale marker."""
+        """A stale fix shows as no position, never as a stale marker."""
         fresh, stale = state_json(proposing(fix_age_s=30.0)), state_json(proposing(fix_age_s=30.1))
         self.assertFalse(fresh["no_position"])
         self.assertIsNotNone(fresh["position"])
@@ -247,7 +247,7 @@ class ServerTest(unittest.TestCase):
         status, headers, body = self.served.request("GET", "/")
         self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"))
         self.assertIn(b"<title>Repeater Scout</title>", body)
-        # ISC-60: the browser itself refuses any request that would leave the Pi.
+        # The browser itself refuses any request that would leave the Pi.
         self.assertIn("default-src 'self'", headers["content-security-policy"])
         self.assertNotIn("http", headers["content-security-policy"])
         for path, kind in (("/app.js", "text/javascript"), ("/style.css", "text/css"),
@@ -277,7 +277,7 @@ class ServerTest(unittest.TestCase):
 
 
 class TuneTest(unittest.TestCase):
-    """POST /api/pair and POST /api/tune (ISC-78): a phone pairs with a code made
+    """POST /api/pair and POST /api/tune: a phone pairs with a code made
     for it on the Pi, then tunes with its own key. Nothing else is accepted."""
 
     def setUp(self):
@@ -365,7 +365,7 @@ class TuneTest(unittest.TestCase):
                                                                "tone": "unconfirmed"}))
         self.assertIsNone(state_json(proposing())["sub"])
 
-    def test_the_state_names_the_band_scout_tunes(self):  # ISC-84
+    def test_the_state_names_the_band_scout_tunes(self):
         self.assertEqual([state_json(s)["band"] for s in (proposing(), replace(proposing(), band="A"))], ["B", "A"])
 
 
@@ -439,7 +439,7 @@ def find_chrome() -> str | None:
 
 
 class LegibilityTest(unittest.TestCase):
-    """ISC-81: 27 px on an iPhone makes capitals 3 mm tall."""
+    """27 px on an iPhone makes capitals 3 mm tall."""
 
     def test_only_the_data_credits_are_smaller_than_27_px(self):
         css = re.sub(r"/\*.*?\*/", "", (ROOT / "scout/phoneview/static/style.css").read_text(), flags=re.S)
@@ -491,7 +491,7 @@ class PageRenderTest(unittest.TestCase):
         # .detail is the pop-up card, placed over the page: a row using it lands on the card's spot
         self.assertEqual(len(re.findall(r'class="detail[ "]', dom)), 1)
 
-    def test_the_card_names_the_band_scout_tunes(self):  # ISC-78, ISC-84
+    def test_the_card_names_the_band_scout_tunes(self):
         for band in ("B", "channel"):
             tuned = replace(proposing(), phase=Phase.TUNED, band=band)
             waiting = replace(tuned, phase=Phase.NOT_YET, not_yet_reason="band busy")
@@ -545,7 +545,7 @@ class PageRenderTest(unittest.TestCase):
                 served.close()
                 self.paired = [p.name for p in self.phones.phones()]
 
-    def test_a_finished_tune_says_so_then_closes_the_card(self):  # ISC-78
+    def test_a_finished_tune_says_so_then_closes_the_card(self):
         tuned = replace(proposing(), phase=Phase.TUNED)
         shown = self.press_tune(tuned, TUNED_SHOW_MS=60_000)
         self.assertIn(">✓ On B now</button>", shown)
@@ -554,7 +554,7 @@ class PageRenderTest(unittest.TestCase):
         closed = self.press_tune(tuned, TUNED_SHOW_MS=500)
         self.assertRegex(closed, r'id="detail" class="detail" hidden')
 
-    def test_an_unfinished_tune_keeps_the_card_open_and_gives_up_in_time(self):  # ISC-78
+    def test_an_unfinished_tune_keeps_the_card_open_and_gives_up_in_time(self):
         self.assertIn(">Tuning…</button>", self.press_tune(None))
         self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
         waiting = replace(proposing(), phase=Phase.NOT_YET, not_yet_reason="band busy")
@@ -562,7 +562,7 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn(">Waiting: B is busy<", held)
         self.assertIn(">Tuning…</button>", held)
 
-    def test_a_new_phone_pairs_with_its_code_then_tunes(self):  # ISC-78
+    def test_a_new_phone_pairs_with_its_code_then_tunes(self):
         enter = """
                   setTimeout(() => {{ $("pair-code").value = {}; $("pair-go").click(); }}, 200);"""
         asked = self.press_tune(None, phone="new", more=enter.format("TEST_CODE"))
@@ -576,13 +576,13 @@ class PageRenderTest(unittest.TestCase):
         self.assertRegex(wrong, r'id="pair" class="pair">')
         self.assertEqual(self.paired, ["Test phone"])
 
-    def test_a_removed_phone_is_asked_to_pair_again(self):  # ISC-78
+    def test_a_removed_phone_is_asked_to_pair_again(self):
         dom = self.press_tune(None, phone="removed")
         self.assertEqual(self.asked, [])
         self.assertIn(">This phone isn't paired. Enter a code from scout.<", dom)
         self.assertRegex(dom, r'id="pair" class="pair">')
 
-    def test_a_tap_in_the_list_opens_the_card_to_tune_from(self):  # ISC-78
+    def test_a_tap_in_the_list_opens_the_card_to_tune_from(self):
         for tapped, listing_id, freq in (('#next .freq', 11, "147.250 +"), ('.row[data-id="12"] .town', 12, "146.840 −")):
             dom = self.act(f"document.querySelector('{tapped}').click();")
             self.assertNotRegex(dom, r'id="detail" class="detail" hidden')

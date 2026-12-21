@@ -1,6 +1,6 @@
-"""The proposer: the best confirmed repeater ahead (ISC-55, ISC-64, ISC-10).
+"""The proposer: the best confirmed repeater ahead.
 
-Each tick it looks at the listings the operator's radio can use (ISC-64)
+Each tick it looks at the listings the operator's radio can use
 within the look-ahead distance that are either within coverage now or ahead
 of the truck (inside a cone around its direction of travel). It proposes only
 a confirmed one: a repeater whose ID or tone has matched its listing on some
@@ -8,7 +8,7 @@ trip, so every proposal is one Repeater Scout has heard identify itself.
 Among those it prefers a high liveness score and a short distance.
 
 A new best must stay best for the hold time (20 s by default) before it
-replaces the proposal (ISC-10), so the phone view doesn't flap.
+replaces the proposal, so the phone view doesn't flap.
 When the current proposal stops being a candidate (it's behind you), the next
 best takes over at once. The current proposal counts as ahead in a wider cone
 than a newcomer does, so a curve in the road doesn't flip it away and back.
@@ -33,7 +33,7 @@ class ProposerConfig:
     cone_deg: float = 60.0             # "ahead" is within this many degrees of the direction of travel
     keep_extra_deg: float = 45.0       # the current proposal stays "ahead" this much further round
     moving_mps: float = 2.0            # below this, direction of travel is unknown: every direction counts
-    hold_s: float = 20.0               # ISC-10
+    hold_s: float = 20.0
     distance_weight: float = 0.5       # how much a far repeater loses against a near one
     propose_unconfirmed: bool = False  # propose listings never confirmed (off: evidence beats the directory)
     targets_listed: int = 8            # how many targets ahead the phone view lists
@@ -61,7 +61,7 @@ class Proposer:
     def tick(self, now: float, fix: Fix | None, live: dict[int, Liveness],
              confirmed_now: set[int] = frozenset(), no_tone: set[int] = frozenset()) -> Proposal:
         """One evaluation. fix is PositionService.current() (None with no valid
-        fix: no proposals, ISC-12). confirmed_now holds listings whose ID or
+        fix: no proposals). confirmed_now holds listings whose ID or
         tone matched this session."""
         if fix is None:
             self._current = self._challenger = self._challenger_since = None
@@ -92,7 +92,7 @@ class Proposer:
         told_apart = current is not None and current.listing_id in confirmed_now and not any(
             t.listing_id in confirmed_now for t in same)
         if current is not None and ((same and not told_apart) or current.listing_id in no_tone):
-            current = _without_tone(current)  # shared and not told apart (ISC-19), or its tone was disputed
+            current = _without_tone(current)  # shared and not told apart, or its tone was disputed
         return Proposal(current, targets)
 
     def _candidates(self, fix: Fix, live: dict[int, Liveness], confirmed_now: set[int],

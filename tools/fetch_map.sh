@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the phone view's offline map (ISC-60, ISC-74): an OpenStreetMap vector
+# Fetch the phone view's offline map: an OpenStreetMap vector
 # extract along your routes, cut from a Protomaps daily build with the pmtiles
 # tool, into data/map.pmtiles. Run it at home with internet, on the Pi or on
 # another computer (then copy the file into the Pi's data/ folder).

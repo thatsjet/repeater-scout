@@ -1,4 +1,4 @@
-"""D-STAR radio header decoder (ISC-66): confirms a D-STAR repeater by the
+"""D-STAR radio header decoder: confirms a D-STAR repeater by the
 callsigns in the header that starts every D-STAR transmission.
 
 A DV transmission starts with 64 bits of bit sync (1010...), the 15-bit frame

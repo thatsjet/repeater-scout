@@ -1,6 +1,4 @@
-"""Tests for scout/subband.py, scout/supervisor.py and scout/driveend.py
-(ISC-7 to ISC-9, ISC-29, ISC-30, ISC-31, ISC-42, ISC-51, ISC-52,
-ISC-55, ISC-84, ISC-85)."""
+"""Tests for scout/subband.py, scout/supervisor.py and scout/driveend.py."""
 
 from __future__ import annotations
 
@@ -37,7 +35,7 @@ class SubBandTest(unittest.TestCase):
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
         self.assertEqual(self.radio.tuned, REQ)
 
-    def test_never_while_squelch_is_open(self):  # ISC-8
+    def test_never_while_squelch_is_open(self):
         self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.assertEqual(self.sub.blocked(0), "band busy")
@@ -47,7 +45,7 @@ class SubBandTest(unittest.TestCase):
         self.sub.observe(QUIET, 30)
         self.assertEqual(run(self.sub.tick(30)), Outcome.TUNED)
 
-    def test_never_within_10_s_after_transmitting(self):  # ISC-9
+    def test_never_within_10_s_after_transmitting(self):
         self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=True), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
         self.assertEqual(self.sub.blocked(0), "transmitting")
@@ -69,7 +67,7 @@ class SubBandTest(unittest.TestCase):
         self.assertIsNone(run(self.sub.tick(1)))
         self.assertEqual(self.radio.commands, [])
 
-    def test_collect_mode_sends_nothing(self):  # ISC-55
+    def test_collect_mode_sends_nothing(self):
         self.assertEqual(run(SubBandController(None).accept(REQ, 0)), Outcome.NO_RADIO)
         sub = SubBandController(self.radio)
         sub.observe(RadioState(link_up=False), 0)
@@ -86,14 +84,14 @@ class SubBandTest(unittest.TestCase):
         self.sub.observe(RadioState(True, 1, 1, squelch_open=False, transmitting=None), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.TUNED)
 
-    def test_the_band_is_named_as_the_radios_screen_does(self):  # ISC-84
+    def test_the_band_is_named_as_the_radios_screen_does(self):
         names = []
         for tunes in (Band.B, Band.A, None):
             self.radio.tunes = tunes
             names.append(self.sub.band)
         self.assertEqual(names, ["B", "A", "channel"])
 
-    def test_the_guards_hold_for_the_a_band_too(self):  # ISC-84, ISC-8, ISC-9
+    def test_the_guards_hold_for_the_a_band_too(self):
         self.radio.tunes = Band.A
         self.sub.observe(RadioState(True, 1, 1, squelch_open=True, transmitting=False), 0)
         self.assertEqual(run(self.sub.accept(REQ, 0)), Outcome.NOT_YET)
@@ -103,14 +101,14 @@ class SubBandTest(unittest.TestCase):
         self.assertEqual(self.radio.commands, [])
         self.assertEqual(run(self.sub.tick(12)), Outcome.TUNED)
 
-    def test_only_tunes_ever_reach_the_radio(self):  # ISC-30, ISC-31
+    def test_only_tunes_ever_reach_the_radio(self):
         self.sub.observe(QUIET, 0)
         run(self.sub.accept(REQ, 0))
         self.assertEqual({name for name, _ in self.radio.commands}, {"tune"})
 
 
 class LinkReturnedTest(unittest.TestCase):
-    """The last repeater is put back in full after a lost link (ISC-85)."""
+    """The last repeater is put back in full after a lost link."""
 
     def setUp(self):
         self.radio = SimulatedRadio()
@@ -179,7 +177,7 @@ class LinkReturnedTest(unittest.TestCase):
 
 
 class SupervisorTest(unittest.TestCase):
-    def test_no_radio_is_collect_mode_announced_once(self):  # ISC-51
+    def test_no_radio_is_collect_mode_announced_once(self):
         async def go():
             sup = ModeSupervisor(None)
             events = [await sup.tick(t) for t in range(10)]
@@ -188,7 +186,7 @@ class SupervisorTest(unittest.TestCase):
         self.assertIs(sup.mode, Mode.COLLECT)
         self.assertEqual(sum(e.count("no_radio") for e in events), 1)
 
-    def test_radio_appearing_and_dropping_switches_modes_without_restart(self):  # ISC-52, ISC-7
+    def test_radio_appearing_and_dropping_switches_modes_without_restart(self):
         radio = SimulatedRadio(link_up=False)
 
         async def go():
@@ -209,7 +207,7 @@ class SupervisorTest(unittest.TestCase):
         self.assertEqual(log[-1][1], Mode.FULL)
         self.assertEqual(radio.commands, [])         # the driver is never closed and opened again
 
-    def test_a_radio_that_never_answers_is_announced_once_after_its_grace(self):  # ISC-51
+    def test_a_radio_that_never_answers_is_announced_once_after_its_grace(self):
         async def go():
             sup = ModeSupervisor(SimulatedRadio(link_up=False))
             return sup, [t for t in range(30) if "no_radio" in await sup.tick(t)]
@@ -241,7 +239,7 @@ class DriveEndTest(unittest.TestCase):
         d.radio_dropped()
         self.assertIsNone(d.update(3 * 3600, fix(0)))
 
-    def test_parked_15_min_counts_down_60_s_then_halts(self):  # ISC-29
+    def test_parked_15_min_counts_down_60_s_then_halts(self):
         d = driven()
         events = {t: d.update(t, fix(0)) for t in range(0, 15 * 60 + 19)}
         self.assertEqual(events[15 * 60], "countdown")
@@ -296,7 +294,7 @@ class DriveEndTest(unittest.TestCase):
         self.assertIsNone(d.update(3600, fix(0)))
         self.assertFalse([t for t in range(3601, 7200) if d.update(t, fix(0))])
 
-    def test_never_starts_while_moving(self):  # ISC-42
+    def test_never_starts_while_moving(self):
         d = DriveEnd()
         self.assertFalse([t for t in range(3600) if d.update(t, fix(6))])
         d.radio_dropped()
@@ -318,7 +316,7 @@ class DriveEndTest(unittest.TestCase):
         d.update(0, fix(40))
         self.assertFalse([t for t in range(1, 3600) if d.update(t, None)])
 
-    def test_radio_dropping_while_parked_counts_down_at_once(self):  # ISC-29
+    def test_radio_dropping_while_parked_counts_down_at_once(self):
         d = driven()
         d.update(0, fix(0))
         d.radio_dropped()

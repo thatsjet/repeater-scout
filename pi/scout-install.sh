@@ -19,7 +19,7 @@ for unit in rtl-tcp.service repeater-scout.service; do
   chmod 644 "/etc/systemd/system/$unit"
 done
 
-# The drive-end shutdown (ISC-29) powers the Pi off as this user, without sudo.
+# The drive-end shutdown powers the Pi off as this user, without sudo.
 cat > /etc/polkit-1/rules.d/50-repeater-scout.rules <<EOF
 // Written by Repeater Scout's pi/scout-install.sh.
 polkit.addRule(function(action, subject) {

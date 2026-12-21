@@ -1,4 +1,4 @@
-"""Tests for scout/sdr.py (ISC-20, ISC-56) on synthetic IQ. They need numpy
+"""Tests for scout/sdr.py on synthetic IQ. They need numpy
 and skip without it."""
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def u8_iq(center_hz, carriers, seconds, noise=0.02, amplitude=0.3, clip=False, s
 
 
 class PlanTest(unittest.TestCase):
-    def test_two_metres_in_one_window(self):  # ISC-20
+    def test_two_metres_in_one_window(self):
         w = plan_windows([145_130_000, 147_390_000, 146_940_000])
         self.assertEqual(len(w), 1)
         self.assertLessEqual(147_400_000 - w[0].center_hz, sdr.USABLE_HZ / 2)
@@ -78,24 +78,24 @@ class SpectrumTest(unittest.TestCase):
         self.assertLess(got[145_490_000].snr_db, 6)
 
     # What scout heard on its bench on 2026-12-19: noise about 200 kHz wide and
-    # 15 dB up, near 442.1 MHz, that it logged as four repeaters (ISC-82).
+    # 15 dB up, near 442.1 MHz, that it logged as four repeaters.
     HUMP = (442_110_000, 200_000, 15)
 
     def levels(self, carriers, freqs, center=442_887_500, **kw):
         iq = sdr.iq_from_u8(u8_iq(center, carriers, 0.5, noise=0.01, **kw))
         return {r.freq_hz: r.snr_db for r in channel_levels(iq, FS, center, freqs)}
 
-    def test_a_wide_patch_of_noise_is_not_a_signal(self):  # ISC-82
+    def test_a_wide_patch_of_noise_is_not_a_signal(self):
         channels = range(441_800_000, 442_450_000, 12_500)
         got = self.levels([], channels, hump=self.HUMP)
         self.assertLess(max(got.values()), 8, got)
 
-    def test_a_repeater_is_heard_inside_wide_noise(self):  # ISC-82
+    def test_a_repeater_is_heard_inside_wide_noise(self):
         for f in (442_025_000, 442_100_000, 442_175_000):
             got = self.levels([f], [f], hump=self.HUMP, fm=(700, 4000))
             self.assertGreater(got[f], 12, f)
 
-    def test_busy_neighbours_dont_hide_a_repeater(self):  # ISC-82
+    def test_busy_neighbours_dont_hide_a_repeater(self):
         f = 146_940_000
         near = [f - 40_000, f - 20_000, f, f + 20_000, f + 40_000]
         got = self.levels(near, near, center=146_250_000, amplitude=0.1, fm=(700, 4000))
@@ -175,7 +175,7 @@ class RtlTcpTest(unittest.TestCase):
         self.assertGreater(snr[146_940_000], 20)
         self.assertIn((CMD_FREQ, 146_250_000), fake.commands)
 
-    def test_clipping_means_blinded_and_no_readings(self):  # ISC-56
+    def test_clipping_means_blinded_and_no_readings(self):
         fake = FakeRtlTcp([146_940_000], clip=True)
 
         async def body(client):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wi-Fi fallback (ISC-58, ISC-59): installs the scout's own open hotspot, named
+# Wi-Fi fallback: installs the scout's own open hotspot, named
 # scout, and the service that runs it whenever no saved Wi-Fi network
 # is in range. Safe to run again. Run it on the Pi from the folder that holds
 # scout-hotspot.nmconnection, wifi-fallback.sh and wifi-fallback.service:
@@ -13,7 +13,7 @@ install -m 0600 scout-hotspot.nmconnection /etc/NetworkManager/system-connection
 nmcli con load /etc/NetworkManager/system-connections/scout-hotspot.nmconnection
 
 # The phone view is bookmarked as http://scout.local, so the name must survive
-# every start (ISC-79). As Wi-Fi comes up, the Pi's IPv6 address changes within
+# every start. As Wi-Fi comes up, the Pi's IPv6 address changes within
 # a second of avahi claiming the name, and avahi can hear its own announcement
 # of the old address echoed back, take it for another host's, and rename itself
 # scout-2 (2 of 7 boots on the bench). So avahi runs on IPv4 alone and publishes

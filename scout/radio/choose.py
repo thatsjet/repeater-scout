@@ -1,6 +1,6 @@
 """From the config's [radio] section to the radio Scout works with: its profile,
 and its driver when there's one to connect to. The one place that knows which
-drivers exist (ISC-67)."""
+drivers exist."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ HAS_OWN_DRIVER = {"ID-5100"}       # by Hamlib's names
 
 def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     """The configured radio's profile, which decides what's proposed even with
-    no radio connected (ISC-64), and its driver. The driver is None in collect
+    no radio connected, and its driver. The driver is None in collect
     mode: no device is set, or the radio can't be tuned. Raises ConfigError.
     Asks Hamlib and waits for it, so call it before the event loop starts."""
     r = cfg.radio

@@ -5,7 +5,7 @@ sweeps and listens through rtl_tcp, and the phone view's web server. Once a
 second the main loop hands the core what the edges gathered and keeps the
 result for the phone view. A task that fails is logged and started again;
 nothing an edge does can stop the service mid-drive. Nothing here needs the
-network beyond localhost (ISC-25).
+network beyond localhost.
 
 Run from the repo:  python3 -m scout.daemon [--config PATH]
 """
@@ -152,7 +152,7 @@ class Scout:
 
     async def _fast_radio_poll(self) -> None:
         """Polls the radio every 0.4 s in full mode, so a transmission is seen
-        within 500 ms of PTT (ISC-6) and latched until the next step."""
+        within 500 ms of PTT and latched until the next step."""
         while not self.stop.is_set():
             driver = self.supervisor.driver
             if driver is not None and self.supervisor.mode is Mode.FULL:
@@ -230,7 +230,7 @@ class Scout:
 
     def request_tune(self, listing_id: int) -> tuple[int, str]:
         """From the phone view's thread, once the phone is known: hands the next
-        step a repeater picked on the map (ISC-78). Returns an HTTP status and
+        step a repeater picked on the map. Returns an HTTP status and
         what to tell the phone."""
         out = self.latest
         if out is None or out.state.mode is not Mode.FULL or self._loop is None:

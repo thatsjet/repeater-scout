@@ -1,11 +1,11 @@
-"""The observation log (ISC-13, ISC-21, ISC-54, ISC-56) and the pass tracker
+"""The observation log and the pass tracker
 that fills it.
 
 A pass is one trip through a listing's expected coverage: it opens when the
 truck comes within the listing's coverage radius and closes when it leaves.
 While it's open, the tracker adds up dwell: the seconds the receiver actually
 listened to that listing's output frequency, unblinded. Clock time doesn't
-count, so an SDR that's unplugged, dead, overloaded (ISC-56) or busy on
+count, so an SDR that's unplugged, dead, overloaded or busy on
 another frequency adds no dwell and can't make a repeater look silent.
 Separately it adds up the listened seconds that carried a signal. A closed
 pass is recorded as heard or silent, unless it was too short to judge.
@@ -24,9 +24,9 @@ be pinned on either.
 Open passes are written to the log every minute, so a power cut loses at
 most a minute of them; the next session's start records what was left.
 
-Every row carries the position, fix age and fix time it was recorded at
-(ISC-13), the receiver that made it (SDR or radio) and the session's mode at
-the time (ISC-54).
+Every row carries the position, fix age and fix time it was recorded at,
+the receiver that made it (SDR or radio) and the session's mode at
+the time.
 
 The log is its own SQLite file, data/observations.sqlite, so re-importing
 listings never touches it.
@@ -257,7 +257,7 @@ class PassTracker:
         ones that carried a signal; confirmed_ids the listings whose ID or
         tone matched."""
         if stamp is None:
-            return  # no position: passes stay open, but nothing counts (ISC-12)
+            return  # no position: passes stay open, but nothing counts
         self._last_stamp = stamp
         inside = {x.id: x for x in self.listings
                   if geo.distance_m(stamp["lat"], stamp["lon"], x.latitude, x.longitude) <= self.coverage_m(x)}

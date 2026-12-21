@@ -1,5 +1,5 @@
-"""Tests for scout/observations.py and scout/liveness.py (ISC-13, ISC-21 to
-ISC-23, ISC-54, ISC-56). Every record here is made up."""
+"""Tests for scout/observations.py and scout/liveness.py. Every record here
+is made up."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ class PassTest(unittest.TestCase):
         self.assertEqual((north["result"], east["result"]), ("heard", "silent"))
         self.assertGreater(north["dwell_s"], 40)
         self.assertEqual(north["heard_s"], 21.0)  # ticks 40 to 60, one second each
-        for row in rows.values():  # ISC-13 and ISC-54
+        for row in rows.values():
             self.assertEqual((row["receiver"], row["mode"]), ("sdr", "collect"))
             for column in ("lat", "lon", "fix_age_s", "fix_time"):
                 self.assertIsNotNone(row[column])
@@ -87,7 +87,7 @@ class PassTest(unittest.TestCase):
         drive(PassTracker(self.log, [NORTH], coverage_m=lambda x: 30_000, min_dwell_s=1000))
         self.assertEqual(self.rows(), {})
 
-    def test_blinded_seconds_record_nothing(self):  # ISC-56
+    def test_blinded_seconds_record_nothing(self):
         drive(self.tracker(), heard={147_250_000, 444_500_000}, blinded=lambda i: True)
         self.assertEqual(self.rows(), {})
 
@@ -196,7 +196,7 @@ class LivenessTest(unittest.TestCase):
         self.assertIsNotNone(north.last_heard)
         self.assertEqual((east.trips, east.heard_trips, east.last_heard), (3, 0, None))
 
-    def test_three_silent_passes_and_never_heard_is_flagged(self):  # ISC-23
+    def test_three_silent_passes_and_never_heard_is_flagged(self):
         for _ in range(2):
             self.trip()
         self.assertFalse(liveness(self.path)[2].flagged_silent)
@@ -205,7 +205,7 @@ class LivenessTest(unittest.TestCase):
         self.trip(heard={444_500_000})
         self.assertFalse(liveness(self.path)[2].flagged_silent)
 
-    def test_collect_and_full_mode_count_the_same(self):  # ISC-54
+    def test_collect_and_full_mode_count_the_same(self):
         self.trip(mode="collect", heard={147_250_000})
         collect = liveness(self.path)[1]
         self.path.unlink()
@@ -214,7 +214,7 @@ class LivenessTest(unittest.TestCase):
         full = liveness(self.path)[1]
         self.assertEqual((collect.trips, collect.heard_trips, collect.score), (full.trips, full.heard_trips, full.score))
 
-    def test_radio_silence_adds_no_silent_evidence(self):  # ISC-54: radio checks only add evidence
+    def test_radio_silence_adds_no_silent_evidence(self):  # radio checks only add evidence
         self.trip(receiver="radio")
         self.assertEqual(liveness(self.path), {})
         self.trip(receiver="radio", heard={444_500_000})
@@ -235,7 +235,7 @@ class LivenessTest(unittest.TestCase):
 
 
 class TimesHeardTest(unittest.TestCase):
-    """How many separate times each listing has been heard, for the map's dot sizes (ISC-77)."""
+    """How many separate times each listing has been heard, for the map's dot sizes."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

@@ -1,5 +1,5 @@
 """Confirms that a heard repeater is the listing Repeater Scout thinks it is,
-by its CW ID, its voice ID or its CTCSS tone (ISC-15 to ISC-19, ISC-32).
+by its CW ID, its voice ID or its CTCSS tone.
 
   audio     reads 16-bit mono PCM and holds the shared DSP: decimation, Goertzel
   ctcss     the subaudible tone on a repeater's output

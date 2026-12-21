@@ -1,5 +1,4 @@
-"""The confirmer: what one listen to one channel proves (ISC-15 to ISC-19,
-ISC-32, ISC-66).
+"""The confirmer: what one listen to one channel proves.
 
 From the listen's IQ it makes FM audio and runs the CTCSS decoder, the CW
 decoder and, when no CW callsign was read, whisper on any speech. For

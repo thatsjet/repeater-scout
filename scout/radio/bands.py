@@ -1,5 +1,5 @@
 """Tuning one fixed band, whichever one you're on, and leaving you on the band
-you were on (ISC-31, ISC-84).
+you were on.
 
 On many two-band radios every command acts on the selected band, which is the
 one you talk on. Selecting is absolute: a radio told to select B is on B,

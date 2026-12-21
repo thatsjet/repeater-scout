@@ -1,4 +1,4 @@
-"""Listening for confirmation (ISC-15 to ISC-17, ISC-66): turns a heard
+"""Listening for confirmation: turns a heard
 carrier into an ID or tone match.
 
 After each sweep, a carrier on a listing not yet confirmed this session gets

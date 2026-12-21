@@ -2,7 +2,7 @@
 last step (the fix, what the SDR heard, ID and tone confirmations, tunes
 asked for on the phone, radio events) and returns the ScoutState the phone
 view draws from. All hardware lives outside it, so a recorded drive can be
-replayed through it in collect or full mode (ISC-51, ISC-53).
+replayed through it in collect or full mode.
 """
 
 from __future__ import annotations
@@ -31,17 +31,17 @@ PENDING_MAX_S = 120.0        # a repeater still waiting for its band after this 
 
 @dataclass(frozen=True)
 class TuneTo:
-    """A repeater the operator picked on the phone view, to tune (ISC-78)."""
+    """A repeater the operator picked on the phone view, to tune."""
     listing_id: int
 
 
 @dataclass
 class Inputs:
-    fix: Fix | None                              # PositionService.current(): None when stale (ISC-12)
+    fix: Fix | None                              # PositionService.current(): None when stale
     fix_age_s: float | None = None               # the last fix's age, however old
     heard: dict[int, float] = field(default_factory=dict)   # output Hz -> SNR dB, since the last step
     listened: dict[int, float] = field(default_factory=dict)  # output Hz -> seconds the SDR listened, unblinded
-    blinded: bool = False                        # the SDR was overloaded (ISC-56)
+    blinded: bool = False                        # the SDR was overloaded
     confirmations: list = field(default_factory=list)   # Confirmation, or (listing id, method, value)
     actions: list[TuneTo] = field(default_factory=list)    # from the phone view, through Scout.request_tune
     radio_events: list[str] = field(default_factory=list)  # from ModeSupervisor.tick()
@@ -119,7 +119,7 @@ class ScoutCore:
         self.confirmed_now |= confirmed_ids
 
         transmitting = inp.mode is Mode.FULL and inp.radio_state is not None and bool(inp.radio_state.transmitting)
-        blinded = inp.blinded or transmitting     # ISC-56: the radio's TX state in full mode, clipping in either
+        blinded = inp.blinded or transmitting     # the radio's TX state in full mode, clipping in either
         self._log_blinding(blinded, "transmitting" if transmitting else "clipping")
         if stamp is not None and not blinded:
             for hz, snr in inp.heard.items():
@@ -183,7 +183,7 @@ class ScoutCore:
         return tuple(out)
 
     def _log_blinding(self, blinded: bool, reason: str) -> None:
-        """Records each blinded stretch once it ends, with why (ISC-56)."""
+        """Records each blinded stretch once it ends, with why."""
         if blinded and self._blind_since is None:
             self._blind_since, self._blind_reason = utc_now(), reason
         elif blinded and reason == "transmitting":
@@ -193,11 +193,11 @@ class ScoutCore:
             self._blind_since = None
 
     async def _tune_to(self, now: float, inp: Inputs, listing_id: int) -> None:
-        """A repeater the operator picked on the phone view (ISC-78). It gets its
+        """A repeater the operator picked on the phone view. It gets its
         listed tone though unconfirmed, unless a decoded tone disagreed with it."""
         listing = self.listings.get(listing_id)
         if listing is None or inp.mode is not Mode.FULL or self.profile.mode_for(listing) is None:
-            return                                   # collect mode sends nothing (ISC-55)
+            return                                   # collect mode sends nothing
         lv = self.live.get(listing_id, NO_EVIDENCE)
         tone_ok = listing_id not in self.tone_blocked
         confirmed = tone_ok and (listing_id in self.confirmed_now or lv.confirmed)

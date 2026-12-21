@@ -1,4 +1,4 @@
-"""Tests for scout/export_radio.py (ISC-26). Every record here is made up;
+"""Tests for scout/export_radio.py. Every record here is made up;
 the column headers are the ID-5100 formats' own."""
 
 from __future__ import annotations

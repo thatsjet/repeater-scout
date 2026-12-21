@@ -1,4 +1,4 @@
-"""CW: a repeater's Morse ID (ISC-15).
+"""CW: a repeater's Morse ID.
 
   1. Decimate to about 3 kHz, enough for keyed tones up to 1200 Hz.
   2. Find the keyed tone: Goertzel power every 20 Hz from 400 to 1200 Hz in

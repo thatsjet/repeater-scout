@@ -40,14 +40,14 @@ class ConfigTest(unittest.TestCase):
         cfg = load(self.write("[sdr]\ngain_db = 30.0\n[proposer]\nhold_s = 10.0\n"))
         self.assertEqual((cfg.sdr.gain_db, cfg.proposer.hold_s, cfg.sdr.dwell_s), (30.0, 10.0, 1.0))
 
-    def test_the_radio_by_model_device_and_band(self):  # ISC-83, ISC-84
+    def test_the_radio_by_model_device_and_band(self):
         cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'
                               'accept_tunes = "a"\n'))
         self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.accept_tunes, cfg.radio.baud),
                          ("ID-52A/E PLUS", "bluetooth:AA:BB:CC:DD:EE:FF", "A", None))
         self.assertEqual(load(self.write("[radio]\nmodel = 3093\n")).radio.model, "3093")
 
-    def test_the_b_band_is_the_default(self):  # ISC-84
+    def test_the_b_band_is_the_default(self):
         self.assertEqual(Config().radio.accept_tunes, "B")
 
     def test_the_settings_accept_tunes_used_to_have_say_what_to_use_now(self):

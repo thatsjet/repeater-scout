@@ -1,6 +1,6 @@
-"""Tests for scout/listings.py (ISC-24). Runs with `python3 -m unittest` or pytest.
+"""Tests for scout/listings.py. Runs with `python3 -m unittest` or pytest.
 
-Every record here is made up. No RepeaterBook data lives in this repo (ISC-50).
+Every record here is made up. No RepeaterBook data lives in this repo.
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ class ListingsImportTest(unittest.TestCase):
         self.assertIn("No saved route to check this import against.", out.getvalue())
 
     def test_command_line_checks_the_import_against_each_saved_route(self):
-        # ISC-73: a route the import covers, and one a Route Search on other roads would miss
+        # A route the import covers, and one a Route Search on other roads would miss
         near = tuple(geo.destination(45.0, -122.2, 0, km * 1000) for km in range(31))
         far = tuple(geo.destination(42.0, -100.0, 90, km * 1000) for km in range(101))
         routes.save(routes.Route("covered", (near,), ()), self.db.parent / "routes")

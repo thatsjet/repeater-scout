@@ -1,4 +1,4 @@
-"""Tests for scout/routes.py (ISC-72, ISC-73, ISC-74). Runs with `python3 -m unittest` or pytest.
+"""Tests for scout/routes.py. Runs with `python3 -m unittest` or pytest.
 
 Every road, stop and repeater here is made up.
 """

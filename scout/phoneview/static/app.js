@@ -1,5 +1,5 @@
 // Repeater Scout phone view: polls /api/state and draws the map and the list.
-// The Tune button on a repeater's card is the one thing it sends, with this phone's key from pairing (ISC-78).
+// The Tune button on a repeater's card is the one thing it sends, with this phone's key from pairing.
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;
@@ -50,7 +50,7 @@ function current(now) {
   const lost = now - (latest ? receivedAt : startedAt) > LINK_LOST_MS;
   if (!latest) return { waiting: !lost, lost, noPosition: true, fixAge: null, position: null, targets: [], nearby: [] };
   const fixAge = latest.fix_age_s === null ? null : latest.fix_age_s + (now - receivedAt) / 1000;
-  // ISC-61: between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
+  // Between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
   return {
     waiting: false, lost, noPosition, fixAge, bench: latest.bench === true,

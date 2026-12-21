@@ -1,6 +1,5 @@
 """The Sub band controller driving the real ID-5100A driver against the CI-V
-simulator: the controller's guards and the driver's own checks together
-(ISC-8, ISC-9, ISC-31)."""
+simulator: the controller's guards and the driver's own checks together."""
 
 from __future__ import annotations
 
@@ -39,7 +38,7 @@ class CivSubBandTest(unittest.TestCase):
         outcome, main, sub_hz, your_hz = run(scenario)
         self.assertEqual((outcome, main, sub_hz, your_hz), (Outcome.TUNED, "A", 147_250_000, 146_520_000))
 
-    def test_an_open_sub_squelch_waits_then_tunes(self):  # ISC-8
+    def test_an_open_sub_squelch_waits_then_tunes(self):
         async def scenario(sim, driver, sub):
             sim.bands["B"].squelch_open = True
             sub.observe(await driver.poll(), 0)
@@ -54,7 +53,7 @@ class CivSubBandTest(unittest.TestCase):
         self.assertEqual((first, blocked, still), (Outcome.NOT_YET, "band busy", None))
         self.assertEqual((later, main, hz), (Outcome.TUNED, "A", 147_250_000))
 
-    def test_transmitting_waits_10_s_after_it_ends(self):  # ISC-9
+    def test_transmitting_waits_10_s_after_it_ends(self):
         async def scenario(sim, driver, sub):
             sim.transmitting = True
             sub.observe(await driver.poll(), 0)

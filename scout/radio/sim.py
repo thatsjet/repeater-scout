@@ -1,5 +1,5 @@
-"""A simulated radio for tests and replays (ISC-53). It records every command
-it receives, so a test can prove what was and wasn't sent (ISC-30, ISC-31)."""
+"""A simulated radio for tests and replays. It records every command
+it receives, so a test can prove what was and wasn't sent."""
 
 from __future__ import annotations
 

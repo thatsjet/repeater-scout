@@ -1,4 +1,4 @@
-"""Replay tests for scout/core.py (ISC-12, ISC-29, ISC-51, ISC-53, ISC-55). A
+"""Replay tests for scout/core.py. A
 synthetic drive runs north past two repeaters; every record here is made up."""
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ class ReplayTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_collect_and_full_mode_log_the_same_data(self):  # ISC-53
+    def test_collect_and_full_mode_log_the_same_data(self):
         for sql in ("SELECT listing_id, receiver, result, dwell_s, heard_s, confirmed, lat, lon FROM passes ORDER BY id",
                     "SELECT receiver, output_hz, level_db, lat, lon FROM detections ORDER BY id",
                     "SELECT listing_id, method, value, receiver, lat, lon FROM confirmations ORDER BY id"):
@@ -116,7 +116,7 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(self.collect.table("SELECT DISTINCT mode FROM passes"), [("collect",)])
         self.assertEqual(self.full.table("SELECT DISTINCT mode FROM passes"), [("full",)])
 
-    def test_a_collect_session_completes_with_a_full_log(self):  # ISC-51
+    def test_a_collect_session_completes_with_a_full_log(self):
         passes = self.collect.table("SELECT listing_id, result FROM passes ORDER BY listing_id")
         self.assertEqual(passes, [(1, "heard"), (2, "heard")])
         self.assertEqual(self.collect.table("SELECT count(*) FROM confirmations"), [(1,)])
@@ -126,7 +126,7 @@ class ReplayTest(unittest.TestCase):
             proposed = {o.state.proposal.listing_id for o in replay.outputs if o.state.phase is Phase.PROPOSING}
             self.assertEqual(proposed, {1})
 
-    def test_a_tune_reaches_the_radio_only_in_full_mode(self):  # ISC-55
+    def test_a_tune_reaches_the_radio_only_in_full_mode(self):
         self.assertEqual([c for c, _ in self.full.radio.commands], ["tune"])
         request = self.full.radio.commands[0][1]
         self.assertEqual((request.output_hz, request.ctcss_hz), (147_250_000, 100.0))
@@ -154,11 +154,11 @@ class StepTest(unittest.TestCase):
         for t in range(-90, 0):
             self.step(t, Fix(44.6 + t * 13.4 / 111_195, -122.0, "2026-12-13T20:00:00Z", float(t), 13.4, 0.0, 3))
 
-    def test_starting_then_no_position(self):  # ISC-12
+    def test_starting_then_no_position(self):
         self.assertIs(self.step(0).state.phase, Phase.STARTING)
         self.assertIs(self.step(61).state.phase, Phase.NO_POSITION)
 
-    def test_parked_15_min_counts_down_and_a_tune_does_not_cancel_it(self):  # ISC-29
+    def test_parked_15_min_counts_down_and_a_tune_does_not_cancel_it(self):
         self.drive_first()
         outs = [self.step(t, self.parked(t)) for t in range(15 * 60 + 1)]
         self.assertIs(outs[-1].state.phase, Phase.COUNTDOWN)
@@ -213,7 +213,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(rows, [(A.output_hz, "bench")])
         self.assertTrue(out.state.health.gps_bench)
 
-    def test_transmitting_blinds_the_sdr_in_full_mode(self):  # ISC-56
+    def test_transmitting_blinds_the_sdr_in_full_mode(self):
         core = ScoutCore(Config(), [A, B], self.log, ID_5100A, SubBandController(SimulatedRadio()), now=0.0)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None, 3)
         tx = RadioState(True, 1, 1, squelch_open=False, transmitting=True)
@@ -247,7 +247,7 @@ class StepTest(unittest.TestCase):
         return asyncio.run(core.step(t, Inputs(fix=near_a, actions=[TuneTo(listing_id)], radio_state=radio_state,
                                                mode=mode)))
 
-    def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1, ISC-8
+    def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1
         core, radio = self.full_core()
         busy = RadioState(True, 1, 1, squelch_open=True, transmitting=False)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0, 3)
@@ -255,7 +255,7 @@ class StepTest(unittest.TestCase):
         self.assertIs(self.pick(core, B.id, radio_state=busy, t=1.0).state.phase, Phase.NOT_YET)
         self.assertEqual(radio.commands, [])
 
-    def test_a_phone_pick_tunes_sub_with_its_listed_tone_unconfirmed(self):  # ISC-78
+    def test_a_phone_pick_tunes_sub_with_its_listed_tone_unconfirmed(self):
         core, radio = self.full_core()
         out = self.pick(core, B.id)
         [(what, request)] = radio.commands
@@ -263,7 +263,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual((out.state.phase, out.state.proposal.listing_id), (Phase.TUNED, B.id))
         self.assertTrue(out.state.proposal.tone_set_unconfirmed)
 
-    def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):  # ISC-78, ISC-8
+    def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):
         core, radio = self.full_core()
         busy = RadioState(True, 1, 1, squelch_open=True, transmitting=False)
         self.assertIs(self.pick(core, B.id, radio_state=busy).state.phase, Phase.NOT_YET)
@@ -275,7 +275,7 @@ class StepTest(unittest.TestCase):
         out = asyncio.run(core.step(6.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
         self.assertEqual(([c[1].output_hz for c in radio.commands], out.state.phase), ([B.output_hz], Phase.TUNED))
 
-    def test_a_radio_back_after_a_loss_gets_its_repeater_again(self):  # ISC-85
+    def test_a_radio_back_after_a_loss_gets_its_repeater_again(self):
         core, radio = self.full_core()
         self.pick(core, B.id)
 
@@ -291,18 +291,18 @@ class StepTest(unittest.TestCase):
         first, again = radio.commands
         self.assertEqual(again, first)
 
-    def test_the_state_names_the_band_scout_tunes(self):  # ISC-84
+    def test_the_state_names_the_band_scout_tunes(self):
         core, radio = self.full_core()
         self.assertEqual(self.pick(core, B.id).state.band, "B")
         radio.tunes = Band.A
         self.assertEqual(self.pick(core, B.id, t=1.0).state.band, "A")
 
-    def test_collect_mode_ignores_a_phone_pick(self):  # ISC-55
+    def test_collect_mode_ignores_a_phone_pick(self):
         core, radio = self.full_core()
         out = self.pick(core, B.id, radio_state=None, mode=Mode.COLLECT)
         self.assertEqual((radio.commands, out.state.phase is Phase.TUNED), ([], False))
 
-    def test_a_phone_pick_never_writes_a_tone_a_decoded_tone_disagreed_with(self):  # ISC-32
+    def test_a_phone_pick_never_writes_a_tone_a_decoded_tone_disagreed_with(self):
         core, radio = self.full_core()
         core.tone_blocked.add(B.id)
         out = self.pick(core, B.id)

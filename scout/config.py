@@ -20,7 +20,7 @@ class RadioConfig:
     device: str = ""                # /dev/serial/by-id/usb-..., or bluetooth:AA:BB:CC:DD:EE:FF; empty: collect mode only
     baud: int | None = None         # None: the model's usual rate
     civ_address: int | None = None  # Icom only. None: the model's usual address
-    accept_tunes: str = "B"         # or "A": the band Scout always tunes, whichever one you're on (ISC-84)
+    accept_tunes: str = "B"         # or "A": the band Scout always tunes, whichever one you're on
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ class SdrConfig:
     rtl_tcp_host: str = "127.0.0.1"
     rtl_tcp_port: int = 1234
     gain_db: float = 44.5           # NOAA 162.550 rose 11 -> 24 dB over the noise from 20.7 dB; no clipping
-                                    # (2026-12-14). A window that does clip is blinded, not believed (ISC-56).
+                                    # (2026-12-14). A window that does clip is blinded, not believed.
     dwell_s: float = 1.0
     threshold_db: float = 10.0
 

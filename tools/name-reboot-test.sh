@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bench test for ISC-79: the Pi comes back as scout.local after every start.
+# Bench test: the Pi comes back as scout.local after every start.
 # Reboots it N times from a computer on the same network and prints, for each
 # boot, the name avahi ended up with and how many host name conflicts that
 # boot logged. It reaches the Pi by IP address, checked against scout.local's

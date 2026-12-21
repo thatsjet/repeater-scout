@@ -1,4 +1,4 @@
-"""Tests for scout/proposer.py (ISC-10, ISC-12, ISC-19, ISC-55, ISC-64).
+"""Tests for scout/proposer.py.
 Every record here is made up."""
 
 from __future__ import annotations
@@ -52,11 +52,11 @@ class ProposerTest(unittest.TestCase):
     def proposer(self, listings, **cfg):
         return Proposer(ID_5100A, listings, ProposerConfig(**cfg))
 
-    def test_no_position_no_proposal(self):  # ISC-12
+    def test_no_position_no_proposal(self):
         out = self.proposer([A]).tick(0, None, {1: heard(1)})
         self.assertEqual((out.proposal, out.targets_ahead), (None, ()))
 
-    def test_proposes_only_confirmed_listings_the_radio_can_use(self):  # ISC-64
+    def test_proposes_only_confirmed_listings_the_radio_can_use(self):
         p = self.proposer([A, DMR])
         out = p.tick(0, fix(), {1: heard(1), 5: heard(5)})
         self.assertEqual(out.proposal.listing_id, 1)
@@ -80,7 +80,7 @@ class ProposerTest(unittest.TestCase):
         out = self.proposer([BEHIND]).tick(0, fix(speed=0.0), {3: heard(3)})
         self.assertEqual(out.proposal.listing_id, 3)
 
-    def test_a_better_repeater_must_hold_for_20_s(self):  # ISC-10
+    def test_a_better_repeater_must_hold_for_20_s(self):
         p = self.proposer([A, B])
         live = {2: heard(2)}
         self.assertEqual(p.tick(0, fix(), live).proposal.listing_id, 2)
@@ -105,7 +105,7 @@ class ProposerTest(unittest.TestCase):
         out = p.tick(1, fix(lat=45.6), live)   # A is 44 km behind, out of coverage; B 22 km behind, still in it
         self.assertEqual(out.proposal.listing_id, 2)
 
-    def test_two_listings_on_one_frequency_send_no_tone(self):  # ISC-19
+    def test_two_listings_on_one_frequency_send_no_tone(self):
         p = self.proposer([A, TWIN])
         out = p.tick(0, fix(), {1: heard(1)})
         self.assertEqual(out.proposal.listing_id, 1)
@@ -113,7 +113,7 @@ class ProposerTest(unittest.TestCase):
         told_apart = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1})
         self.assertTrue(told_apart.proposal.tone_confirmed)
 
-    def test_twins_both_confirmed_still_send_no_tone(self):  # review finding 7, ISC-19
+    def test_twins_both_confirmed_still_send_no_tone(self):  # review finding 7
         out = Proposer(ID_5100A, [A, TWIN]).tick(0, fix(), {1: heard(1)}, confirmed_now={1, 6})
         self.assertFalse(out.proposal.tone_confirmed)
 

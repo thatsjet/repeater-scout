@@ -1,4 +1,4 @@
-"""Pairing (ISC-78): which phones may tune the radio from the phone view.
+"""Pairing: which phones may tune the radio from the phone view.
 
 The hotspot is open, so anyone who joins can look; only a paired phone can
 tune. Each phone pairs once, with a code made for it on the Pi:
@@ -15,7 +15,7 @@ phones already paired still tune.
 
 The hotspot has no password and the page is plain HTTP, so a phone's key
 crosses the air with every tune. Someone nearby who captures it can tune until
-that phone is removed (ISA Decisions, 2026-12-20).
+that phone is removed.
 """
 
 from __future__ import annotations

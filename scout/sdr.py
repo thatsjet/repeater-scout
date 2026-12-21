@@ -1,18 +1,18 @@
-"""SDR discovery (ISC-20, ISC-56): which repeater outputs carry a signal right
+"""SDR discovery: which repeater outputs carry a signal right
 now, and whether the SDR is blinded.
 
 rtl_tcp runs the dongle and streams 8-bit IQ over TCP; Repeater Scout retunes
 it with rtl_tcp's 5-byte commands, so one server process serves every
 capture. Each capture window spans up to 2.3 MHz of a 2.4 MS/s stream, which
-covers the 2 m repeater output segment, 145.1 to 147.4 MHz, in one capture
-(ISC-20). The 70 cm listings near the truck get windows of their own.
+covers the 2 m repeater output segment, 145.1 to 147.4 MHz, in one capture.
+The 70 cm listings near the truck get windows of their own.
 
 For each window the SDR reads about a second of samples, averages a power
 spectrum, and compares each listing's channel with the noise: the window's,
 or the noise just beside the channel if that's higher, so a patch of noise
-much wider than a channel isn't taken for a repeater (ISC-82). Samples
+much wider than a channel isn't taken for a repeater. Samples
 pinned at the ADC's limits mean a strong nearby transmission is overloading
-the SDR: that window is blinded and its detections are thrown away (ISC-56).
+the SDR: that window is blinded and its detections are thrown away.
 
 numpy does the arithmetic; Debian's python3-numpy package provides it.
 """
@@ -51,7 +51,7 @@ class Window:
 def plan_windows(freqs_hz: Iterable[int], usable_hz: int = USABLE_HZ,
                  always: tuple[int, int] | None = TWO_M_OUTPUTS) -> list[Window]:
     """Groups output frequencies into as few capture windows as fit. The 2 m
-    output segment always gets one window of its own (ISC-20)."""
+    output segment always gets one window of its own."""
     freqs = sorted(set(freqs_hz))
     windows: list[Window] = []
     if always is not None:

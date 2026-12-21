@@ -1,4 +1,4 @@
-"""Tests for scout/idconfirm/ctcss.py (ISC-17) on synthetic audio."""
+"""Tests for scout/idconfirm/ctcss.py on synthetic audio."""
 
 from __future__ import annotations
 

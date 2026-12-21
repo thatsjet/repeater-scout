@@ -1,4 +1,4 @@
-"""Tests for scout/dstar.py (ISC-66). The header coding and matching tests
+"""Tests for scout/dstar.py. The header coding and matching tests
 run anywhere; the modem tests need numpy and skip without it.
 
 Expected values come from the JARL D-STAR standard (Ap1, Ap2), RFC 1662 and

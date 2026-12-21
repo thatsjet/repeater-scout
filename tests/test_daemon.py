@@ -60,12 +60,12 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(len(sessions), 1)
         self.assertIsNotNone(sessions[0][0])
 
-    def test_with_no_fix_a_bench_position_still_listens_and_logs(self):  # ISC-76
+    def test_with_no_fix_a_bench_position_still_listens_and_logs(self):
         detections, _ = self.run_scout(gpsd_without_a_fix, bench_position=(45.05, -122.2))
         self.assertIn(146_940_000, {hz for hz, _, _ in detections})
         self.assertEqual({fix_time for _, _, fix_time in detections}, {"bench"})
 
-    def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):  # ISC-78
+    def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
         from scout.core import TuneTo
         from scout.state import Health, Mode, Phase, ScoutState
@@ -97,7 +97,7 @@ class DaemonTest(unittest.TestCase):
         loop.run_until_complete(asyncio.sleep(0))
         self.assertEqual(scout.gathered.actions, [TuneTo(listing.id)])
 
-    def test_a_radio_named_by_model_takes_it_to_full_mode(self):  # ISC-83, ISC-52
+    def test_a_radio_named_by_model_takes_it_to_full_mode(self):
         from scout.state import Mode
         from tests.fake_rigctld import band, radio
         from tests.test_hamlib import Bench

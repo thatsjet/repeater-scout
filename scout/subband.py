@@ -1,18 +1,17 @@
-"""The controller of the band Scout tunes (ISC-8, ISC-9, ISC-11, ISC-28,
-ISC-31, ISC-55, ISC-85). That's always the same band, B unless the config's
-accept_tunes says "A", whichever one you're on (ISC-84). A radio with one band
-has that one tuned. The guards apply to whichever it is.
+"""The controller of the band Scout tunes. That's always the same band, B
+unless the config's accept_tunes says "A", whichever one you're on. A radio
+with one band has that one tuned. The guards apply to whichever it is.
 
 A tune from the phone view is the only thing that moves the band. The
 repeater goes on it at once unless a guard holds it back, and then it waits
 as "not yet" until the guards clear:
 
-- never while the band's squelch is open (ISC-8);
-- never within 10 s after a transmission ends, or during one (ISC-9);
+- never while the band's squelch is open;
+- never within 10 s after a transmission ends, or during one;
 - never when the radio fails to say whether either is happening: on doubt,
   do nothing (the "fail quiet and safe" principle). A radio that has no way to
   say it's transmitting (reports_tx) can't be held to that, and stays tunable;
-- never in collect mode, where nothing is sent to a radio (ISC-55).
+- never in collect mode, where nothing is sent to a radio.
 
 Some radios can only read the band's squelch in the middle of a tune (the
 ID-5100A). Their drivers set checks_squelch and refuse the tune with RadioBusy
@@ -21,12 +20,12 @@ tries again, so the rule holds either way.
 
 A radio that was off can come back with its tone switched off. So once a lost
 link returns, the last repeater tuned is put back in full, behind the same
-guards (ISC-85). On A, or a radio's only band, that happens only if the band
+guards. On A, or a radio's only band, that happens only if the band
 is still on the repeater's frequency: what you talk on changes only with your
 touch.
 
 The controller only ever calls RadioDriver.tune, which can't reach the
-transmitter (ISC-30) or a band the config didn't choose (ISC-31).
+transmitter or a band the config didn't choose.
 """
 
 from __future__ import annotations

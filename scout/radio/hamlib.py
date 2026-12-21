@@ -1,5 +1,5 @@
 """The driver for every radio that has none of its own, through Hamlib's
-rigctld (ISC-83). Nothing here is about one radio: what each can do comes from
+rigctld. Nothing here is about one radio: what each can do comes from
 scout/radio/models.py, and docs/radios.md says what that means for operators.
 
 Every setting the radio can report is read back after a tune, and a difference
@@ -154,7 +154,7 @@ class HamlibDriver(FixedBand[Read]):
     background: until it answers, and again after it stops, poll() says the
     link is down without waiting."""
 
-    checks_squelch = True      # tune() refuses while the band receives (ISC-8)
+    checks_squelch = True      # tune() refuses while the band receives
 
     def __init__(self, radio: Capabilities, rigctld: str, device: str | BluetoothLink, tunes: Band = Band.B,
                  baud: int | None = None, civ_address: int | None = None, *, reply_timeout: float = REPLY_TIMEOUT_S,

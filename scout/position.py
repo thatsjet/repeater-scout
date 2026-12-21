@@ -1,4 +1,4 @@
-"""Position service (ISC-12, ISC-13): the latest GPS fix from gpsd, and the
+"""Position service: the latest GPS fix from gpsd, and the
 rule that a fix older than 30 s counts as no position at all.
 
 gpsd speaks JSON over TCP (default 127.0.0.1:2947). After a WATCH request it
@@ -86,7 +86,7 @@ class PositionService:
         return fix
 
     def current(self) -> Fix | None:
-        """The latest fix, or None when there's none or it's older than 30 s (ISC-12).
+        """The latest fix, or None when there's none or it's older than 30 s.
         Before the first fix, the bench position if one is set."""
         fix = self.last()
         if fix is None or fix.age(self._clock()) > self._max_age:
@@ -105,7 +105,7 @@ class PositionService:
         return self._fix.age(self._clock())
 
     def stamp(self) -> dict | None:
-        """The position columns every observation row carries (ISC-13), or None
+        """The position columns every observation row carries, or None
         with no valid fix: an observation with no position isn't recorded."""
         fix = self.current()
         if fix is None:

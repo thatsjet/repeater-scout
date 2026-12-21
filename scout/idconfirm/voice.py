@@ -1,7 +1,7 @@
-"""Voice IDs (ISC-16): transcribes a WAV file with whisper.cpp's whisper-cli.
+"""Voice IDs: transcribes a WAV file with whisper.cpp's whisper-cli.
 
 tiny.en with 3 threads is the default: on the scout it transcribed a 30 s
-clip in 3.8 s and left a core for the SDR (ISA Decisions, 2026-12-13).
+clip in 3.8 s and left a core for the SDR (2026-12-13).
 Whisper always encodes a 30 s window, so a short ID costs about as much.
 """
 

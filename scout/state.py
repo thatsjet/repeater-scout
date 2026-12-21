@@ -11,10 +11,10 @@ class Phase(Enum):
     STARTING = "starting"            # listings, SDR, radio and GPS coming up
     WATCHING = "watching"            # nothing better ahead
     PROPOSING = "proposing"          # a repeater ahead is proposed
-    NOT_YET = "not_yet"              # a tune waiting for the band to be quiet (ISC-8, ISC-9)
+    NOT_YET = "not_yet"              # a tune waiting for the band to be quiet
     TUNED = "tuned"                  # the band just went to the picked repeater (a few seconds)
-    NO_POSITION = "no_position"      # GPS fix older than 30 s (ISC-12)
-    COUNTDOWN = "countdown"          # drive-end countdown; only the truck moving cancels it (ISC-29)
+    NO_POSITION = "no_position"      # GPS fix older than 30 s
+    COUNTDOWN = "countdown"          # drive-end countdown; only the truck moving cancels it
     SHUTTING_DOWN = "shutting_down"  # halting
 
 
@@ -31,13 +31,13 @@ class Target:
     input_hz: int
     mode: str                        # what the radio would use: FM, FM-N, DV
     tone: str | None                 # as listed: "136.5", "D023"; None for no tone
-    tone_confirmed: bool             # ID or decoded tone matched this listing (ISC-18)
+    tone_confirmed: bool             # ID or decoded tone matched this listing
     name: str                        # RepeaterBook's location, "Grants Pass"
     lat: float
     lon: float
     distance_m: float | None         # None with no position
     last_heard: str | None           # date it was last heard, ISO 8601; None if never
-    tone_set_unconfirmed: bool = False  # the operator picked it on the phone's map: its listed tone went out unconfirmed (ISC-78)
+    tone_set_unconfirmed: bool = False  # the operator picked it on the phone's map: its listed tone went out unconfirmed
 
     @property
     def offset_sign(self) -> str:
@@ -59,7 +59,7 @@ class NearbySite:
     lon: float
     output_hz: int
     name: str
-    heard: bool        # heard on this pass, as the pass tracker counts heard (ISC-21), or on an earlier trip
+    heard: bool        # heard on this pass, as the pass tracker counts heard, or on an earlier trip
     input_hz: int = 0
     tone: str | None = None
     mode: str = "FM"

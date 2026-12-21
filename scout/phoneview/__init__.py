@@ -1,4 +1,4 @@
-"""The phone view (ISC-60, ISC-61, ISC-78): a web page the Pi serves over its
+"""The phone view: a web page the Pi serves over its
 open `scout` hotspot, showing an offline map of where the truck is, which way
 it's heading, and the target repeaters ahead. See docs/phoneview.md."""
 
@@ -19,7 +19,7 @@ def attach(scout) -> PhoneViewServer | None:
     serving the state in scout.latest on the [phoneview] bind address and port.
     The daemon swaps scout.latest for a new immutable Output each step, so the
     server reads it without a lock. Returns None, after logging why, when it
-    can't listen: the scout runs the same without a phone view (ISC-62)."""
+    can't listen: the scout runs the same without a phone view."""
     cfg = scout.cfg
 
     def current():

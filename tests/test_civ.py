@@ -1,8 +1,8 @@
 """Tests for the ID-5100A's CI-V driver: the frame codec against the Full
 Manual's byte layouts, the driver end to end against the CI-V simulator over a
-pseudo-terminal, link loss (ISC-7), and the anti-probes for transmit commands
-(ISC-30), writes to the other band (ISC-31) and UR call signs (ISC-65), and
-tuning one fixed band whichever one you're on (ISC-84)."""
+pseudo-terminal, link loss, and the anti-probes for transmit commands,
+writes to the other band and UR call signs, and
+tuning one fixed band whichever one you're on."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def forbidden(payload: bytes) -> str | None:
 
 
 def writes_while_main(sim: CivSimulator, band: str) -> list[bytes]:
-    """Every frame that changed a setting while `band` was MAIN (ISC-31)."""
+    """Every frame that changed a setting while `band` was MAIN."""
     return [r.payload for r in sim.log if r.kind == WRITE and r.main == band]
 
 
@@ -244,7 +244,7 @@ class TuneTest(unittest.TestCase):
 
 
 class FixedBandTest(unittest.TestCase):
-    """Scout tunes one band, whichever one you're on (ISC-84, ISC-31)."""
+    """Scout tunes one band, whichever one you're on."""
 
     BANDS = {"A": Band(146_520_000, tone=1, ctcss_hz=77.0), "B": Band(446_000_000, mode="DV")}
 
@@ -277,7 +277,7 @@ class FixedBandTest(unittest.TestCase):
         _, sim = drive(tune(FM_TONE), dualwatch=False)
         self.assertEqual((sim.main, sim.dualwatch, sim.bands["B"].hz), ("A", False, 147_250_000))
 
-    def test_only_the_tuned_bands_squelch_holds_it_back(self):  # ISC-8
+    def test_only_the_tuned_bands_squelch_holds_it_back(self):
         def bands(busy):
             return {"A": Band(146_520_000, squelch_open=busy == "A"), "B": Band(446_000_000, squelch_open=busy == "B")}
         for tunes, other in ((Which.B, "A"), (Which.A, "B")):
@@ -288,7 +288,7 @@ class FixedBandTest(unittest.TestCase):
                 _, sim = drive(tune(FM_TONE), tunes, main=on, bands=bands(other))
                 self.assertEqual(sim.bands[tunes.value].hz, 147_250_000)
 
-    def test_only_if_there_leaves_a_band_thats_been_moved(self):  # ISC-85
+    def test_only_if_there_leaves_a_band_thats_been_moved(self):
         async def scenario(sim, driver):
             await driver.tune(FM_TONE)
             sim.bands["A"].tone = 0
@@ -385,7 +385,7 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(sim.bands["A"], Band(146_520_000))
         self.assertEqual(writes_while_main(sim, "A"), [])
 
-    def test_after_a_link_lost_mid_tune_the_next_tune_still_lands_right(self):  # ISC-31
+    def test_after_a_link_lost_mid_tune_the_next_tune_still_lands_right(self):
         """The simulator stays wherever the lost tune left it, as the radio would."""
         async def scenario(sim, driver):
             with self.assertRaises(RadioError):

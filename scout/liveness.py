@@ -1,14 +1,14 @@
-"""Liveness (ISC-22, ISC-23, ISC-54): what the observation log says about
+"""Liveness: what the observation log says about
 each listing across every trip so far.
 
 A trip is a session. A listing was heard on a trip if any pass on it that
 trip was heard, by the SDR or by the radio. Only the SDR's passes count as
-silent: the radio's checks only add evidence (ISC-54), so a trip without the
+silent: the radio's checks only add evidence, so a trip without the
 radio counts as fully as one with it. The score is the share of trips it was
 heard on, pulled toward one half when there are few trips.
 
 TimesHeard counts how many separate times each listing's output has carried
-a signal, on every trip, for the phone view's map (ISC-77).
+a signal, on every trip, for the phone view's map.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ class Liveness:
 
     @property
     def flagged_silent(self) -> bool:
-        """Silent on 3 or more separate passes and never heard (ISC-23)."""
+        """Silent on 3 or more separate passes and never heard."""
         return self.silent_passes >= SILENT_PASSES_TO_FLAG and self.heard_passes == 0 and self.confirmations == 0
 
 

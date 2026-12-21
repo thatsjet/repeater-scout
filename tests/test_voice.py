@@ -1,4 +1,4 @@
-"""Tests for scout/idconfirm/voice.py (ISC-16). A stand-in whisper-cli, a
+"""Tests for scout/idconfirm/voice.py. A stand-in whisper-cli, a
 shell script, proves the subprocess path anywhere; the real-binary test runs
 only where whisper-cli and a model are installed. SCOUT_WHISPER_MODEL points
 it at a model outside the default path."""

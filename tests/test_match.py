@@ -1,5 +1,5 @@
-"""Tests for scout/idconfirm/match.py: the rules that gate every tone write
-(ISC-18, ISC-19, ISC-32). Every listing here is made up."""
+"""Tests for scout/idconfirm/match.py: the rules that gate every tone write.
+Every listing here is made up."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Radio profiles (ISC-64): the bands and modes a radio can use. Repeater
+"""Radio profiles: the bands and modes a radio can use. Repeater
 Scout proposes and tunes only listings the operator's radio can use, and keeps
 every other listing stored.
 

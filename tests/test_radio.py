@@ -1,5 +1,5 @@
-"""Tests for scout/radio: profiles (ISC-64), tune requests and tone gating
-(ISC-18, ISC-32), and the simulated radio. Every record here is made up."""
+"""Tests for scout/radio: profiles, tune requests and tone gating,
+and the simulated radio. Every record here is made up."""
 
 from __future__ import annotations
 

@@ -6,10 +6,9 @@ The ID-5100A has an A band (left) and a B band (right). In Dualwatch one of
 them is MAIN, the band you transmit on, and the other is SUB. Every CI-V read
 and write acts on MAIN. The only way to reach SUB is command 07 D0 or 07 D1,
 which makes A or B the MAIN band. Scout always tunes one of them, B unless
-the config says A (ISC-84). The driver makes that band MAIN, tunes it, and
+the config says A. The driver makes that band MAIN, tunes it, and
 makes the band you were on MAIN again (scout/radio/bands.py). It never writes
-to the other band (ISC-31), and it has no command that keys the transmitter
-(ISC-30).
+to the other band, and it has no command that keys the transmitter.
 """
 
 from __future__ import annotations
@@ -52,7 +51,7 @@ OPEN = b"\x01"
 MODES = {"FM": b"\x05\x01", "FM-N": b"\x05\x02", "DV": b"\x17\x01"}
 SIMPLEX, DUP_MINUS, DUP_PLUS = b"\x10", b"\x11", b"\x12"
 TONE_OFF, TONE_ENCODE, DTCS_ENCODE = b"\x00", b"\x01", b"\x06"
-UR_CQCQCQ = b"CQCQCQ  "   # the only UR the driver writes (ISC-65)
+UR_CQCQCQ = b"CQCQCQ  "   # the only UR the driver writes
 BAUD_RATES = (4800, 9600, 19200)
 MAX_OFFSET_HZ = 59_995_000
 
@@ -120,12 +119,11 @@ class ID5100Driver(FixedBand[Cmd]):
 
     poll() bails out at the first unanswered read, so it reports a lost link
     within reply_timeout. Poll at least every 4 s to see a lost link within
-    5 s (ISC-7), and every 0.4 s to see the transmitter key within 0.5 s
-    (ISC-6).
+    5 s, and every 0.4 s to see the transmitter key within 0.5 s.
     """
 
     profile = ID_5100A
-    checks_squelch = True   # a band can only be read while it's MAIN; tune() refuses while it receives (ISC-8)
+    checks_squelch = True   # a band can only be read while it's MAIN; tune() refuses while it receives
     reports_tx = True
     fingerprint = FINGERPRINT
 

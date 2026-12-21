@@ -44,7 +44,7 @@ class ConfirmTest(unittest.TestCase):
         found = analyse(self.clip(100.0), listings, whisper=None)
         self.assertEqual([(c.listing_id, c.method, c.value, c.tone_ok) for c in found], [(1, "ctcss", "100.0", True)])
 
-    def test_no_tone_confirms_nothing(self):  # a frequency match alone confirms nothing (ISC-32)
+    def test_no_tone_confirms_nothing(self):  # a frequency match alone confirms nothing
         found = analyse(self.clip(None), [L(1, 146_940_000, "100.0")], whisper=None)
         self.assertEqual(found, [])
 

@@ -1,4 +1,4 @@
-"""Tests for scout/pairing.py (ISC-78): one code per phone, and a key of its own."""
+"""Tests for scout/pairing.py: one code per phone, and a key of its own."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
-"""Routes (ISC-72): the roads the operator drives, drawn in Google My Maps (or
+"""Routes: the roads the operator drives, drawn in Google My Maps (or
 any mapping tool that exports GPX) and saved on the Pi. A saved route checks
-that a RepeaterBook import covers it (ISC-73) and shapes the offline map to a
-corridor along it (ISC-74).
+that a RepeaterBook import covers it and shapes the offline map to a
+corridor along it.
 
 From the repo:
   python3 -m scout.routes add FILE [--name NAME]   a My Maps KML or KMZ export, or a GPX file

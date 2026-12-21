@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Repeater Scout Wi-Fi fallback (ISC-58, ISC-59). wifi-fallback.service runs it.
+# Repeater Scout Wi-Fi fallback. wifi-fallback.service runs it.
 # On a saved Wi-Fi network it does nothing. Off one for two checks in a row, it
 # starts the scout's own hotspot. While the hotspot runs, it scans every 2 min
 # and moves back to a saved network as soon as one is in range. A saved network

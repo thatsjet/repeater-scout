@@ -1,4 +1,4 @@
-"""Export the confirmed listings for the ID-5100A's SD card (ISC-26).
+"""Export the confirmed listings for the ID-5100A's SD card.
 
 Two files, in the formats RepeaterBook's own ID-5100 exports use:
 
@@ -7,7 +7,7 @@ Two files, in the formats RepeaterBook's own ID-5100 exports use:
   positions, which the radio's DR mode uses for its Near Repeater search.
 
 Only listings whose ID or tone has matched them on some trip go in, and none
-that are flagged as silent (ISC-23), so the radio gets the cleaned list.
+that are flagged as silent, so the radio gets the cleaned list.
 Tones are written as listed: the listing was confirmed by its ID or tone.
 
 From the repo:

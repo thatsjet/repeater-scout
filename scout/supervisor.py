@@ -1,4 +1,4 @@
-"""The mode supervisor (ISC-7, ISC-51, ISC-52): collect mode with no radio,
+"""The mode supervisor: collect mode with no radio,
 full mode when the radio answers, and the switch between them without a
 restart.
 
@@ -6,10 +6,10 @@ Every tick it polls the radio, if the config names one. The driver opens its
 own link and opens it again after a loss, so the cable may be plugged in at
 any time. It's the same driver all session: a Bluetooth radio's serial service
 jams when its link is opened and closed over and over. The radio counts as
-gone when it hasn't answered for 5 s (ISC-7). The events it returns are
-announced once each: no radio at start (ISC-51), radio connected, radio lost.
+gone when it hasn't answered for 5 s. The events it returns are
+announced once each: no radio at start, radio connected, radio lost.
 A driver that raises counts as a lost link: a radio problem never stops the
-service (ISC-7).
+service.
 """
 
 from __future__ import annotations

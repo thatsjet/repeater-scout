@@ -3,8 +3,7 @@
 rigctld takes any line of text, and what it doesn't know it can misread: one
 unknown word came back as "send Morse code". So everything sent is a Command
 below with checked arguments. None of them keys the transmitter, sends Morse,
-DTMF or a voice memory, switches the radio off, or passes raw bytes through
-(ISC-30).
+DTMF or a voice memory, switches the radio off, or passes raw bytes through.
 
 A rigctld whose radio is gone neither exits nor answers. So every command has
 a time limit, and after a miss this run is finished: the late answer would be

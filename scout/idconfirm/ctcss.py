@@ -1,4 +1,4 @@
-"""CTCSS: the subaudible tone on a repeater's output (ISC-17).
+"""CTCSS: the subaudible tone on a repeater's output.
 
 The audio is decimated to about 1 kHz and cut into 1 s frames, and a Goertzel
 filter measures all 50 standard tones in each. The tone with the most power
@@ -32,7 +32,7 @@ MIN_FRAMES = 2
 MIN_SHARE = 0.02       # of the band's power; white noise's strongest tone held under 0.01 in tests
 MIN_CLEARANCE = 2.0    # over the next strongest tone, so two tones heard at once give no tone
 MIN_VOTES = 0.5        # share of frames in which the tone is the strongest
-MAX_OFFSET_HZ = 1.0    # measured frequency vs. the standard tone (ISC-17's tolerance)
+MAX_OFFSET_HZ = 1.0    # how far a measured tone may be from the standard one
 SIDE_HZ = 1.5
 MAX_SIDE = 0.25        # side power over peak power, for a spectral line
 

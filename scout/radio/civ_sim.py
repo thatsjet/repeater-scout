@@ -1,6 +1,6 @@
 """A simulated ID-5100A that speaks CI-V over a pseudo-terminal, so tests drive
 the real ID5100Driver through a real serial port before the radio is on the
-bench (ISC-53, ISC-65).
+bench.
 
 It follows the Full Manual: an A band and a B band, one of them MAIN in
 Dualwatch, every command acting on MAIN, NG for any command it doesn't know,
@@ -13,7 +13,7 @@ tone switches (16 42, 16 43, 16 4B) and the ID read that Hamlib uses, so a
 real rigctld can drive it as another Icom at that radio's address.
 
 It logs every frame it receives with the band that was MAIN when the frame
-arrived, so a test can prove what reached which band (ISC-30, ISC-31, ISC-65).
+arrived, so a test can prove what reached which band.
 """
 
 from __future__ import annotations

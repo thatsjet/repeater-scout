@@ -1,4 +1,4 @@
-"""Listings store (ISC-24): imports the operator's own RepeaterBook Plus Route
+"""Listings store: imports the operator's own RepeaterBook Plus Route
 Search exports into a local SQLite database.
 
 Each route needs two exports of the same Route Search:
@@ -14,7 +14,7 @@ From the repo (the two files can come in either order):
   python3 -m scout.listings import EXPORT.csv GROUP-LIST.csv [--db PATH]
 
 After importing, it checks the listings against every saved route
-(scout/routes.py, ISC-73): how much of each road has a repeater near it, and
+(scout/routes.py): how much of each road has a repeater near it, and
 which stretches have none.
 
 Data courtesy of RepeaterBook.com.

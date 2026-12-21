@@ -1,6 +1,6 @@
 """What Hamlib knows about each radio: the models `rigctl -l` lists, and what
 `rigctl -m N -u` says one of them can do. From that come the radio's profile
-(ISC-64) and the list of what it lacks for tuning a repeater (ISC-83).
+and the list of what it lacks for tuning a repeater.
 
 Hamlib can't set D-STAR call signs, so a radio driven through it is an FM
 radio here, whatever else it does.

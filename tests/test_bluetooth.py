@@ -1,5 +1,5 @@
 """Tests for scout/radio/bluetooth.py: the held link and the CI-V go-between,
-with a socket pair where the radio's Bluetooth link would be (ISC-30, ISC-83)."""
+with a socket pair where the radio's Bluetooth link would be."""
 
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ class GoBetweenTest(unittest.TestCase):
 
         self.assertEqual(linked(scenario), (True, True))
 
-    def test_transmit_frames_are_answered_ng_and_never_forwarded(self):  # ISC-30
+    def test_transmit_frames_are_answered_ng_and_never_forwarded(self):
         blocked = [p for p in TX_FRAMES if not civ_allowed(p)]
         ng = civ.Frame(ME, RADIO, civ.NG).encode()
 

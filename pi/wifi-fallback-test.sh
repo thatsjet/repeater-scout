@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Bench test for the Wi-Fi fallback: ISC-58 (lose every saved network) and
-# ISC-59 (a saved network comes back). It makes the saved networks look out of
-# range by turning their autoconnect off, times the hotspot coming up, holds it
-# HOLD seconds (default 180) so a phone can join, then turns autoconnect back
-# on and times the return. SSH drops for the whole test, so run it detached:
+# Bench test for the Wi-Fi fallback: the hotspot comes up once every saved
+# network is lost, and the Pi rejoins a saved network once one is back. It
+# makes the saved networks look out of range by turning their autoconnect
+# off, times the hotspot coming up, holds it HOLD seconds (default 180) so a
+# phone can join, then turns autoconnect back on and times the return. SSH
+# drops for the whole test, so run it detached:
 #   sudo systemd-run --unit=wifi-test --collect --setenv=HOLD=180 /home/<you>/wifi-fallback-test.sh
 # Result: wifi-fallback-test.log, next to this script.
 # Add "boot" after the script's path to test the hotspot after a reboot instead.
@@ -57,8 +58,8 @@ nmcli con down uuid "$(nmcli -g GENERAL.CON-UUID dev show wlan0)" >/dev/null
 t0=$SECONDS
 until [[ $(active) == "100 (connected) $HOTSPOT" ]] || (( SECONDS - t0 > 120 )); do sleep 1; done
 up=$((SECONDS - t0))
-if (( up <= 60 )); then log "ISC-58 PASS: hotspot up ${up} s after losing the saved networks"
-else log "ISC-58 FAIL: hotspot not up within 60 s (waited ${up} s; wlan0: $(active))"; fi
+if (( up <= 60 )); then log "PASS: hotspot up ${up} s after losing the saved networks"
+else log "FAIL: hotspot not up within 60 s (waited ${up} s; wlan0: $(active))"; fi
 
 log "holding the hotspot ${HOLD} s; join it with a phone now"
 t1=$SECONDS
@@ -74,9 +75,9 @@ log "saved networks back in range"
 t2=$SECONDS
 until [[ $(active) == "100 (connected)"* && $(active) != *" $HOTSPOT" ]] || (( SECONDS - t2 > 330 )); do sleep 2; done
 back=$((SECONDS - t2))
-if (( back <= 300 )); then log "ISC-59 PASS: rejoined a saved network ${back} s after it came back"
+if (( back <= 300 )); then log "PASS: rejoined a saved network ${back} s after it came back"
 else
-  log "ISC-59 FAIL: still not on a saved network after ${back} s (wlan0: $(active)); forcing it"
+  log "FAIL: still not on a saved network after ${back} s (wlan0: $(active)); forcing it"
   nmcli con up uuid "${saved[0]}"
 fi
 log "done; wlan0: $(active | cut -d' ' -f1-2)"

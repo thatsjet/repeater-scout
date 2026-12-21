@@ -1,9 +1,9 @@
-"""Drive-end shutdown (ISC-29, ISC-42).
+"""Drive-end shutdown.
 
 The drive has ended when GPS has shown no movement for 15 minutes, or when a
 radio that was connected this session drops off CI-V. Then a 60 s countdown
 starts, and only the truck moving cancels it. It never starts while GPS
-shows the truck moving faster than 5 mph (ISC-42).
+shows the truck moving faster than 5 mph.
 
 In a garage the GPS fix usually goes away. Time with no fix counts as parked
 only if the last fix showed the truck slower than 5 mph, so losing the sky

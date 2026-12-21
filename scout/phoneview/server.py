@@ -1,16 +1,16 @@
-"""The phone view's web server (ISC-60, ISC-61): the page and its files, the
+"""The phone view's web server: the page and its files, the
 offline map, and GET /api/state, built from whatever ScoutState the daemon
 supplies. scout.phoneview.attach starts it for the daemon.
 
 The hotspot is open, so anyone nearby can reach this server. Every method but
-GET and HEAD gets 405, with two exceptions (ISC-78, scout/pairing.py). POST
+GET and HEAD gets 405, with two exceptions (scout/pairing.py). POST
 /api/pair trades a one-time code from the Pi, in its X-Scout-Code header, for
 the phone's own key. POST /api/tune puts the radio on a repeater picked on the
 map, and only with a paired phone's key in its X-Scout-Key header. Custom
 headers also keep other web pages from sending either, since the browser asks
 first and this server never says yes.
 
-Scout listens and logs the same with no phone connected (ISC-62). Standard
+Scout listens and logs the same with no phone connected. Standard
 library only.
 """
 
@@ -42,9 +42,8 @@ CONTENT_TYPES = {
     ".txt": "text/plain; charset=utf-8",
     "": "text/plain; charset=utf-8",  # LICENSE
 }
-# The page may load nothing from anywhere but the Pi (ISC-60: zero requests
-# leave it). MapLibre starts its worker from a blob: URL; older WebKit checks
-# workers against child-src.
+# The page may load nothing from anywhere but the Pi. MapLibre starts its
+# worker from a blob: URL; older WebKit checks workers against child-src.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; "
        "child-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -53,7 +52,7 @@ _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
     """What GET /api/state returns: the part of a ScoutState the phone view draws."""
     age = state.health.gps_fix_age_s
-    # ISC-61: a fix older than 30 s is no position, never a stale marker.
+    # A fix older than 30 s is no position, never a stale marker.
     no_position = state.position is None or age is None or age > MAX_FIX_AGE_S
     proposal_id = state.proposal.listing_id if state.proposal else None
     pos = state.position
