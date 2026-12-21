@@ -27,7 +27,7 @@ from scout.radio import civ
 from scout.radio.driver import RadioError
 from scout.radio.serial_port import SerialPort
 
-MODES = {b"\x05\x01": "FM", b"\x05\x02": "FM-N", b"\x17\x01": "DV", b"\x02\x01": "AM", b"\x02\x02": "AM-N"}
+MODES = {b"\x05\x01": "FM", b"\x05\x02": "FM-N", b"\x17\x01": "DV"}
 MODE_BYTES = {name: code for code, name in MODES.items()}
 DUPLEX = {0x10: "simplex", 0x11: "DUP-", 0x12: "DUP+"}
 DUPLEX_CODES = {name: code for code, name in DUPLEX.items()}

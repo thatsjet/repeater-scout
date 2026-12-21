@@ -166,7 +166,7 @@ These come from the documents. Each one is to confirm on the bench.
 
 ## What the simulator assumes
 
-`scout/radio/civ_sim.py` follows the Full Manual where the manual says something:
+`tests/civ_sim.py` follows the Full Manual where the manual says something:
 
 - the A and B bands, MAIN, Dualwatch, and the commands in this page
 - receive coverage of 118 to 174 MHz and 375 to 550 MHz (p. 16-2, USA version)

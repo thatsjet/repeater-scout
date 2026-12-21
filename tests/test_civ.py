@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio import civ  # noqa: E402
-from scout.radio.civ_sim import REFUSED, SELECT, WRITE, Band, CivSimulator  # noqa: E402
+from tests.civ_sim import REFUSED, SELECT, WRITE, Band, CivSimulator  # noqa: E402
 from scout.radio.driver import MovedOff, RadioBusy, RadioError, RadioState, TuneRequest  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.id5100 import Cmd, ID5100Driver, dstar_field  # noqa: E402

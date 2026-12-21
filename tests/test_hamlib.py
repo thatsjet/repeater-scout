@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from scout.config import Config, ConfigError  # noqa: E402
 from scout.radio import choose, models  # noqa: E402
-from scout.radio.civ_sim import Band, CivSimulator  # noqa: E402
+from tests.civ_sim import Band, CivSimulator  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402

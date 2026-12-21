@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio import civ, models  # noqa: E402
 from scout.radio.bluetooth import CIV_ALLOWED, CIV_ALLOWED_ALONE, BluetoothLink, civ_allowed  # noqa: E402
-from scout.radio.civ_sim import Band, CivSimulator  # noqa: E402
+from tests.civ_sim import Band, CivSimulator  # noqa: E402
 from scout.radio.driver import TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
 from scout.radio.serial_port import SerialPort  # noqa: E402

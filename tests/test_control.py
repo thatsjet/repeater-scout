@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import Band, RadioState, TuneRequest  # noqa: E402
-from scout.radio.sim import SimulatedRadio  # noqa: E402
+from tests.sim import SimulatedRadio  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402

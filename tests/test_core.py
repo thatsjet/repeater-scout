@@ -20,7 +20,7 @@ from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
 from scout.radio.driver import Band, RadioState  # noqa: E402
 from scout.radio.profile import ID_5100A  # noqa: E402
-from scout.radio.sim import SimulatedRadio  # noqa: E402
+from tests.sim import SimulatedRadio  # noqa: E402
 from scout.state import Mode, Phase  # noqa: E402
 from scout.subband import SubBandController  # noqa: E402
 

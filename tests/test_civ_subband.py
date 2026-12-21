@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.radio.civ_sim import CivSimulator  # noqa: E402
+from tests.civ_sim import CivSimulator  # noqa: E402
 from scout.radio.driver import TuneRequest  # noqa: E402
 from scout.radio.id5100 import ID5100Driver  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
