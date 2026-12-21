@@ -11,10 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
 
 from scout import geo  # noqa: E402
-from scout.simulate import FakeGpsd, Truck, near_carriers, tone_of  # noqa: E402
+from scout.simulate import FakeGpsd, Truck, near_carriers, route_path, tone_of  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -58,7 +57,6 @@ class TruckTest(unittest.TestCase):
         self.assertLess(reports[0]["lat"], reports[2]["lat"])
 
     def test_demo_route_path_runs_north_to_south(self):
-        from demo_drive import route_path
         path = route_path([L(0, 45.0 - i * 0.1, -122.0 + (i % 3) * 0.01) for i in range(30)], every=5)
         self.assertEqual(len(path), 6)
         self.assertEqual(path, sorted(path, key=lambda p: -p[0]))

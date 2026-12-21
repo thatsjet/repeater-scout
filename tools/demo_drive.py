@@ -28,7 +28,6 @@ sys.path.insert(0, str(ROOT))
 from scout import config as config_module  # noqa: E402
 from scout import listings as listings_module  # noqa: E402
 from scout.daemon import Scout  # noqa: E402
-from scout.simulate import route_path  # noqa: E402,F401  (tests import it from here)
 
 
 def free_port() -> int:
@@ -54,17 +53,13 @@ async def main_async(args) -> int:
                   sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1", rtl_tcp_port=rtl_port, dwell_s=0.5),
                   phoneview=replace(cfg.phoneview, enabled=True, port=args.port),
                   paths=replace(cfg.paths, observations_db=str(demo_log)))
-    print(f"Simulated drive at {args.speedup:g}x. Phone view: http://scout.local:{args.port}/  (Ctrl-C to stop)",
+    print(f"Simulated drive at {args.speedup:g}x. Phone view: http://localhost:{args.port}/  (Ctrl-C to stop)",
           flush=True)
     scout = Scout(cfg)
     run = asyncio.create_task(scout.run())
     finished = asyncio.create_task(sim.wait())
     try:
-        started = asyncio.get_running_loop().time()
-        while not run.done() and not finished.done():
-            if args.seconds and asyncio.get_running_loop().time() - started >= args.seconds:
-                break
-            await asyncio.sleep(1.0)
+        await asyncio.wait({run, finished}, timeout=args.seconds or None, return_when=asyncio.FIRST_COMPLETED)
         scout.stop.set()
         await run
     finally:
