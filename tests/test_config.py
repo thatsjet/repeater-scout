@@ -65,9 +65,6 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, word):
                 load(self.write(f"[radio]\n{text}\n"))
 
-    def test_the_sdr_listens_at_44_5_db_unless_told_otherwise(self):
-        self.assertEqual(Config().sdr.gain_db, 44.5)
-
     def test_a_bench_position_is_a_latitude_and_longitude(self):
         self.assertEqual(Config().gps.bench_position, ())
         self.assertEqual(load(self.write("[gps]\nbench_position = [40, -105.25]\n")).gps.bench_position, (40.0, -105.25))

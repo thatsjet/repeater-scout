@@ -9,8 +9,8 @@ it waits until the guards clear:
 - never while the band's squelch is open;
 - never within 10 s after a transmission ends, or during one;
 - never when the radio fails to say whether either is happening: on doubt,
-  do nothing (the "fail quiet and safe" principle). A radio that has no way to
-  say it's transmitting (reports_tx) can't be held to that, and stays tunable;
+  do nothing. A radio that has no way to say it's transmitting (reports_tx)
+  can't be held to that, and stays tunable;
 - never in collect mode, where nothing is sent to a radio.
 
 A radio can read the band's squelch only once that band is selected, in the

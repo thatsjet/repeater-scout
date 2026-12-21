@@ -244,7 +244,7 @@ class StepTest(unittest.TestCase):
         return asyncio.run(core.step(t, Inputs(fix=near_a, tune_ids=[listing_id], radio_state=radio_state,
                                                mode=mode)))
 
-    def test_a_tune_is_judged_on_this_seconds_poll(self):  # review finding 1
+    def test_a_tune_is_judged_on_this_seconds_poll(self):
         core, radio = self.full_core()
         busy = RadioState(True, transmitting=True)
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0)

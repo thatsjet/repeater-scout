@@ -35,8 +35,7 @@ class SdrConfig:
     enabled: bool = True
     rtl_tcp_host: str = "127.0.0.1"
     rtl_tcp_port: int = 1234
-    gain_db: float = 44.5           # NOAA 162.550 rose 11 -> 24 dB over the noise from 20.7 dB; no clipping
-                                    # (2026-12-14). A window that does clip is blinded, not believed.
+    gain_db: float = 44.5           # a window that clips is blinded, not believed
     dwell_s: float = 1.0
     threshold_db: float = 10.0
 

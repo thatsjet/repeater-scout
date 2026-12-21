@@ -106,7 +106,7 @@ class ProposerTest(unittest.TestCase):
         out = p.tick(1, fix(lat=45.6), live)   # A is 44 km behind, out of coverage; B 22 km behind, still in it
         self.assertEqual(out.proposal.listing_id, 2)
 
-    def test_a_curve_doesnt_flip_the_proposal(self):  # review finding 12
+    def test_a_curve_doesnt_flip_the_proposal(self):
         side = L(9, 444_100_000, 45.0, -121.5)                # ~39 km east, outside 70 cm coverage (30 km)
         p = self.proposer([side])
         self.assertEqual(p.tick(0, fix(track=90.0), {9: heard(9)}).proposal.listing_id, 9)
