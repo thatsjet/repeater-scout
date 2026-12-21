@@ -97,7 +97,7 @@ def shown_targets(state: ScoutState, limit: int) -> list[Target]:
 def _target_json(t: Target, proposed: bool, no_position: bool) -> dict:
     return {
         "listing_id": t.listing_id, "output_hz": t.output_hz, "offset": t.offset_sign, "mode": t.mode,
-        "tone": t.tone, "name": t.name, "lat": t.lat, "lon": t.lon,
+        "tone": t.tone, "name": t.name, "callsign": t.callsign, "lat": t.lat, "lon": t.lon,
         "distance_m": None if no_position or t.distance_m is None else round(t.distance_m),
         "last_heard": t.last_heard, "proposed": proposed,
     }

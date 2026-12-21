@@ -122,7 +122,7 @@ def target_for(x, profile: RadioProfile, lv: Liveness, confirmed: bool, distance
     return Target(
         listing_id=x.id, output_hz=x.output_hz, input_hz=x.input_hz, mode=profile.mode_for(x),
         tone=x.tone_up, tone_confirmed=confirmed, name=x.location, lat=x.latitude, lon=x.longitude,
-        distance_m=distance_m, last_heard=lv.last_heard)
+        distance_m=distance_m, last_heard=lv.last_heard, callsign=x.callsign)
 
 
 def _without_tone(t: Target) -> Target:

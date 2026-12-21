@@ -38,6 +38,7 @@ class Target:
     distance_m: float | None         # None with no position
     last_heard: str | None           # date it was last heard, ISO 8601; None if never
     tone_set_unconfirmed: bool = False  # the operator picked it on the phone's map: its listed tone went out unconfirmed
+    callsign: str | None = None      # None when RepeaterBook lists none
 
     @property
     def offset_sign(self) -> str:

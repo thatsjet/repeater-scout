@@ -41,7 +41,8 @@ def target(listing_id, out_mhz, offset_mhz, tone, name, miles, last_heard, mode=
     return Target(
         listing_id=listing_id, output_hz=round(out_mhz * 1e6), input_hz=round((out_mhz + offset_mhz) * 1e6),
         mode=mode, tone=tone, tone_confirmed=False, name=name, lat=lat, lon=lon,
-        distance_m=None if miles is None else miles * geo.METRES_PER_MILE, last_heard=last_heard)
+        distance_m=None if miles is None else miles * geo.METRES_PER_MILE, last_heard=last_heard,
+        callsign=f"KX0T{listing_id}")
 
 
 TARGETS = (
@@ -87,7 +88,7 @@ class ApiJsonTest(unittest.TestCase):
         first, second, third = got["targets"][:3]
         self.assertEqual(first, {
             "listing_id": 11, "output_hz": 147_250_000, "offset": "+", "mode": "FM", "tone": "136.5",
-            "name": "Testville", "lat": TARGETS[0].lat, "lon": TARGETS[0].lon, "distance_m": 19312,
+            "name": "Testville", "callsign": "KX0T11", "lat": TARGETS[0].lat, "lon": TARGETS[0].lon, "distance_m": 19312,
             "last_heard": f"{THIS_YEAR}-01-02", "proposed": True})
         self.assertEqual((second["offset"], second["proposed"]), ("−", False))
         self.assertEqual((third["tone"], third["last_heard"]), ("D023", None))
@@ -574,6 +575,7 @@ class PageRenderTest(unittest.TestCase):
             dom = self.act(f"document.querySelector('{tapped}').click();")
             self.assertNotRegex(dom, r'id="detail" class="detail" hidden')
             self.assertIn(f'class="detail-title">{freq}<', dom)
+            self.assertRegex(dom, rf'class="detail-text">[^<]*KX0T{listing_id}')   # the target's own: nothing is in range
             self.assertEqual(self.asked, [])
             self.act(f"document.querySelector('{tapped}').click(); setTimeout(() => $('tune').click(), 600);")
             self.assertEqual(self.asked, [listing_id])
