@@ -29,7 +29,7 @@ def attach(scout) -> PhoneViewServer | None:
     try:
         server = PhoneViewServer(current, cfg.phoneview.bind, cfg.phoneview.port,
                                  map_path=Path(cfg.paths.map_pmtiles),
-                                 tuner=getattr(scout, "request_tune", None), phones=Phones(Path(cfg.paths.phones)))
+                                 tuner=scout.request_tune, phones=Phones(Path(cfg.paths.phones)))
     except OSError as e:
         log.warning("phone view can't listen on %s:%d (%s); running without it",
                     cfg.phoneview.bind, cfg.phoneview.port, e)

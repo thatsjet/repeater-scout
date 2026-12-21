@@ -147,11 +147,13 @@ class ApiJsonTest(unittest.TestCase):
 
 
 class Served:
-    """A PhoneViewServer on an ephemeral port, serving whatever state holds."""
+    """A PhoneViewServer on an ephemeral port, serving whatever state holds. With no
+    phones given, it has a folder of its own with none paired."""
 
-    def __init__(self, map_path: Path, **tuning):
+    def __init__(self, map_path: Path, **more):
         self.state = proposing()
-        self.server = PhoneViewServer(lambda: self.state, "127.0.0.1", 0, map_path=map_path, **tuning)
+        more.setdefault("phones", Phones(map_path.parent / "phones"))
+        self.server = PhoneViewServer(lambda: self.state, "127.0.0.1", 0, map_path=map_path, **more)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -357,15 +359,15 @@ class TuneTest(unittest.TestCase):
         status, headers, _ = self.served.request("POST", "/api/state", {"X-Scout-Key": self.key}, b"{}")
         self.assertEqual((status, headers.get("allow")), (405, "GET, HEAD"))
 
-    def test_without_phones_the_phone_view_never_pairs_or_tunes(self):
+    def test_without_a_tuner_the_phone_view_never_pairs_or_tunes(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        served = Served(Path(tmp.name) / "map.pmtiles", tuner=lambda listing_id: self.asked.append(listing_id))
+        served = Served(Path(tmp.name) / "map.pmtiles", phones=self.phones)
         self.addCleanup(served.close)
-        for path, header in (("/api/tune", "X-Scout-Key"), ("/api/pair", "X-Scout-Code")):
-            status, _, _ = served.request("POST", path, {header: "123456"}, b'{"listing_id": 11}')
+        code = self.phones.offer("Pixel")
+        for path, header in (("/api/tune", {"X-Scout-Key": self.key}), ("/api/pair", {"X-Scout-Code": code})):
+            status, _, _ = served.request("POST", path, header, b'{"listing_id": 11}')
             self.assertEqual(status, 405, path)
-        self.assertEqual(self.asked, [])
 
 
 class VendoredFilesTest(unittest.TestCase):
@@ -395,7 +397,7 @@ class AttachTest(unittest.TestCase):
         cfg = replace(cfg, phoneview=replace(cfg.phoneview, bind="127.0.0.1", port=port),
                       paths=replace(cfg.paths, map_pmtiles=str(Path(tmp) / "map.pmtiles"),
                                     phones=str(Path(tmp) / "phones")))
-        return SimpleNamespace(cfg=cfg, latest=None)
+        return SimpleNamespace(cfg=cfg, latest=None, request_tune=lambda listing_id: (202, "Tuning."))
 
     def get(self, port: int, path: str) -> tuple[int, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

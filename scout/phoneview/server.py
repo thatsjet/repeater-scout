@@ -50,7 +50,7 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:;
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
 
-def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
+def state_json(state: ScoutState) -> dict:
     """What GET /api/state returns: the part of a ScoutState the phone view draws."""
     age = state.health.gps_fix_age_s
     # A fix older than 30 s is no position, never a stale marker.
@@ -64,7 +64,7 @@ def state_json(state: ScoutState, max_targets: int = MAX_TARGETS) -> dict:
         "no_position": no_position,
         "position": None if pos is None else {"lat": pos.lat, "lon": pos.lon, "track_deg": pos.track_deg},
         "targets": [_target_json(t, t.listing_id == proposal_id, pos)
-                    for t in shown_targets(state, max_targets)],
+                    for t in shown_targets(state)],
         "radio": state.mode.value,
         "band": state.band,
         "sub": _sub_json(state),
@@ -88,12 +88,12 @@ def _sub_json(state: ScoutState) -> dict | None:
             "reason": state.not_yet_reason, "tone": tone}
 
 
-def shown_targets(state: ScoutState, limit: int) -> list[Target]:
-    """The nearest targets ahead, at most `limit` of them, always including the proposal."""
-    shown = list(state.targets_ahead[:limit])
+def shown_targets(state: ScoutState) -> list[Target]:
+    """The nearest targets ahead, at most MAX_TARGETS of them, always including the proposal."""
+    shown = list(state.targets_ahead[:MAX_TARGETS])
     p = state.proposal
     if p is not None and all(t.listing_id != p.listing_id for t in shown):
-        shown = shown[:limit - 1] + [p]
+        shown = shown[:MAX_TARGETS - 1] + [p]
     return shown
 
 
@@ -139,20 +139,19 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
 
 class PhoneViewServer(ThreadingHTTPServer):
     """Serves the phone view. supplier returns the latest ScoutState on each
-    /api/state request, or None before the daemon's first step. Port 0 picks a
-    free port (server_address has it)."""
+    /api/state request, or None before the daemon's first step. With no tuner it
+    pairs and tunes nothing. Port 0 picks a free port (server_address has it)."""
 
     daemon_threads = True
 
     def __init__(self, supplier: Callable[[], ScoutState | None], host: str, port: int, *,
-                 map_path: Path, static_root: Path = STATIC_ROOT, max_targets: int = MAX_TARGETS,
-                 tuner: Callable[[int], tuple[int, str]] | None = None, phones: Phones | None = None):
+                 map_path: Path, phones: Phones, static_root: Path = STATIC_ROOT,
+                 tuner: Callable[[int], tuple[int, str]] | None = None):
         self.supplier = supplier
-        self.tuner = tuner if phones is not None else None   # never tune without phones to check
+        self.tuner = tuner
         self.phones = phones
         self.map_path = map_path
         self.static_root = static_root.resolve()
-        self.max_targets = max_targets
         super().__init__((host, port), _Handler)
 
     def stop(self) -> None:
@@ -251,7 +250,7 @@ class _Handler(BaseHTTPRequestHandler):
             if state is None:  # the daemon hasn't taken its first step
                 self._send_head(HTTPStatus.SERVICE_UNAVAILABLE, {"Content-Length": "0", "Cache-Control": "no-store"})
                 return
-            body = json.dumps(state_json(state, self.server.max_targets), ensure_ascii=False).encode()
+            body = json.dumps(state_json(state), ensure_ascii=False).encode()
             self._send_head(HTTPStatus.OK, {"Content-Type": "application/json; charset=utf-8",
                                             "Content-Length": str(len(body)), "Cache-Control": "no-store"})
             if send_body:
