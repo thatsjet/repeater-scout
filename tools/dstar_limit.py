@@ -23,14 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np  # noqa: E402
 
 from scout import dstar  # noqa: E402
-from scout.sdr import fm_audio, iq_from_u8  # noqa: E402
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8  # noqa: E402
 
 FS = 2_400_000
 CENTER, FREQ = 146_100_000, 146_000_000   # the channel sits 100 kHz off centre, as scout.listen tunes
 NOISE_RMS = 0.25                          # complex noise rms in the 8-bit range, clear of clipping
 PATHS = {
     "fm": lambda iq: (fm_audio(iq, FS, CENTER, FREQ, 16_000), 16_000),
-    "dstar": lambda iq: (dstar.dstar_audio(iq, FS, CENTER, FREQ), dstar.DSTAR_AUDIO_RATE),
+    "dstar": lambda iq: (dstar_audio(iq, FS, CENTER, FREQ), DSTAR_AUDIO_RATE),
 }
 
 

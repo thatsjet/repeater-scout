@@ -47,7 +47,7 @@ from typing import Iterable, Iterator, Sequence, TypeVar
 import numpy as np
 
 from scout.listings import Listing
-from scout.sdr import _lowpass_decimate, fm_audio, iq_from_u8
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8
 
 BIT_RATE = 4800
 DEVIATION_HZ = 1200            # GMSK is MSK shaped: modulation index 0.5, so +-1/4 of the bit rate
@@ -233,30 +233,6 @@ def find_headers(audio, rate: int) -> Iterator[Header]:
 def decode_header(audio, rate: int) -> Header | None:
     """The first header in the audio whose P_FCS checks, or None."""
     return next((h for h in find_headers(audio, rate) if h.crc_ok), None)
-
-
-CHANNEL_CUTOFF_HZ = 4_000
-DSTAR_AUDIO_RATE = BIT_RATE * SPB
-
-
-def dstar_audio(iq, sample_rate: int, center_hz: int, freq_hz: int) -> bytes:
-    """scout.sdr.fm_audio for a D-STAR channel: the same shift, filters and
-    discriminator, then the channel cut to 4 kHz either side before the
-    discriminator, and DSTAR_AUDIO_RATE (48 kHz) out from a 2.4 MS/s capture.
-    Headers decode about 4 dB weaker than through fm_audio's 12.5 kHz
-    channel, but the carrier must be within about 2 kHz of the listed
-    frequency, where fm_audio's channel takes 8 kHz (docs/dstar.md)."""
-    t = np.arange(len(iq), dtype=np.float64) / sample_rate
-    x = iq * np.exp(-2j * np.pi * (freq_hz - center_hz) * t).astype(np.complex64)
-    stage1 = sample_rate // 240_000 or 1                    # to 240 kHz
-    x = _lowpass_decimate(x, sample_rate, 100_000, stage1)
-    rate = sample_rate // stage1
-    stage2 = max(1, rate // DSTAR_AUDIO_RATE)                # to 48 kHz
-    x = _lowpass_decimate(x, rate, 12_500, stage2)
-    x = _lowpass_decimate(x, rate // stage2, CHANNEL_CUTOFF_HZ, 1)
-    audio = np.angle(x[1:] * np.conj(x[:-1]))
-    peak = float(np.max(np.abs(audio))) or 1.0
-    return (np.clip(audio / peak * 0.9, -1, 1) * 32767).astype("<i2").tobytes()
 
 
 def _resample(x, rate: int, out_rate: int):

@@ -53,11 +53,11 @@ def _is_dstar(listing) -> bool:
 
 def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confirmation]:
     """The work, in a worker thread: decoders, whisper and matching."""
-    from scout.sdr import fm_audio
+    from scout.dstar import find_headers, match_dstar
+    from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio
     found: list[Confirmation] = []
     dstar = [x for x in candidates if _is_dstar(x)]
     if dstar:
-        from scout.dstar import DSTAR_AUDIO_RATE, dstar_audio, find_headers, match_dstar
         narrow = dstar_audio(clip.iq, clip.sample_rate, clip.center_hz, clip.freq_hz)
         for header in find_headers(narrow, DSTAR_AUDIO_RATE):
             hit = match_dstar(header, dstar)

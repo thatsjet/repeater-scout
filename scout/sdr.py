@@ -122,21 +122,45 @@ def channel_levels(iq, sample_rate: int, center_hz: int, freqs_hz: Iterable[int]
     return out
 
 
-def fm_audio(iq, sample_rate: int, center_hz: int, freq_hz: int, audio_rate: int = 16_000):
-    """FM-demodulates one channel to 16-bit PCM audio (bytes) for the ID and
-    tone confirmers: shift the channel to 0 Hz, filter and decimate in two
-    stages, discriminate, then filter and decimate to the audio rate."""
+def fm_audio(iq, sample_rate: int, center_hz: int, freq_hz: int, audio_rate: int = 16_000) -> bytes:
+    """FM-demodulates one channel to 16-bit PCM audio for the ID and tone
+    confirmers: the channel at baseband, discriminated, then filtered and
+    decimated to the audio rate."""
+    x, rate = _baseband(iq, sample_rate, center_hz, freq_hz)
+    audio = np.angle(x[1:] * np.conj(x[:-1])).astype(np.float32)
+    stage3 = max(1, rate // audio_rate)                      # to the audio rate
+    return _pcm(_lowpass_decimate(audio, rate, audio_rate * 0.45, stage3))
+
+
+DSTAR_AUDIO_RATE = 48_000     # dstar_audio's rate from a 2.4 MS/s capture, and scout.dstar.find_headers' own
+DSTAR_CUTOFF_HZ = 4_000
+
+
+def dstar_audio(iq, sample_rate: int, center_hz: int, freq_hz: int) -> bytes:
+    """fm_audio for a D-STAR channel: the channel cut to 4 kHz either side
+    before the discriminator, and DSTAR_AUDIO_RATE out. Headers decode about
+    4 dB weaker than through fm_audio's 12.5 kHz channel, but the carrier
+    must be within about 2 kHz of the listed frequency, where fm_audio's
+    channel takes 8 kHz (docs/dstar.md)."""
+    x, rate = _baseband(iq, sample_rate, center_hz, freq_hz)
+    x = _lowpass_decimate(x, rate, DSTAR_CUTOFF_HZ, 1)
+    return _pcm(np.angle(x[1:] * np.conj(x[:-1])))
+
+
+def _baseband(iq, sample_rate: int, center_hz: int, freq_hz: int):
+    """(samples, rate): the channel shifted to 0 Hz, then filtered and
+    decimated in two stages to 48 kHz, 12.5 kHz either side."""
     t = np.arange(len(iq), dtype=np.float64) / sample_rate
     x = iq * np.exp(-2j * np.pi * (freq_hz - center_hz) * t).astype(np.complex64)
     stage1 = sample_rate // 240_000 or 1                    # to 240 kHz
     x = _lowpass_decimate(x, sample_rate, 100_000, stage1)
     rate = sample_rate // stage1
     stage2 = max(1, rate // 48_000)                          # to 48 kHz
-    x = _lowpass_decimate(x, rate, 12_500, stage2)
-    rate //= stage2
-    audio = np.angle(x[1:] * np.conj(x[:-1])).astype(np.float32)
-    stage3 = max(1, rate // audio_rate)                      # to the audio rate
-    audio = _lowpass_decimate(audio, rate, audio_rate * 0.45, stage3)
+    return _lowpass_decimate(x, rate, 12_500, stage2), rate // stage2
+
+
+def _pcm(audio) -> bytes:
+    """Discriminator output as 16-bit PCM, its peak at 90% of full scale."""
     peak = float(np.max(np.abs(audio))) or 1.0
     return (np.clip(audio / peak * 0.9, -1, 1) * 32767).astype("<i2").tobytes()
 

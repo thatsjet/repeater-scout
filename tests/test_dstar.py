@@ -27,7 +27,7 @@ from scout import dstar  # noqa: E402
 from scout.dstar import (FRAME_SYNC, PREAMBLE, Header, crc, decode, decode_header, encode,  # noqa: E402
                          find_headers, make_header, match_dstar)
 from scout.listings import StoredListing  # noqa: E402
-from scout.sdr import fm_audio, iq_from_u8  # noqa: E402
+from scout.sdr import DSTAR_AUDIO_RATE, dstar_audio, fm_audio, iq_from_u8  # noqa: E402
 
 import dstar_limit  # noqa: E402
 
@@ -163,7 +163,7 @@ def transmission(header: Header, rng) -> list[int]:
 
 
 def narrow(raw: bytes) -> bytes:
-    return dstar.dstar_audio(iq_from_u8(raw), dstar_limit.FS, dstar_limit.CENTER, dstar_limit.FREQ)
+    return dstar_audio(iq_from_u8(raw), dstar_limit.FS, dstar_limit.CENTER, dstar_limit.FREQ)
 
 
 class ModemTest(unittest.TestCase):
@@ -176,7 +176,7 @@ class ModemTest(unittest.TestCase):
 
     def test_header_through_dstar_audio(self):
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=12, offset_hz=1_000, rng=self.rng)
-        self.assertEqual(decode_header(narrow(raw), dstar.DSTAR_AUDIO_RATE), HEADER)
+        self.assertEqual(decode_header(narrow(raw), DSTAR_AUDIO_RATE), HEADER)
 
     def test_header_through_fm_audio(self):  # what scout.listen hands its confirmers today
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=18, offset_hz=-3_000, rng=self.rng)
@@ -186,40 +186,40 @@ class ModemTest(unittest.TestCase):
     def test_inverted_discriminator(self):
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=12, offset_hz=500, rng=self.rng)
         audio = -np.frombuffer(narrow(raw), dtype="<i2").astype(float)
-        self.assertEqual(decode_header(audio, dstar.DSTAR_AUDIO_RATE), HEADER)
+        self.assertEqual(decode_header(audio, DSTAR_AUDIO_RATE), HEADER)
 
     def test_transmitter_clock_off_by_200_ppm(self):
         raw = dstar_limit.capture(transmission(HEADER, self.rng), ebn0_db=12, offset_hz=500, rng=self.rng,
                                   clock_ppm=200)
-        self.assertEqual(decode_header(narrow(raw), dstar.DSTAR_AUDIO_RATE), HEADER)
+        self.assertEqual(decode_header(narrow(raw), DSTAR_AUDIO_RATE), HEADER)
 
     def test_two_transmissions_in_one_listen(self):
         other = make_header(rpt1="KX0XYZ B", rpt2="KX0XYZ G", my="KX0YYY")
         bits = transmission(other, self.rng) + [0] * 2400 + transmission(HEADER, self.rng)
         raw = dstar_limit.capture(bits, ebn0_db=14, offset_hz=500, rng=self.rng)
-        heard = [h for h in find_headers(narrow(raw), dstar.DSTAR_AUDIO_RATE) if h.crc_ok]
+        heard = [h for h in find_headers(narrow(raw), DSTAR_AUDIO_RATE) if h.crc_ok]
         self.assertEqual(heard, [other, HEADER])
 
     def test_corrupted_header_is_heard_but_rejected(self):
         bad = replace(HEADER, fcs=HEADER.fcs ^ 0x0101)
         raw = dstar_limit.capture(transmission(bad, self.rng), ebn0_db=14, offset_hz=500, rng=self.rng)
         audio = narrow(raw)
-        self.assertIsNone(decode_header(audio, dstar.DSTAR_AUDIO_RATE))
-        self.assertIn(bad, list(find_headers(audio, dstar.DSTAR_AUDIO_RATE)))
+        self.assertIsNone(decode_header(audio, DSTAR_AUDIO_RATE))
+        self.assertIn(bad, list(find_headers(audio, DSTAR_AUDIO_RATE)))
 
     def test_noise_alone_gives_no_header(self):
         silent = dstar_limit.capture([0] * 9600, ebn0_db=-200, offset_hz=0, rng=self.rng)   # two seconds
-        self.assertIsNone(decode_header(narrow(silent), dstar.DSTAR_AUDIO_RATE))
+        self.assertIsNone(decode_header(narrow(silent), DSTAR_AUDIO_RATE))
 
     def test_audio_too_short_for_a_header(self):
         self.assertIsNone(decode_header(b"", 16_000))
         raw = dstar_limit.capture(transmission(HEADER, self.rng)[:400], ebn0_db=20, offset_hz=0, rng=self.rng)
-        self.assertIsNone(decode_header(narrow(raw)[:4000], dstar.DSTAR_AUDIO_RATE))
+        self.assertIsNone(decode_header(narrow(raw)[:4000], DSTAR_AUDIO_RATE))
 
     def test_joining_mid_transmission_gives_no_header(self):
         voice = list(self.rng.integers(0, 2, 9600))       # two seconds of frames, no header
         raw = dstar_limit.capture(voice, ebn0_db=14, offset_hz=500, rng=self.rng)
-        self.assertIsNone(decode_header(narrow(raw), dstar.DSTAR_AUDIO_RATE))
+        self.assertIsNone(decode_header(narrow(raw), DSTAR_AUDIO_RATE))
 
 
 if __name__ == "__main__":
