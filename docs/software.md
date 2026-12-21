@@ -9,7 +9,7 @@ Once a second, the daemon gathers what its edges collected and hands it to the c
 | Edge | Module | What it brings in |
 |------|--------|-------------------|
 | GPS | `scout/position.py` | The latest fix from gpsd. A fix older than 30 s counts as no position. |
-| Radio | `scout/supervisor.py`, `scout/radio/` | Collect mode without a radio, full mode when one answers. The ID-5100A's driver is `scout/radio/id5100.py` ([civ.md](civ.md)). Every other radio goes through Hamlib with `scout/radio/hamlib.py` ([radios.md](radios.md)). |
+| Radio | `scout/supervisor.py`, `scout/radio/` | Collect mode without a radio, full mode when one answers. Every radio goes through Hamlib with `scout/radio/hamlib.py` ([radios.md](radios.md)). |
 | SDR | `scout/sdr.py`, `scout/listen.py` | Which listings' outputs carry a signal, how long the SDR listened to each, whether it was blinded, and a closer listen to carriers that need confirming. |
 | ID and tone | `scout/confirm.py`, `scout/idconfirm/`, `scout/dstar.py` | CTCSS tones, CW and voice IDs, and D-STAR headers, matched to listings ([dstar.md](dstar.md)). |
 | Phone view | `scout/phoneview/` | A web page over the hotspot, with an offline map. A paired phone can tune the radio from it ([phoneview.md](phoneview.md)). |

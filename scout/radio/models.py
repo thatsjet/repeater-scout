@@ -98,16 +98,15 @@ class Capabilities:
 
     @property
     def fm_or_fm_narrow(self) -> bool:
-        """Whether this is one of Icom's FM radios (IC-2730, ID-4100, ID-31,
-        ID-51, ID-52), which have two FM settings, FM and FM-N, and no filters
-        to choose. Their two passbands set them apart."""
+        """Whether this is one of Icom's FM radios, which have two FM settings,
+        FM and FM-N, and no filters to choose. Their two passbands set them apart."""
         return self.speaks_civ and "FMN" not in self.modes and (self.fm_normal_hz, self.fm_narrow_hz) == (12_000, 6_000)
 
     @property
     def one_band(self) -> bool:
-        """Whether the radio has one receiver, so there are no A
-        and B to choose from. Hamlib doesn't say, so this is worked out from its 4.7.2 list.
-        Main and Sub are always two receivers. A and B are two on Kenwood's
+        """Whether the radio has one receiver, so there are no Main
+        and Sub to choose from. Hamlib doesn't say, so this is worked out from its 4.7.2 list.
+        Main and Sub are always two receivers. VFOA and VFOB are two on Kenwood's
         dual-band mobiles and handhelds, and two settings of one receiver on
         an Icom or on a radio that also covers HF."""
         if not self.can("set VFO"):

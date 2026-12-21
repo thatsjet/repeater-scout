@@ -37,13 +37,8 @@ A radio is optional. Without one, Repeater Scout still finds and logs repeaters,
 | Radio | What to buy | About | Link | Tested |
 |-------|-------------|-------|------|--------|
 | No radio | Nothing | | | Yes |
-| Icom ID-52A PLUS, over Bluetooth | Nothing: the radio has Bluetooth | | | Yes |
-| Icom ID-5100A, over CI-V | A USB CI-V cable, CT-17 compatible, such as the NEWASHAN | $20 | [B0BGMG7HMV](https://www.amazon.com/dp/B0BGMG7HMV) | No |
-| | Or the Valley Enterprises FTDI cable, which is reliable on Linux but doesn't name the ID-5100 | $30 | [B004L0T4UM](https://www.amazon.com/dp/B004L0T4UM) | No |
-| | A solderable 3.5 mm stereo (TRS) plug | $5 | Any | No |
-| Another radio that Hamlib can tune | The radio's own computer cable | Varies | [radios.md](radios.md) | No |
-
-The ID-5100A's SP2 jack carries CI-V on the plug's ring, not its tip, so a CT-17 cable's mono plug doesn't work there as is. [Build guide step 6](build-guide.md#icom-id-5100a) rewires it. The ID-5100A has its own driver, tested against a simulator built from Icom's manual but not yet on a real radio.
+| A radio Hamlib can tune, by cable | The radio's own computer cable | Varies | [radios.md](radios.md) | [Tested with](radios.md#tested-with) |
+| An Icom that carries CI-V over Bluetooth | Nothing: the radio has Bluetooth | | | [Tested with](radios.md#tested-with) |
 
 ## Optional
 
@@ -61,5 +56,4 @@ Use a good short extension for the SDR. In this build, an SDR failed to start on
 - A computer with a web browser and SSH.
 - A multimeter.
 - A crimper and insulated butt splices, or a soldering iron and heat-shrink, for the 12 V leads.
-- For an ID-5100A, a soldering iron for the stereo plug.
 - Velcro and zip ties for the install, and a strap for a power station.

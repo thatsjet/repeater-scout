@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds Hamlib 4.7.2 for radios that have no driver of their own in Repeater
-# Scout (docs/radios.md). Debian 13 ships 4.6.2, which doesn't know the ID-52.
+# Builds Hamlib 4.7.2, which Repeater Scout tunes radios through
+# (docs/radios.md). Debian 13 ships 4.6.2, which doesn't know some newer radios.
 # It goes into ~/hamlib/4.7.2, where Scout looks first, and touches nothing
 # else on the system. Safe to run again: it does nothing once that's in place.
 #

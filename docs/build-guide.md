@@ -185,35 +185,11 @@ Repeater Scout confirms a repeater by its Morse ID, its tone or its D-STAR heade
 
 Skip this step if you have no radio. Repeater Scout then runs in collect mode. It finds and logs repeaters, and the phone shows each one's frequency, offset and tone so you tune by hand.
 
-**Your callsign.** Repeater Scout has no callsign setting, because it never transmits. You identify when you transmit, as always. For D-STAR, set your callsign (MY) in the radio once. When Repeater Scout tunes a D-STAR repeater, it sets UR to `CQCQCQ`, RPT1 to the repeater and RPT2 to its gateway, from your listings. It never changes MY.
+**Your callsign.** Repeater Scout has no callsign setting, because it never transmits. You identify when you transmit, as always.
 
-The radio settings go in `~/.config/repeater-scout/config.toml`. Open it with `nano ~/.config/repeater-scout/config.toml`. Every setting in it is commented out and shows its default. Remove the `#` from a line to change it. Then pick your radio below.
+Repeater Scout tunes a radio through [Hamlib](https://hamlib.github.io), a library that can control a few hundred radios, by the radio's model name alone. Hamlib can't set D-STAR routing, so Repeater Scout tunes FM repeaters only. [Connecting your radio](radios.md#tested-with) lists the radios it has been tried with.
 
-### Icom ID-5100A
-
-Repeater Scout's own driver talks to the ID-5100A over CI-V, Icom's control protocol, on the radio's SP2 jack. It tunes FM and D-STAR repeaters. The driver is tested against a simulator built from Icom's manual, but not yet on a real radio. [civ.md](civ.md) has every command it sends.
-
-SP2's ring carries CI-V data, its sleeve is ground, and its tip carries speaker audio. A CT-17-style cable ends in a mono plug, which doesn't work there. Don't use a mono-to-stereo adapter. Most of them join tip and ring, which puts speaker audio on the CI-V line.
-
-1. Cut the cable's plug off and solder on a 3.5 mm stereo plug. The cable's data wire goes to the ring and its ground to the sleeve. Leave the tip unconnected. The ground wire is the one with continuity to the USB plug's metal shell.
-2. Check the wiring against the manual's page on the remote (CI-V) jack before you plug it in.
-3. In the radio's menu, leave CI-V at its defaults: address 8Ch, baud rate Auto, and CI-V Transceive OFF. The radio needs firmware Release E3 or later.
-4. Plug the cable into SP2 and into a blue USB 3 port on the Pi. Find its path with `ls -l /dev/serial/by-id/`.
-5. Set the radio in the config:
-
-	```toml
-	[radio]
-	model = "id-5100a"
-	device = "/dev/serial/by-id/usb-..."
-	```
-
-If plugging the cable into SP2 moves the Sub band's audio there, find the radio's speaker-output setting.
-
-### Icom ID-52A PLUS over Bluetooth
-
-This radio is tested. It goes through Hamlib, a library that can control a few hundred radios. Hamlib can't set D-STAR routing, so Repeater Scout offers it FM repeaters only.
-
-1. Build Hamlib 4.7.2. Debian's own copy is too old for this radio. It takes several minutes.
+1. Build Hamlib 4.7.2. Debian's own copy is too old for the newest radios. It takes several minutes.
 
 	```bash
 	sudo apt install -y build-essential curl
@@ -221,34 +197,17 @@ This radio is tested. It goes through Hamlib, a library that can control a few h
 	./hamlib-setup.sh
 	```
 
-2. On the radio, turn Bluetooth on: **MENU > SET > Bluetooth Set > Bluetooth**, then **ON**. Then put it in pairing mode: **Bluetooth Set > <<Pairing Reception>>**.
-3. On the Pi, find the radio and pair with it. Both ends show a code. Choose **CONFIRM** on the radio, and answer `yes` on the Pi.
-
-	```text
-	$ bluetoothctl
-	[bluetooth]# agent DisplayYesNo
-	[bluetooth]# default-agent
-	[bluetooth]# scan bredr
-	[NEW] Device AA:BB:CC:DD:EE:FF ICOM BT(ID-52)
-	[bluetooth]# scan off
-	[bluetooth]# pair AA:BB:CC:DD:EE:FF
-	[bluetooth]# trust AA:BB:CC:DD:EE:FF
-	[bluetooth]# quit
-	```
-
-4. Set the radio in the config, with your radio's address:
+2. Find your radio's name in Hamlib's list, as [Connecting your radio](radios.md#set-it-up) shows.
+3. Connect the radio by its computer cable, and find the cable's path with `ls -l /dev/serial/by-id/`. An Icom radio that carries CI-V over Bluetooth can pair instead, as [Connecting your radio](radios.md#over-bluetooth) shows.
+4. Set the radio in `~/.config/repeater-scout/config.toml`. Open it with `nano ~/.config/repeater-scout/config.toml`. Every setting in it is commented out and shows its default. Remove the `#` from a line to change it.
 
 	```toml
 	[radio]
-	model = "ID-52A/E PLUS"
-	device = "bluetooth:AA:BB:CC:DD:EE:FF"
+	model = "the name from rigctl -l"
+	device = "/dev/serial/by-id/usb-..."
 	```
 
-[radios.md](radios.md#the-id-52a-plus-over-bluetooth) says what to expect from the Bluetooth link.
-
-### Any other radio
-
-Other radios go through Hamlib by model name alone, and none has been tested. Build Hamlib as in step 1 of the ID-52A PLUS section above. Then follow [Connecting your radio](radios.md#set-it-up) to find your radio's model name and set it in the config. That page also lists what works on which radio.
+	Over Bluetooth, `device` is `"bluetooth:AA:BB:CC:DD:EE:FF"`, with your radio's address.
 
 ### Choose the band Repeater Scout tunes
 
@@ -261,7 +220,7 @@ sudo systemctl restart repeater-scout
 journalctl -u repeater-scout -f
 ```
 
-It worked if the log shows no error about the radio. A Hamlib radio's log names the radio when it connects, and names anything it can't do. A wrong model name stops the service with a message that lists close matches. Step 8 shows the radio on the phone.
+It worked if the log shows no error about the radio. The log names the radio when it connects, and names anything it can't do. A wrong model name stops the service with a message that lists close matches. Step 8 shows the radio on the phone.
 
 ## 7. Load your route and repeaters
 

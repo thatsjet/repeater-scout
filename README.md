@@ -16,7 +16,7 @@ Repeater directories go stale. Repeaters go silent, change their tone or move. R
 - It listens on 2 m and 70 cm with an RTL-SDR, a USB receiver with its own antenna on the roof.
 - It logs every repeater you pass as heard or silent, with its GPS position. Each trip adds to every listing's record.
 - It shows the repeaters ahead on your phone, over the Pi's own Wi-Fi hotspot. It needs no internet.
-- When you tap a repeater and press **Tune**, it sets your radio's frequency, offset and tone, or a D-STAR repeater's routing.
+- When you tap a repeater and press **Tune**, it sets your radio's frequency, offset and tone.
 
 A radio is optional. With only the SDR and GPS, Repeater Scout still finds and logs repeaters, and you tune by hand.
 
@@ -60,11 +60,9 @@ The [build guide](docs/build-guide.md) goes from parts to your first drive:
 
 ## Radios
 
-- **Icom ID-52A PLUS** over Bluetooth, FM repeaters: tested.
-- **Icom ID-5100A** over a CI-V cable, FM and D-STAR: its own driver, tested against a simulator built from Icom's manual but not yet on a real radio.
-- **Other radios** that [Hamlib](https://hamlib.github.io) can tune, named in the config, FM repeaters: untested.
+Repeater Scout tunes FM repeaters on any radio [Hamlib](https://hamlib.github.io) can tune, named in the config, by its computer cable or, for an Icom that carries CI-V over Bluetooth, by Bluetooth. [Connecting your radio](docs/radios.md) says how, and lists the radios it has been tried with.
 
-Repeater Scout has no callsign setting, because it never transmits. Set your callsign in your radio. [Connecting your radio](docs/radios.md) lists what works on which radio.
+Repeater Scout has no callsign setting, because it never transmits. Set your callsign in your radio.
 
 ## Repeater data
 
@@ -76,11 +74,11 @@ Repeater listings: data courtesy of [RepeaterBook.com](https://www.repeaterbook.
 
 - [The phone view](docs/phoneview.md): the page, pairing, and what pairing doesn't protect.
 - [The software](docs/software.md): how it fits together, for developers.
-- [ID-5100A CI-V reference](docs/civ.md) and the [D-STAR header decoder](docs/dstar.md).
+- [The D-STAR header decoder](docs/dstar.md).
 
 ## Status
 
-Repeater Scout runs on the bench and on simulated drives, and it has tuned an ID-52A PLUS from a phone. It hasn't been on a long drive yet. It was inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/2126860555306598897), a phone, an SDR and an IC-705 working through a 630-mile trip.
+Repeater Scout runs on the bench and on simulated drives, and it has tuned a radio from a phone. It hasn't been on a long drive yet. It was inspired by [AE4JC's VHF travel project](https://x.com/AE4JC/status/2126860555306598897), a phone, an SDR and a radio working through a 630-mile trip.
 
 ## License
 

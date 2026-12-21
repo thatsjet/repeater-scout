@@ -88,9 +88,9 @@ def set_func(func: Func, on: bool) -> Setting:
 
 def mode_setting(mode: str, radio: Capabilities) -> Setting:
     """FM or narrow FM. Hamlib has a mode of its own for narrow FM on some
-    radios (TM-V71) and a narrower FM passband on others.
+    radios and a narrower FM passband on others.
 
-    On Icom's FM radios (ID-52) it turns the passband into a number: above
+    On Icom's FM radios it turns the passband into a number: above
     normal is 1, the radio's FM; normal is 2, its FM-N; and below normal is 3,
     which the radio doesn't have. It can't tell 1 from 2 when reading, so there
     and on every other CI-V radio only "FM" is checked, not how wide."""
