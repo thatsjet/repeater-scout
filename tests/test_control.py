@@ -11,13 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.driveend import DriveEnd  # noqa: E402
 from scout.position import Fix  # noqa: E402
+from scout.listings import Ctcss  # noqa: E402
 from scout.radio.driver import Band, RadioState, TuneRequest  # noqa: E402
 from tests.sim import SimulatedRadio  # noqa: E402
 from scout.state import Mode  # noqa: E402
 from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 
-REQ = TuneRequest(147_250_000, 147_850_000, "FM", ctcss_hz=136.5, label="147.250+ Testville")
+REQ = TuneRequest(147_250_000, 147_850_000, "FM", Ctcss(136.5), "147.250+ Testville")
 QUIET = RadioState(True, transmitting=False)
 
 

@@ -36,7 +36,8 @@ ELSEWHERE = listing(4, "KX0AAA", "100.0", output_hz=146_940_000)
 
 def written_tone(match):
     """The CTCSS tone a tune request for the match would write, if any."""
-    return tune_request(match.listing, ANY_FM, match.tone_ok).ctcss_hz
+    tone = tune_request(match.listing, ANY_FM, match.tone_ok).tone
+    return tone.hz if tone else None
 
 
 class MatchTest(unittest.TestCase):

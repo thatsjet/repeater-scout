@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 from scout.config import Config, ConfigError  # noqa: E402
 from scout.radio import choose, models  # noqa: E402
 from tests.civ_sim import Band, CivSimulator  # noqa: E402
+from scout.listings import Ctcss, Dcs  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.driver import MovedOff, NoReply, RadioBusy, RadioError, TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
@@ -35,11 +36,11 @@ from scout.subband import Outcome, SubBandController  # noqa: E402
 from scout.supervisor import ModeSupervisor  # noqa: E402
 from tests.fake_rigctld import FIXTURES, band, radio, save  # noqa: E402
 
-FM_TONE = TuneRequest(147_320_000, 147_920_000, "FM", ctcss_hz=100.0, label="147.320+ Testville")
-NARROW = TuneRequest(444_500_000, 449_500_000, "FM-N", ctcss_hz=136.5)
-MINUS = TuneRequest(146_940_000, 146_340_000, "FM", ctcss_hz=103.5)
+FM_TONE = TuneRequest(147_320_000, 147_920_000, "FM", Ctcss(100.0), "147.320+ Testville")
+NARROW = TuneRequest(444_500_000, 449_500_000, "FM-N", Ctcss(136.5))
+MINUS = TuneRequest(146_940_000, 146_340_000, "FM", Ctcss(103.5))
 NO_TONE = TuneRequest(146_960_000, 146_960_000, "FM")
-DCS = TuneRequest(444_500_000, 449_500_000, "FM", dcs_code="023")
+DCS = TuneRequest(444_500_000, 449_500_000, "FM", Dcs("023"))
 EVERY_KIND = (FM_TONE, NARROW, MINUS, NO_TONE, DCS)
 
 CALLING = band(146_520_000)
@@ -369,7 +370,7 @@ class RefusalTest(unittest.TestCase):
 
     def test_a_tone_the_radio_cant_send_is_refused_before_anything_is_written(self):
         for number, request, words in ((TM_V71, DCS, "DCS 023"),
-                                       (TM_V71, replace(FM_TONE, ctcss_hz=159.8), "159.8"),
+                                       (TM_V71, replace(FM_TONE, tone=Ctcss(159.8)), "159.8"),
                                        (ID_52, DCS, "DCS")):
             names = ("VFOA", "VFOB") if number == TM_V71 else ("Main", "Sub")
             bench = Bench(self, radio(CALLING, band(446_000_000), names=names, reports_band=number == TM_V71,

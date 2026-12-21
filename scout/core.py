@@ -71,7 +71,7 @@ class ScoutCore:
         self.times_heard = TimesHeard(listings, coverage_m)
         self.times_heard.refresh(log.path)
         self.confirmed_now: set[int] = set()
-        self.tone_blocked: set[int] = set()
+        self._tone_blocked: set[int] = set()
         self._mode = Mode.COLLECT
         self._live_at = now
         self._last_heard: dict[int, float] = {}
@@ -99,7 +99,7 @@ class ScoutCore:
                 self.log.record_confirmation(c.listing_id, c.method, c.value, mode, stamp)
                 confirmed_ids.add(c.listing_id)
                 if not c.tone_ok:
-                    self.tone_blocked.add(c.listing_id)   # its output's tone disagreed with the listing
+                    self._tone_blocked.add(c.listing_id)   # its output's tone disagreed with the listing
         self.confirmed_now |= confirmed_ids
 
         transmitting = inp.mode is Mode.FULL and bool(inp.radio_state.transmitting)
@@ -170,15 +170,14 @@ class ScoutCore:
         if listing is None or inp.mode is not Mode.FULL or self.profile.mode_for(listing) is None:
             return                                   # collect mode sends nothing
         lv = self.live.get(listing_id, NO_EVIDENCE)
-        tone_ok = listing_id not in self.tone_blocked
+        tone_ok = listing_id not in self._tone_blocked
         distance = None if inp.fix is None else geo.distance_m(inp.fix.lat, inp.fix.lon,
                                                                listing.latitude, listing.longitude)
         target = target_for(listing, self.profile, lv, distance)
         request = tune_request(listing, self.profile, send_tone=tone_ok,
                                label=f"{listing.output_hz / 1e6:.3f}{target.offset_sign} {listing.location}")
-        sent = request.ctcss_hz is not None or request.dcs_code is not None
         confirmed = listing_id in self.confirmed_now or lv.confirmed
-        tone = "confirmed" if sent and confirmed else "unconfirmed" if sent else "none"
+        tone = "none" if request.tone is None else "confirmed" if confirmed else "unconfirmed"
         self._pending, self._pending_since = Tune(target, None, tone), now
         self.subband.queue(request)
 

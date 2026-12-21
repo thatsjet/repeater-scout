@@ -18,6 +18,7 @@ import os
 from dataclasses import dataclass
 from enum import Enum
 
+from scout.listings import Ctcss, Dcs
 from scout.radio.bands import FixedBand
 from scout.radio.bluetooth import BluetoothLink
 from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, Rejected, TuneRequest
@@ -122,18 +123,19 @@ def plan(request: TuneRequest, radio: Capabilities) -> tuple[tuple[Setting, ...]
                 Setting(Command.SET_SHIFT, (shift,), SHIFT, (shift,))]
     if offset:
         settings.append(Setting(Command.SET_OFFSET, (abs(offset),), OFFSET, (str(abs(offset)),)))
-    if request.dcs_code is not None:
-        code = int(request.dcs_code)
-        if not radio.sends_dcs or code not in radio.dcs_codes:
-            raise RadioError(f"Hamlib can't send DCS {request.dcs_code} on the {radio.name}, so it isn't tuned")
-        settings += [set_func(Func.TONE, False), Setting(Command.SET_DCS, (code,), DCS, (str(code),))]
-        return tuple(settings), set_func(Func.DCS, True)
-    if request.ctcss_hz is None:
-        return tuple(settings), set_func(Func.TONE, False)
-    tenths = round(request.ctcss_hz * 10)
-    if tenths not in radio.ctcss_tenths:
-        raise RadioError(f"the {radio.name} has no {request.ctcss_hz} Hz tone, so it isn't tuned")
-    return (*settings, Setting(Command.SET_CTCSS, (tenths,), CTCSS, (str(tenths),))), set_func(Func.TONE, True)
+    match request.tone:
+        case Dcs(text):
+            code = int(text)
+            if not radio.sends_dcs or code not in radio.dcs_codes:
+                raise RadioError(f"Hamlib can't send DCS {text} on the {radio.name}, so it isn't tuned")
+            settings += [set_func(Func.TONE, False), Setting(Command.SET_DCS, (code,), DCS, (str(code),))]
+            return tuple(settings), set_func(Func.DCS, True)
+        case Ctcss(hz):
+            tenths = round(hz * 10)
+            if tenths not in radio.ctcss_tenths:
+                raise RadioError(f"the {radio.name} has no {hz} Hz tone, so it isn't tuned")
+            return (*settings, Setting(Command.SET_CTCSS, (tenths,), CTCSS, (str(tenths),))), set_func(Func.TONE, True)
+    return tuple(settings), set_func(Func.TONE, False)
 
 
 class HamlibDriver(FixedBand[Read, tuple[tuple[Setting, ...], Setting]]):

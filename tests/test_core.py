@@ -19,6 +19,7 @@ from scout.confirm import Confirmation  # noqa: E402
 from scout.core import Inputs, ScoutCore  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Fix  # noqa: E402
+from scout.listings import Ctcss, Dcs  # noqa: E402
 from scout.radio.driver import Band, RadioState  # noqa: E402
 from scout.radio.profile import ANY_FM  # noqa: E402
 from tests.sim import SimulatedRadio  # noqa: E402
@@ -132,7 +133,7 @@ class ReplayTest(unittest.TestCase):
     def test_a_tune_reaches_the_radio_only_in_full_mode(self):
         self.assertEqual([c for c, _ in self.full.radio.commands], ["tune"])
         request = self.full.radio.commands[0][1]
-        self.assertEqual((request.output_hz, request.ctcss_hz), (147_250_000, 100.0))
+        self.assertEqual((request.output_hz, request.tone), (147_250_000, Ctcss(100.0)))
         self.assertTrue(any(tuned(o.state) for o in self.full.outputs))
         self.assertFalse(any(o.state.tune for o in self.collect.outputs))
 
@@ -255,7 +256,7 @@ class StepTest(unittest.TestCase):
         core, radio = self.full_core()
         out = self.pick(core, B.id)
         [(what, request)] = radio.commands
-        self.assertEqual((what, request.output_hz, request.dcs_code), ("tune", B.output_hz, "023"))
+        self.assertEqual((what, request.output_hz, request.tone), ("tune", B.output_hz, Dcs("023")))
         self.assertEqual(out.state.tune, Tune(out.state.tune.target, None, "unconfirmed"))
         self.assertEqual(out.state.tune.target.listing_id, B.id)
 
@@ -311,10 +312,13 @@ class StepTest(unittest.TestCase):
 
     def test_a_phone_pick_never_writes_a_tone_a_decoded_tone_disagreed_with(self):
         core, radio = self.full_core()
-        core.tone_blocked.add(B.id)
-        out = self.pick(core, B.id)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0)
+        disputed = Confirmation(B.id, "cw", "KX0BBB", tone_ok=False)    # its ID matched, but not its tone
+        asyncio.run(core.step(0.0, Inputs(fix=near_a, confirmations=[disputed], radio_state=QUIET_RADIO,
+                                          mode=Mode.FULL)))
+        out = self.pick(core, B.id, t=1.0)
         [(_, request)] = radio.commands
-        self.assertEqual((request.dcs_code, request.ctcss_hz), (None, None))
+        self.assertIsNone(request.tone)
         self.assertEqual(out.state.tune.tone, "none")
 
 

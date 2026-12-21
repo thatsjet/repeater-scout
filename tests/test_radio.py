@@ -10,7 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.radio.driver import TuneRequest, tune_request  # noqa: E402
+from scout.listings import Ctcss, Dcs  # noqa: E402
+from scout.radio.driver import tune_request  # noqa: E402
 from scout.radio.profile import ANY_FM, RadioProfile, modes_of  # noqa: E402
 
 
@@ -63,30 +64,26 @@ class ProfileTest(unittest.TestCase):
 class TuneRequestTest(unittest.TestCase):
     def test_a_confirmed_ctcss_listing(self):
         req = tune_request(FM, ANY_FM, send_tone=True)
-        self.assertEqual((req.mode, req.ctcss_hz, req.dcs_code, req.offset_hz), ("FM", 136.5, None, 600_000))
+        self.assertEqual((req.mode, req.tone, req.offset_hz), ("FM", Ctcss(136.5), 600_000))
 
     def test_without_send_tone_it_carries_no_tone(self):
         for listing in (FM, DCS, NARROW):
             req = tune_request(listing, ANY_FM, send_tone=False)
-            self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
+            self.assertIsNone(req.tone)
 
     def test_dcs_and_narrow(self):
-        self.assertEqual(tune_request(DCS, ANY_FM, True).dcs_code, "023")
+        self.assertEqual(tune_request(DCS, ANY_FM, True).tone, Dcs("023"))
         req = tune_request(NARROW, ANY_FM, True)
-        self.assertEqual((req.mode, req.ctcss_hz, req.offset_hz), ("FM-N", 100.0, -600_000))
+        self.assertEqual((req.mode, req.tone, req.offset_hz), ("FM-N", Ctcss(100.0), -600_000))
 
     def test_unusable_listing_is_refused(self):
         for listing in (DMR, DSTAR):
             with self.assertRaises(ValueError):
                 tune_request(listing, ANY_FM, True)
 
-    def test_a_request_cannot_hold_two_tones(self):
-        with self.assertRaises(ValueError):
-            TuneRequest(1, 1, "FM", ctcss_hz=100.0, dcs_code="023")
-
     def test_an_odd_tone_text_sends_no_tone(self):
         req = tune_request(L(147_000_000, 147_600_000, tone_up="CC1"), ANY_FM, True)
-        self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
+        self.assertIsNone(req.tone)
 
 
 if __name__ == "__main__":

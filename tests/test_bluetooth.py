@@ -16,6 +16,7 @@ from scout.radio import models  # noqa: E402
 from scout.radio.bluetooth import (CIV_ALLOWED, CIV_ALLOWED_ALONE, NG, BluetoothLink, Frame, civ_allowed,  # noqa: E402
                                    decode)
 from tests.civ_sim import Band, CivSimulator, freq_bytes  # noqa: E402
+from scout.listings import Ctcss  # noqa: E402
 from scout.radio.driver import TuneRequest  # noqa: E402
 from scout.radio.hamlib import HamlibDriver  # noqa: E402
 from tests.serial_port import SerialPort  # noqa: E402
@@ -226,7 +227,7 @@ class RealHamlibOverTheLinkTest(unittest.TestCase):
     """The whole path but the air: driver, real rigctld, go-between, and a simulated Icom."""
 
     def test_a_tune_a_lost_link_and_the_tune_after_it(self):
-        request = TuneRequest(147_320_000, 147_920_000, "FM", ctcss_hz=100.0)
+        request = TuneRequest(147_320_000, 147_920_000, "FM", Ctcss(100.0))
 
         async def go():
             async with CivSimulator(address=RADIO, echo=False,

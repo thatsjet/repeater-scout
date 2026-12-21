@@ -33,18 +33,13 @@ class TuneRequest:
     output_hz: int
     input_hz: int
     mode: str                        # FM or FM-N
-    ctcss_hz: float | None = None    # tone to send (TONE mode); None sends no CTCSS
-    dcs_code: str | None = None      # DCS code to send, such as "023"
+    tone: Ctcss | Dcs | None = None  # what to send: a CTCSS tone, a DCS code, or none
     label: str = ""                  # for logs: "147.250+ Grants Pass"
 
     @property
     def offset_hz(self) -> int:
         """Input minus output: negative for a minus offset, 0 for simplex."""
         return self.input_hz - self.output_hz
-
-    def __post_init__(self) -> None:
-        if self.ctcss_hz is not None and self.dcs_code is not None:
-            raise ValueError("a tune request carries a CTCSS tone or a DCS code, not both")
 
 
 def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, label: str = "") -> TuneRequest:
@@ -54,9 +49,8 @@ def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, l
     mode = profile.mode_for(listing)
     if mode is None:
         raise ValueError(f"{profile.name} can't use the listing on {listing.output_hz} Hz")
-    tone = parse_tone(listing.tone_up) if send_tone else None
-    return TuneRequest(listing.output_hz, listing.input_hz, mode, ctcss_hz=tone.hz if isinstance(tone, Ctcss) else None,
-                       dcs_code=tone.code if isinstance(tone, Dcs) else None, label=label)
+    return TuneRequest(listing.output_hz, listing.input_hz, mode, parse_tone(listing.tone_up) if send_tone else None,
+                       label)
 
 
 @dataclass(frozen=True)
