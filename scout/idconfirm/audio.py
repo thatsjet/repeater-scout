@@ -1,43 +1,20 @@
 """Audio as the decoders take it, and the DSP they share. Audio arrives as
-16-bit signed mono PCM: rtl_fm's output, or a WAV file of it."""
+16-bit signed mono PCM, as scout.sdr.fm_audio makes it."""
 
 from __future__ import annotations
 
 import math
-import sys
-import wave
 from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import accumulate
 from operator import sub
-from pathlib import Path
 
 
 @dataclass(frozen=True)
 class Audio:
     samples: array          # typecode "h": 16-bit signed mono PCM
     rate: int               # samples per second, typically 16 000 or 24 000
-
-    @property
-    def seconds(self) -> float:
-        return len(self.samples) / self.rate
-
-
-class UnsupportedWav(Exception):
-    """The WAV file isn't 16-bit mono PCM."""
-
-
-def read_wav(path: Path) -> Audio:
-    with wave.open(str(path), "rb") as w:
-        if w.getnchannels() != 1 or w.getsampwidth() != 2 or w.getcomptype() != "NONE":
-            raise UnsupportedWav(f"{path.name}: need 16-bit mono PCM, got {w.getnchannels()} channel(s) "
-                                 f"of {8 * w.getsampwidth()}-bit {w.getcomptype()}")
-        samples = array("h", w.readframes(w.getnframes()))
-        rate = w.getframerate()
-    if sys.byteorder == "big":
-        samples.byteswap()
-    return Audio(samples, rate)
 
 
 def decimate(samples: Sequence[int], factor: int) -> list[float]:

@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import random
 import sys
-import wave
 from array import array
 from pathlib import Path
 
@@ -31,14 +30,6 @@ def pcm(*signals: list[float], rate: int) -> Audio:
         for i, v in enumerate(s):
             total[i] += v
     return Audio(array("h", (max(-32768, min(32767, round(v))) for v in total)), rate)
-
-
-def write_wav(audio: Audio, path: Path) -> None:
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(audio.rate)
-        w.writeframes(audio.samples.tobytes())
 
 
 def tone(hz: float, seconds: float, rate: int, amp: float, phase: float = 0.0) -> list[float]:

@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import random
 import sys
-import tempfile
 import time
 import unittest
-import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import synth  # noqa: E402
 from scout.idconfirm import ctcss  # noqa: E402
-from scout.idconfirm.audio import UnsupportedWav, read_wav  # noqa: E402
 
 
 class CtcssTest(unittest.TestCase):
@@ -75,26 +72,6 @@ class CtcssTest(unittest.TestCase):
 
     def test_under_2_s_is_too_short_to_tell(self):
         self.assertIsNone(ctcss.detect(synth.pcm(synth.tone(100.0, 1.5, 16000, 3000), rate=16000)))
-
-    def test_reads_a_wav_file(self):
-        audio = synth.pcm(synth.tone(88.5, 3, 24000, 800), synth.noise(3, 24000, 1000, random.Random(1)), rate=24000)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "hearing.wav"
-            synth.write_wav(audio, path)
-            back = read_wav(path)
-        self.assertEqual((back.rate, back.samples), (audio.rate, audio.samples))
-        self.assertTone(back, 88.5, 88.5)
-
-    def test_refuses_a_stereo_wav(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "stereo.wav"
-            with wave.open(str(path), "wb") as w:
-                w.setnchannels(2)
-                w.setsampwidth(2)
-                w.setframerate(16000)
-                w.writeframes(b"\0" * 400)
-            with self.assertRaises(UnsupportedWav):
-                read_wav(path)
 
     def test_a_10_s_clip_takes_under_a_tenth_of_real_time(self):
         rng = random.Random(9)
