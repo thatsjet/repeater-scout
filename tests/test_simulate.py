@@ -45,7 +45,7 @@ class TruckTest(unittest.TestCase):
         truck = Truck([(45.0, -122.0), (46.0, -122.0)])
         carriers = near_carriers(truck, [L(1, 45.1, -122.0), L(2, 45.5, -122.0, "D023")])()
         self.assertEqual(carriers, [(1, 100.0)])
-        self.assertIsNone(tone_of(L(2, 0, 0, "D023")))
+        self.assertEqual([tone_of(L(2, 0, 0, t)) for t in ("D023", "100", None)], [None] * 3)
 
     def test_fake_gpsd_reports_the_truck(self):
         async def go():

@@ -8,15 +8,12 @@ is made. The other band is never written.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
+from scout.listings import Ctcss, Dcs, parse_tone
 from scout.radio.profile import ListingLike, RadioProfile
-
-_CTCSS = re.compile(r"\d{2,3}\.\d")
-_DCS = re.compile(r"D([0-7]{3})")
 
 
 class Band(Enum):
@@ -64,10 +61,9 @@ def tune_request(listing: ListingLike, profile: RadioProfile, send_tone: bool, l
     if mode == "DV":
         return TuneRequest(listing.output_hz, listing.input_hz, mode, dv_rpt1=listing.dstar_repeater,
                            dv_rpt2=listing.dstar_gateway, label=label)
-    tone = listing.tone_up if send_tone else None
-    ctcss = float(tone) if tone and _CTCSS.fullmatch(tone) else None
-    dcs = m.group(1) if tone and (m := _DCS.fullmatch(tone)) else None
-    return TuneRequest(listing.output_hz, listing.input_hz, mode, ctcss_hz=ctcss, dcs_code=dcs, label=label)
+    tone = parse_tone(listing.tone_up) if send_tone else None
+    return TuneRequest(listing.output_hz, listing.input_hz, mode, ctcss_hz=tone.hz if isinstance(tone, Ctcss) else None,
+                       dcs_code=tone.code if isinstance(tone, Dcs) else None, label=label)
 
 
 @dataclass(frozen=True)

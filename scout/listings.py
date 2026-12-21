@@ -46,6 +46,29 @@ BANDS = (("10 m", 28_000_000, 29_700_000), ("6 m", 50_000_000, 54_000_000),
          ("2 m", 144_000_000, 148_000_000), ("1.25 m", 219_000_000, 225_000_000),
          ("70 cm", 420_000_000, 450_000_000), ("33 cm", 902_000_000, 928_000_000),
          ("23 cm", 1_240_000_000, 1_300_000_000))
+_CTCSS = re.compile(r"\d{2,3}\.\d")
+_DCS = re.compile(r"D([0-7]{3})")
+
+
+@dataclass(frozen=True)
+class Ctcss:
+    hz: float                      # 107.2
+
+
+@dataclass(frozen=True)
+class Dcs:
+    code: str                      # three octal digits: "023"
+
+
+def parse_tone(text: str | None) -> Ctcss | Dcs | None:
+    """A listed tone as a radio sends it: a CTCSS tone such as "107.2", or a DCS
+    code such as "D023". Any other text, such as "100", "D099" or a DMR color
+    code, is no tone."""
+    if text and _CTCSS.fullmatch(text):
+        return Ctcss(float(text))
+    if text and (m := _DCS.fullmatch(text)):
+        return Dcs(m[1])
+    return None
 
 
 class ImportRefused(Exception):
@@ -58,7 +81,7 @@ class Listing:
     output_hz: int
     input_hz: int
     icom_mode: str                 # the group list's mode: FM, FM-N (narrow) or DV (D-STAR)
-    tone_up: str | None            # as listed, such as "107.2" (CTCSS) or "D023" (DCS); None is no tone
+    tone_up: str | None            # as listed, such as "107.2" (CTCSS) or "D023" (DCS); parse_tone() reads it
     tone_down: str | None
     latitude: float
     longitude: float
@@ -130,7 +153,7 @@ def _hz(text: str, where: str) -> int:
 
 def _tone(text: str) -> str | None:
     """Blank and CSQ (carrier squelch) mean no tone; anything else is kept as
-    listed. Whatever writes a tone to a radio checks its form first."""
+    listed, for parse_tone() to read."""
     tone = text.strip()
     return None if tone in ("", "CSQ") else tone
 

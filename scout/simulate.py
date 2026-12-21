@@ -15,6 +15,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from scout import dstar, geo
+from scout.listings import Ctcss, parse_tone
 
 SAMPLE_RATE = 2_400_000
 
@@ -227,11 +228,9 @@ def decode_header(audio, rate: int) -> dstar.Header | None:
 
 
 def tone_of(listing) -> float | None:
-    t = listing.tone_up or ""
-    try:
-        return float(t)
-    except ValueError:
-        return None
+    """The CTCSS tone the listing lists, which its simulated repeater sends."""
+    tone = parse_tone(listing.tone_up)
+    return tone.hz if isinstance(tone, Ctcss) else None
 
 
 def near_carriers(truck: Truck, listings: list, radius_m: float = 25_000.0) -> Callable[[], list]:

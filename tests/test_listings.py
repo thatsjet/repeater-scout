@@ -226,6 +226,12 @@ class ListingsImportTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Import refused: Missing the Icom Repeater Group List", err.getvalue())
 
+    def test_a_listed_tone_reads_as_a_radio_sends_it(self):
+        self.assertEqual([listings.parse_tone(t) for t in ("107.2", "D023", "254.1", "D754")],
+                         [listings.Ctcss(107.2), listings.Dcs("023"), listings.Ctcss(254.1), listings.Dcs("754")])
+        for text in (None, "", "100", "1000.5", "88.50", "D099", "D23", "d023", "CC1"):
+            self.assertIsNone(listings.parse_tone(text), text)
+
     def test_default_database_lives_in_the_data_folder(self):
         self.assertEqual(listings.DEFAULT_DB.relative_to(ROOT).parts[0], "data")
 

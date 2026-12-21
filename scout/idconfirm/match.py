@@ -21,14 +21,13 @@ the listing doesn't list. Then the listing may be stale, so no tone.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
 from scout.idconfirm.callsign import base
+from scout.listings import Ctcss, parse_tone
 
-_CTCSS = re.compile(r"\d{2,3}\.\d")
 TONE_MATCH_HZ = 1.0    # standard tones sit at least 2.3 Hz apart, so this picks at most one
 
 
@@ -65,5 +64,5 @@ def confirm(heard_hz: int, listings: Iterable[HeardListing], callsigns: Iterable
 
 
 def _lists(listing: HeardListing, tone_hz: float) -> bool:
-    return any(t and _CTCSS.fullmatch(t) and abs(float(t) - tone_hz) <= TONE_MATCH_HZ
-               for t in (listing.tone_up, listing.tone_down))
+    return any(isinstance(t := parse_tone(text), Ctcss) and abs(t.hz - tone_hz) <= TONE_MATCH_HZ
+               for text in (listing.tone_up, listing.tone_down))
