@@ -11,12 +11,13 @@ import copy
 import sys
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scout.radio import civ  # noqa: E402
-from scout.radio.civ_sim import SELECT, WRITE, Band, CivSimulator  # noqa: E402
+from scout.radio.civ_sim import REFUSED, SELECT, WRITE, Band, CivSimulator  # noqa: E402
 from scout.radio.driver import MovedOff, RadioBusy, RadioError, RadioState, TuneRequest  # noqa: E402
 from scout.radio.driver import Band as Which  # noqa: E402
 from scout.radio.id5100 import Cmd, ID5100Driver, dstar_field  # noqa: E402
@@ -324,10 +325,27 @@ class RefusalTest(unittest.TestCase):
         self.assert_untouched(sim, "A", CivSimulator().bands)
         self.assertEqual([r for r in sim.log if r.kind == SELECT], [])
 
+    def test_while_it_wont_say_whether_its_transmitting(self):
+        error, sim = drive(refused(FM_TONE), missing=frozenset({Cmd.RF_METER.value}))
+        self.assertEqual((type(error), error.reason), (RadioBusy, "transmitting"))     # so it's tried again later
+        self.assert_untouched(sim, "A", CivSimulator().bands)
+        self.assertEqual([r for r in sim.log if r.kind == SELECT], [])
+
     def test_while_sub_receives_a_signal(self):
         bands = {"A": Band(146_520_000), "B": Band(446_000_000, squelch_open=True)}
         _, sim = drive(refused(FM_TONE), bands=copy.deepcopy(bands))
         self.assert_untouched(sim, "A", bands)
+
+    def test_while_sub_says_anything_but_closed(self):
+        read = CivSimulator._read
+
+        def odd_squelch(sim, band, payload):
+            return b"\x02" if payload == Cmd.SQUELCH.value else read(sim, band, payload)
+
+        with unittest.mock.patch.object(CivSimulator, "_read", odd_squelch):
+            error, sim = drive(refused(FM_TONE))
+        self.assertIsInstance(error, RadioBusy)
+        self.assert_untouched(sim, "A", CivSimulator().bands)
 
     def test_gives_your_band_back_when_the_radio_refuses_a_write(self):
         for settings in ({"missing": frozenset({b"\x1b\x00"})}, {"firmware_e3": False}):
@@ -397,6 +415,24 @@ class LinkTest(unittest.TestCase):
                 self.assertEqual((sim.main, sim.bands["A"]), (on, yours), (on, silent_from))
                 self.assertEqual((sim.bands["B"].hz, sim.bands["B"].tone), (147_250_000, 1))
                 self.assertEqual(writes_while_main(sim, "A"), [])
+
+    def test_your_band_is_given_back_at_the_first_poll_that_finds_you_not_transmitting(self):
+        """A reply lost mid-tune leaves B MAIN, so PTT would transmit on it."""
+        async def scenario(sim, driver):
+            with self.assertRaises(RadioError):
+                await driver.tune(FM_TONE)
+            sim.silent_from, sim.answering, sim.transmitting = None, True, True
+            await driver.poll()
+            talking = sim.main
+            sim.transmitting = False
+            await driver.poll()
+            return talking
+
+        for silent_from in (b"\x05", b"\x0f\x12", b"\x16\x5d\x01"):
+            talking, sim = drive(scenario, silent_from=silent_from)
+            self.assertEqual((talking, sim.main, sim.bands["A"]), ("B", "A", Band(146_520_000)), silent_from)
+            self.assertEqual([r for r in sim.log if r.kind == REFUSED], [], silent_from)   # nothing tried while you talk
+            self.assertEqual(writes_while_main(sim, "A"), [], silent_from)
 
     def test_a_link_lost_on_the_way_to_the_other_band(self):
         """The radio took the selection, and only its answer was lost."""

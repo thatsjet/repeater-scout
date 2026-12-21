@@ -63,13 +63,13 @@ SUB can receive D-STAR. The manual shows MAIN in FM with SUB in DV (p. 2-15), an
 
 A tune always goes to the same band: B, or A with `accept_tunes = "A"` in the config. This section says B for that band and A for the other one. The driver never writes to A, whichever band you are on.
 
-1. It checks the transmitter. 15 11, the RF power meter, must read 0.
+1. It checks the transmitter. 15 11, the RF power meter, must read 0. If it answers NG, the tune waits as it does while you transmit.
 2. It reads the settings of the band you are on: 03 (frequency), 04 (mode), 0F (duplex), 0C (offset), 16 5D (tone setting), 1B 00 (repeater tone), 1B 02 (DTCS code) and 1F 01 (DV call signs).
 3. It makes B MAIN with 07 D1, and reads MAIN again. Finding out which band you were on is only for giving your selection back.
 	- If MAIN reads differently, you were on A. It stops reading at the first setting that differs, so this usually costs one read.
 	- If MAIN reads the same, you were on B, or the two bands are set alike. It makes A MAIN with 07 D0 to find out, and then B again.
 4. With B as MAIN, it writes.
-	- 15 01 must report B's squelch closed. The driver never retunes a band while it receives a signal.
+	- 15 01 must report B's squelch closed. The driver never retunes a band while it receives a signal, and it waits on any other answer.
 	- 07 puts B in VFO mode.
 	- It writes the frequency, the mode, the duplex direction, the offset, and then the tone value before the tone mode that sends it. For D-STAR it writes DSQL and CSQL off and then the call signs. The frequency goes first because the Auto Repeater function can change duplex when the frequency changes (Full Manual p. 11-6).
 	- It reads every value back and stops if one differs.
@@ -94,7 +94,7 @@ When you are on B, A is MAIN only for step 3's check: usually one 07 and one rea
 ### What can still go wrong
 
 - **PTT while the other band is MAIN.** The radio transmits on that band, with whatever it holds at that moment. The driver checks the transmitter before it starts and refuses while transmitting. The controller also waits 10 s after a transmission ends.
-- **The link drops while the other band is MAIN.** The driver raises a `RadioError` that says to check which band you are on. It remembers the selection it owes you, and gives it back at the next tune, once you're not transmitting. It doesn't do so the moment the link returns, because by then you may be talking on that band. When a repeater was already on B, that next tune comes by itself, behind the same guards as a Tune press. If the driver can't tell which band you were on, it selects the one it doesn't tune. Whatever it selects, it writes only to B.
+- **The link drops while the other band is MAIN.** The driver raises a `RadioError` that says to check which band you are on. It remembers the selection it owes you, and gives it back at the first poll that finds the radio not transmitting. When a repeater was already on B, it is tuned again by itself once the link returns, behind the same guards as a Tune press. If the driver can't tell which band you were on, it selects the one it doesn't tune. Whatever it selects, it writes only to B.
 - **You touch the radio during a tune.** If you turn the dial between step 2 and step 3, the driver can misjudge which band you were on, and leave you on the other one. If you touch the other band during step 4, the rest of the writes go to it. The read-back or the check in step 5 then reports it, but only after the writes.
 
 ## Commands the driver sends
@@ -156,7 +156,7 @@ These come from the documents. Each one is to confirm on the bench.
 
 - **Squelch.** The radio reports squelch. `15 01` reads the noise or S-meter squelch: `00` closed, `01` open. `15 05` reads the tone squelch and RF squelch status the same way (p. 13-17). The manual doesn't say which band either one reports in Dualwatch. The driver assumes MAIN, so it reads a band's squelch only while that band is MAIN during a tune.
 - **S-meter.** The radio reports the S-meter. `15 02` reads 0000 to 0255, where 0000 is S0 and 0170 is S9 (p. 13-17). The manual doesn't say which band it reports. The driver doesn't read it.
-- **Transmit state.** The driver polls `15 11`, the RF power meter, which reads 0026 at low power, 0077 at mid and 0255 at high (p. 13-17). It takes any reading above 0 to mean the radio is transmitting. The manual doesn't say what the meter reads while receiving, so that is a guess. If `15 11` answers NG, `tune` refuses to tune.
+- **Transmit state.** The driver polls `15 11`, the RF power meter, which reads 0026 at low power, 0077 at mid and 0255 at high (p. 13-17). It takes any reading above 0 to mean the radio is transmitting. The manual doesn't say what the meter reads while receiving, so that is a guess. If `15 11` answers NG, `tune` refuses as it does while the radio transmits, and the controller tries again later.
 
 ### What `poll()` reports
 

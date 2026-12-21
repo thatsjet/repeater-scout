@@ -1,5 +1,5 @@
 """Tuning one fixed band, whichever one you're on, and leaving you on the band
-you were on.
+you were on. Every driver polls and tunes in the order set here.
 
 On many two-band radios every command acts on the selected band, which is the
 one you talk on. Selecting is absolute: a radio told to select B is on B,
@@ -14,13 +14,17 @@ reads has just left your band.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import AsyncIterator, Generic, TypeVar
 
-from scout.radio.driver import Band, RadioError
+from scout.radio.driver import Band, RadioBusy, RadioError, RadioState, TuneRequest
 
+log = logging.getLogger(__name__)
 What = TypeVar("What")                # one thing a driver can read from the selected band
+Plan = TypeVar("Plan")                # what a driver writes for one request
 Reading = tuple[object, ...]          # what each of `fingerprint` read; None where the radio refused
 
 
@@ -33,13 +37,62 @@ class Owed:
     unless: Reading | None = None
 
 
-class FixedBand(Generic[What]):
-    """The half of a driver that moves between the bands. `fingerprint` is
-    what tells them apart, and what shows that yours came back unchanged."""
+class FixedBand(Generic[What, Plan]):
+    """What every driver shares: the order of a poll and a tune, and moving
+    between the bands. `fingerprint` is what tells the bands apart, and what
+    shows that yours came back unchanged."""
 
     tunes: Band | None               # None: the radio has one band, and nothing here applies
+    reports_tx: bool
     fingerprint: tuple[What, ...]
+    _lock: asyncio.Lock
     _owed: Owed | None = None
+
+    async def poll(self) -> RadioState:
+        """Whether the radio is transmitting. The band Scout tunes isn't read:
+        reading it could take you off yours.
+
+        A reply lost in the middle of a tune can leave that band selected, so
+        PTT would transmit on it. The first poll that doesn't find the radio
+        transmitting selects yours again."""
+        async with self._lock:
+            try:
+                transmitting = await self._transmitting()
+                if transmitting is not True:
+                    await self._return_owed()
+            except RadioError as e:
+                log.debug("poll: %s", e)
+                return RadioState(link_up=False)
+        return RadioState(True, transmitting)
+
+    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
+        """Puts the band Scout tunes on the request's repeater, or raises
+        RadioError. First it checks the transmitter, and raises RadioBusy
+        while the radio transmits or won't say that it doesn't. _put checks
+        the band's squelch, which can be read only once the band is selected.
+        A failure after the first write can leave the band partly tuned; the
+        band you were on is selected again either way."""
+        plan = self._plan(request)
+        async with self._lock:
+            transmitting = await self._transmitting()
+            if transmitting or (transmitting is None and self.reports_tx):
+                raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
+            async with self._tuned_band():
+                await self._put(plan, only_if_there)
+
+    def _plan(self, request: TuneRequest) -> Plan:
+        """What the band must hold for the request. Raises ValueError or
+        RadioError for one this radio can't tune, before anything is sent."""
+        raise NotImplementedError
+
+    async def _transmitting(self) -> bool | None:
+        """None when the radio can't or won't say. Raises NoReply when it doesn't answer."""
+        raise NotImplementedError
+
+    async def _put(self, plan: Plan, only_if_there: bool) -> None:
+        """Writes the plan to the selected band and reads it back. Raises
+        RadioBusy, and writes nothing, while the band receives a signal."""
+        raise NotImplementedError
 
     async def _select(self, band: Band) -> None:
         raise NotImplementedError

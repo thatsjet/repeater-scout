@@ -20,7 +20,7 @@ from enum import Enum
 
 from scout.radio import civ
 from scout.radio.bands import FixedBand
-from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, RadioState, Rejected, TuneRequest
+from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, Rejected, TuneRequest
 from scout.radio.profile import ID_5100A
 from scout.radio.serial_port import SerialPort
 
@@ -47,7 +47,7 @@ class Cmd(Enum):
 
 
 BAND_DATA = {Band.A: b"\xd0", Band.B: b"\xd1"}    # what makes SELECT choose a band
-OPEN = b"\x01"
+CLOSED = b"\x00"
 MODES = {"FM": b"\x05\x01", "FM-N": b"\x05\x02", "DV": b"\x17\x01"}
 SIMPLEX, DUP_MINUS, DUP_PLUS = b"\x10", b"\x11", b"\x12"
 TONE_OFF, TONE_ENCODE, DTCS_ENCODE = b"\x00", b"\x01", b"\x06"
@@ -87,6 +87,8 @@ def plan(request: TuneRequest) -> tuple[Setting, ...]:
     frequency goes first because the radio's Auto Repeater function resets
     duplex when the frequency changes. A tone value goes before the tone mode
     that sends it, so the radio never sends a stale tone."""
+    if not ID_5100A.covers(request.output_hz):
+        raise ValueError(f"{request.output_hz} Hz is outside the ID-5100A's bands")
     if request.mode not in MODES:
         raise ValueError(f"the ID-5100A can't tune {request.mode}")
     offset = request.offset_hz
@@ -114,7 +116,7 @@ def plan(request: TuneRequest) -> tuple[Setting, ...]:
     return tuple(settings)
 
 
-class ID5100Driver(FixedBand[Cmd]):
+class ID5100Driver(FixedBand[Cmd, tuple[Setting, ...]]):
     """RadioDriver for the ID-5100A on the CI-V serial device at `path`.
 
     poll() bails out at the first unanswered read, so it reports a lost link
@@ -124,6 +126,7 @@ class ID5100Driver(FixedBand[Cmd]):
 
     reports_tx = True
     fingerprint = FINGERPRINT
+    _plan = staticmethod(plan)
 
     def __init__(self, path: str, baud: int = 19200, address: int = 0x8C, reply_timeout: float = 0.5,
                  tunes: Band = Band.B):
@@ -139,40 +142,21 @@ class ID5100Driver(FixedBand[Cmd]):
         self._port: SerialPort | None = None
         self._lock = asyncio.Lock()
 
-    async def poll(self) -> RadioState:
-        """Whether the radio is transmitting. The band Scout tunes isn't
-        read: reading it would make it MAIN."""
-        async with self._lock:
-            try:
-                meter = await self._read_or_none(Cmd.RF_METER)
-            except NoReply:
-                return RadioState(link_up=False)
-        return RadioState(True, transmitting=None if meter is None else civ.from_bcd(meter) > 0)
-
-    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
-        """Puts the band Scout tunes on the request's repeater, or raises
-        RadioError. Refuses while the radio transmits and while that band
-        receives a signal. A failure after the first write can leave the band
-        partly tuned; the band you were on is made MAIN again either way."""
-        if not ID_5100A.covers(request.output_hz):
-            raise ValueError(f"{request.output_hz} Hz is outside the ID-5100A's bands")
-        settings = plan(request)
-        async with self._lock:
-            if civ.from_bcd(await self._ask(Cmd.RF_METER)):
-                raise RadioBusy("the radio is transmitting", reason="transmitting")
-            async with self._tuned_band():
-                await self._put(settings, only_if_there)
-
     async def close(self) -> None:
         self._drop_port()
+
+    async def _transmitting(self) -> bool | None:
+        """From the RF power meter: docs/civ.md says why not 1C 00."""
+        meter = await self._read_or_none(Cmd.RF_METER)
+        return None if meter is None else civ.from_bcd(meter) > 0
 
     async def _put(self, settings: tuple[Setting, ...], only_if_there: bool) -> None:
         """Writes the settings to the band that's MAIN now, and reads each one back."""
         frequency = settings[0]
         if only_if_there and await self._ask(frequency.read) != frequency.value:
             raise MovedOff("the band isn't on this repeater any more")
-        if await self._ask(Cmd.SQUELCH) == OPEN:
-            raise RadioBusy("the band is receiving a signal")
+        if await self._ask(Cmd.SQUELCH) != CLOSED:
+            raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
         await self._ask(Cmd.SELECT)
         for s in settings:
             await self._ask(s.write, s.value)

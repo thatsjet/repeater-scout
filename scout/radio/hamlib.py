@@ -20,7 +20,7 @@ from enum import Enum
 
 from scout.radio.bands import FixedBand
 from scout.radio.bluetooth import BluetoothLink
-from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, RadioState, Rejected, TuneRequest
+from scout.radio.driver import Band, MovedOff, NoReply, RadioBusy, RadioError, Rejected, TuneRequest
 from scout.radio.models import Capabilities
 from scout.radio.rigctld import Command, NotThere, Rigctld
 
@@ -148,7 +148,7 @@ def plan(request: TuneRequest, radio: Capabilities) -> tuple[Setting, ...]:
     return (*settings, Setting(Command.SET_CTCSS, (tenths,), CTCSS, (str(tenths),)), set_func(Func.TONE, True))
 
 
-class HamlibDriver(FixedBand[Read]):
+class HamlibDriver(FixedBand[Read, tuple[Setting, ...]]):
     """RadioDriver for any radio Hamlib can set to a repeater. `device` is a
     serial device's path or a Bluetooth link. The radio is reached in the
     background: until it answers, and again after it stops, poll() says the
@@ -178,40 +178,6 @@ class HamlibDriver(FixedBand[Read]):
         self._connecting: asyncio.Task | None = None
         self._told_limits = False
 
-    async def poll(self) -> RadioState:
-        """Whether the radio is transmitting. Of two bands, the one Scout
-        tunes isn't read: reading it could take you off yours.
-
-        One missed answer ends a run of rigctld, so a tune can break off with
-        the wrong band selected and the radio back a second later. The first
-        poll then selects the one you were on."""
-        async with self._lock:
-            if not self._connected():
-                return RadioState(link_up=False)
-            try:
-                transmitting = await self._flag(Command.GET_PTT) if self.reports_tx else None
-                if transmitting is not True:
-                    await self._return_owed()
-                await self._ask(Command.GET_FREQ)       # shows that it still answers
-            except RadioError as e:
-                log.debug("poll: %s", e)
-                return RadioState(link_up=False)
-        return RadioState(True, transmitting)
-
-    async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
-        """Puts the band Scout tunes on the request's repeater, or raises
-        RadioError. Refuses while the radio transmits and while that band
-        receives a signal. A failure after the first write can leave the band
-        partly tuned; the band you were on is selected again either way."""
-        settings = plan(request, self.radio)
-        async with self._lock:
-            if not self._connected():
-                raise NoReply("the radio isn't connected")
-            if self.reports_tx and await self._flag(Command.GET_PTT) is not False:
-                raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
-            async with self._tuned_band():
-                await self._put(settings, only_if_there)
-
     async def close(self) -> None:
         if self._connecting is not None:
             self._connecting.cancel()
@@ -222,6 +188,18 @@ class HamlibDriver(FixedBand[Read]):
         self._rig = self._finished = None
         if isinstance(self._device, BluetoothLink):
             await self._device.close()
+
+    def _plan(self, request: TuneRequest) -> tuple[Setting, ...]:
+        return plan(request, self.radio)
+
+    async def _transmitting(self) -> bool | None:
+        """Raises NoReply at once while there's no radio to ask."""
+        if not self._connected():
+            raise NoReply("the radio isn't connected")
+        if self.reports_tx:
+            return await self._flag(Command.GET_PTT)
+        await self._ask(Command.GET_FREQ)       # nothing else shows that it still answers
+        return None
 
     async def _put(self, settings: tuple[Setting, ...], only_if_there: bool) -> None:
         """Writes the settings to the selected band, and reads back each one the radio can report."""
