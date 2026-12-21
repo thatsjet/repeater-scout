@@ -73,7 +73,7 @@ def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confi
     method = None
     keyed = cw.decode(audio)
     if keyed is not None:
-        calls = callsign_module.extract(keyed.text)
+        calls = callsign_module.extract(keyed)
         method = "cw" if calls else None
     if not calls and whisper is not None:
         try:
@@ -81,14 +81,14 @@ def analyse(clip: Clip, candidates: list, whisper: Whisper | None) -> list[Confi
             method = "voice" if calls else None
         except (WhisperUnavailable, WhisperFailed) as e:
             log.debug("no voice ID: %s", e)
-    match = confirm(clip.freq_hz, candidates, calls, tone.tone if tone is not None else None)
+    match = confirm(clip.freq_hz, candidates, calls, tone)
     if match.verdict is Verdict.CONFIRMED and match.listing.id not in {c.listing_id for c in found}:
         if Evidence.CALLSIGN in match.evidence:
             value = next((c for c in calls if callsign_module.base(c) == callsign_module.base(match.listing.callsign)),
                          calls[0])
             found.append(Confirmation(match.listing.id, method or "cw", value, tone_ok=match.tone_confirmed))
         else:
-            found.append(Confirmation(match.listing.id, "ctcss", f"{tone.tone:.1f}", tone_ok=match.tone_confirmed))
+            found.append(Confirmation(match.listing.id, "ctcss", f"{tone:.1f}", tone_ok=match.tone_confirmed))
     return found
 
 

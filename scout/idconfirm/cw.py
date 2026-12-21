@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import math
 import statistics
-from dataclasses import dataclass
 
 from scout.idconfirm.audio import Audio, decimate, goertzel
 
@@ -53,15 +52,10 @@ MAX_FIT_ERROR = 0.13
 MIN_INSIDE_GAPS = 0.25
 
 
-@dataclass(frozen=True)
-class Cw:
-    text: str            # "KX0ABC/R"; words split by spaces, UNKNOWN for an unreadable character
-    tone_hz: float
-    wpm: float
-
-
-def decode(audio: Audio) -> Cw | None:
-    """The Morse in the audio, or None when there's no keyed tone to read."""
+def decode(audio: Audio) -> str | None:
+    """The Morse in the audio, such as "KX0ABC/R", with words split by
+    spaces and UNKNOWN for an unreadable character; None when there's no
+    keyed tone to read."""
     factor = max(1, int(audio.rate / 2700))
     rate = audio.rate / factor
     x = decimate(audio.samples, factor)
@@ -74,7 +68,7 @@ def decode(audio: Audio) -> Cw | None:
     if second is None or second[2] > MAX_FIT_ERROR:
         return None
     runs, unit, _ = second
-    return Cw(_read(runs, unit), round(tone_hz, 1), round(1.2 / unit, 1))
+    return _read(runs, unit)
 
 
 def _elements(x: list[float], rate: float, hz: float, window_s: float,

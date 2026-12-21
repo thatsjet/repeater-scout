@@ -28,20 +28,16 @@ class CwTest(unittest.TestCase):
             for wpm in (15, 20, 25):
                 for hz in (450, 800, 1150):
                     with self.subTest(rate=rate, wpm=wpm, hz=hz):
-                        got = cw.decode(keyed(ID, wpm, hz, rate, seed=wpm + hz + rate))
-                        self.assertIsNotNone(got)
-                        self.assertIn(ID, got.text)
-                        self.assertAlmostEqual(got.wpm, wpm, delta=0.1 * wpm)
-                        self.assertAlmostEqual(got.tone_hz, hz, delta=10)
+                        self.assertIn(ID, cw.decode(keyed(ID, wpm, hz, rate, seed=wpm + hz + rate)))
 
     def test_reads_every_letter_digit_and_the_slash(self):
         text = "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456789/"
-        self.assertEqual(cw.decode(keyed(text, 20, 700, 16000, seed=1, jitter=0.1)).text, text)
+        self.assertEqual(cw.decode(keyed(text, 20, 700, 16000, seed=1, jitter=0.1)), text)
 
     def test_ids_of_only_dashes_or_only_dots(self):
         # Every mark is the same length, so only the gaps give the dot away.
         for text in ("MOTO 0", "5 EISH 5"):
-            self.assertEqual(cw.decode(keyed(text, 18, 800, 16000, seed=2, jitter=0.1)).text, text)
+            self.assertEqual(cw.decode(keyed(text, 18, 800, 16000, seed=2, jitter=0.1)), text)
 
     def test_an_id_after_voice_and_over_a_ctcss_tone(self):
         rate, rng = 16000, random.Random(3)
@@ -49,7 +45,7 @@ class CwTest(unittest.TestCase):
         seconds = len(signal) / rate
         audio = synth.pcm(signal, synth.tone(100.0, seconds, rate, 600), synth.noise(seconds, rate, 500, rng),
                           rate=rate)
-        self.assertIn("KX0ABC", callsign.extract(cw.decode(audio).text))
+        self.assertIn("KX0ABC", callsign.extract(cw.decode(audio)))
 
     def test_audio_without_cw_yields_no_callsign(self):
         rate = 16000
@@ -59,14 +55,14 @@ class CwTest(unittest.TestCase):
         clips.append(synth.pcm(synth.silence(3, rate), rate=rate))
         for clip in clips:
             got = cw.decode(clip)
-            self.assertTrue(got is None or not callsign.extract(got.text), got)
+            self.assertTrue(got is None or not callsign.extract(got), got)
 
     def test_a_10_s_clip_takes_under_a_tenth_of_real_time(self):
         rate, rng = 24000, random.Random(4)
         signal = (synth.cw(f"{ID} {ID}", 15, 800, rate, 3000, rng, jitter=0.1) + synth.silence(10, rate))[:10 * rate]
         audio = synth.pcm(signal, synth.noise(10, rate, 1000, rng), rate=rate)
         start = time.perf_counter()
-        self.assertIn(ID, cw.decode(audio).text)
+        self.assertIn(ID, cw.decode(audio))
         self.assertLess(time.perf_counter() - start, 1.0)
 
 

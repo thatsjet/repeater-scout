@@ -17,8 +17,6 @@ even for a speaker whose pitch sits on a standard tone.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from scout.idconfirm.audio import Audio, decimate, goertzel
 
 # The 50 tones of the EIA list as Icom radios offer them, in Hz.
@@ -37,16 +35,9 @@ SIDE_HZ = 1.5
 MAX_SIDE = 0.25        # side power over peak power, for a spectral line
 
 
-@dataclass(frozen=True)
-class Ctcss:
-    tone: float            # the standard tone, such as 100.0
-    hz: float              # the frequency measured, such as 100.04
-    confidence: float      # share of the 1 s frames in which this tone was the strongest, 0.5 to 1
-
-
-def detect(audio: Audio) -> Ctcss | None:
-    """The CTCSS tone in the audio, or None when there's no tone, or less than
-    2 s of sound to tell."""
+def detect(audio: Audio) -> float | None:
+    """The standard CTCSS tone in the audio, such as 100.0, or None when
+    there's no tone, or less than 2 s of sound to tell."""
     factor = max(1, round(audio.rate / 1000))
     rate = audio.rate / factor
     x = decimate(audio.samples, factor)
@@ -77,7 +68,7 @@ def detect(audio: Audio) -> Ctcss | None:
     side = max(sum(goertzel(f, hz + d, rate) for f in frames) for d in (-SIDE_HZ, SIDE_HZ))
     if side > MAX_SIDE * peak:
         return None
-    return Ctcss(tone, round(hz, 2), round(confidence, 2))
+    return tone
 
 
 def _peak(frames: list[list[float]], tone: float, rate: float) -> float:

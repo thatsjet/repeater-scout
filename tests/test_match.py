@@ -117,7 +117,7 @@ class FromAudioTest(unittest.TestCase):
         audio = synth.pcm(signal, synth.tone(123.0, seconds, rate, 500), synth.noise(seconds, rate, 1000, rng),
                           rate=rate)
         heard_tone = ctcss.detect(audio)
-        m = confirm(HZ, [A, B], callsigns=callsign.extract(cw.decode(audio).text), tone_hz=heard_tone.tone)
+        m = confirm(HZ, [A, B], callsigns=callsign.extract(cw.decode(audio)), tone_hz=heard_tone)
         self.assertEqual((m.listing, m.evidence), (B, {Evidence.CALLSIGN, Evidence.TONE}))
         self.assertEqual(written_tone(m), 123.0)
 
@@ -125,8 +125,7 @@ class FromAudioTest(unittest.TestCase):
         rate = 16000
         audio = synth.pcm(synth.voice(8, rate, 3000, random.Random(12)), rate=rate)
         decoded = cw.decode(audio)
-        m = confirm(HZ, [A, B], callsigns=callsign.extract(decoded.text) if decoded else [],
-                    tone_hz=(t.tone if (t := ctcss.detect(audio)) else None))
+        m = confirm(HZ, [A, B], callsigns=callsign.extract(decoded) if decoded else [], tone_hz=ctcss.detect(audio))
         self.assertEqual(m.verdict, Verdict.AMBIGUOUS)
         self.assertIsNone(written_tone(m))
 
