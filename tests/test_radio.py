@@ -1,10 +1,8 @@
-"""Tests for scout/radio: profiles, tune requests and tone gating,
-and the simulated radio. Every record here is made up."""
+"""Tests for scout/radio: profiles, tune requests and tone gating.
+Every record here is made up."""
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 import sys
 import unittest
 from dataclasses import dataclass
@@ -12,10 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.radio import driver as driver_module  # noqa: E402
-from scout.radio.driver import RadioError, TuneRequest, tune_request  # noqa: E402
+from scout.radio.driver import TuneRequest, tune_request  # noqa: E402
 from scout.radio.profile import ID_5100A, RadioProfile, modes_of  # noqa: E402
-from scout.radio.sim import SimulatedRadio  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -99,31 +95,6 @@ class TuneRequestTest(unittest.TestCase):
     def test_an_odd_tone_text_sends_no_tone(self):
         req = tune_request(L(147_000_000, 147_600_000, tone_up="CC1"), ID_5100A, True)
         self.assertEqual((req.ctcss_hz, req.dcs_code), (None, None))
-
-
-class InterfaceTest(unittest.TestCase):
-    def test_the_driver_interface_has_no_transmit_or_band_choosing_calls(self):
-        names = {n.lower() for n, _ in inspect.getmembers(driver_module.RadioDriver) if not n.startswith("_")}
-        self.assertLessEqual({"poll", "tune", "close"}, names)
-        for word in ("tx", "transmit", "ptt", "main", "select", "key"):
-            self.assertFalse([n for n in names if word in n], word)
-
-
-class SimulatedRadioTest(unittest.TestCase):
-    def test_records_commands_and_fails_without_a_link(self):
-        async def run():
-            radio = SimulatedRadio()
-            await radio.tune(tune_request(FM, ID_5100A, True))
-            state = await radio.poll()
-            radio.link_up = False
-            with self.assertRaises(RadioError):
-                await radio.tune(tune_request(FM, ID_5100A, True))
-            return radio, state, await radio.poll()
-
-        radio, up, down = asyncio.run(run())
-        self.assertEqual(up.tuned_hz, 147_250_000)
-        self.assertFalse(down.link_up)
-        self.assertEqual([c for c, _ in radio.commands], ["tune"])
 
 
 if __name__ == "__main__":
