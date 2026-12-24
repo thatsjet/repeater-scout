@@ -25,3 +25,7 @@ __pycache__/
 *.[kK][mM][lL]
 *.[kK][mM][zZ]
 *.[gG][pP][xX]
+
+
+# mac files
+.DS_STORE
