@@ -88,3 +88,4 @@ class ScoutState:
     position: Position | None = None
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
     calling: tuple[Calling, ...] = ()         # the operator's calling frequencies that the radio can use
+    logging: bool = True                      # False until the clock has the right date

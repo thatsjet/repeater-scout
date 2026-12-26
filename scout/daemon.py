@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ctypes
 import logging
 import signal
 import subprocess
@@ -38,6 +39,13 @@ from scout.timezone import follow_time_zone
 log = logging.getLogger("scout")
 STEP_S = 1.0
 RESTART_S = 5.0
+TIME_ERROR = 5            # the kernel's answer while nothing has set the clock (ntp_gettime(3))
+
+
+def clock_is_set() -> bool:
+    """Whether GPS or internet time has set this computer's clock since it
+    started. The Pi has no clock battery, so until then it has an old date."""
+    return ctypes.CDLL(None).ntp_gettime(ctypes.create_string_buffer(256)) != TIME_ERROR
 
 
 class Scout:
@@ -58,7 +66,8 @@ class Scout:
         self._loop: asyncio.AbstractEventLoop | None = None   # for the phone view's thread (request_tune)
 
     async def run(self) -> int:
-        self.log.start_session(self.cfg.coverage.min_silent_dwell_s)
+        if not clock_is_set():
+            log.info("logging waits for GPS or internet time to set the clock")
         loop = self._loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, self.stop.set)
@@ -117,6 +126,9 @@ class Scout:
 
     async def _step(self, now: float) -> Output:
         await self.supervisor.tick(now)
+        if self.log.session_id is None and clock_is_set():
+            self.core.start_logging()
+            log.info("the clock is set: logging session %d", self.log.session_id)
         got, self.gathered = self.gathered, Inputs(fix=None)
         radio_state = self.supervisor.last_state
         if self._tx_seen and radio_state.link_up:

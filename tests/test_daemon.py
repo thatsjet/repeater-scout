@@ -76,6 +76,20 @@ class DaemonTest(unittest.TestCase):
         finally:
             con.close()
 
+    def test_logging_starts_once_the_clock_is_set(self):
+        with self.assertLogs("scout", "INFO") as logs:
+            detections, sessions = self.run_scout(fake_gpsd, clock=[False] * 3 + [True])
+        self.assertEqual(len(sessions), 1)
+        self.assertTrue(detections)
+        said = [line for line in logs.output if "clock" in line]
+        self.assertEqual(len(said), 2, said)
+        self.assertTrue(self.scout.latest.state.logging)
+
+    def test_with_the_clock_never_set_nothing_is_logged(self):
+        self.assertEqual(self.run_scout(fake_gpsd, clock=[False]), ([], []))
+        self.assertFalse(self.scout.latest.state.logging)
+        self.assertIsNotNone(self.scout.latest.state.position)
+
     def test_the_time_zone_follows_the_gps_only_when_its_on(self):
         where = []
 
@@ -135,7 +149,8 @@ class DaemonTest(unittest.TestCase):
         self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
 
     def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin="", clip=False,
-                  set_time_zone=False):    # off: a made-up drive mustn't change this computer's clock
+                  set_time_zone=False,     # off: a made-up drive mustn't change this computer's clock
+                  clock=(True,)):          # whether the clock is set, each time it's asked; the last goes on
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         listings_db, self.obs = Path(tmp.name) / "listings.sqlite", Path(tmp.name) / "obs.sqlite"
@@ -162,7 +177,9 @@ class DaemonTest(unittest.TestCase):
             rtl.close()
             return code, scout
 
-        code, scout = asyncio.run(go())
+        answers = list(clock)
+        with mock.patch("scout.daemon.clock_is_set", lambda: answers.pop(0) if len(answers) > 1 else answers[0]):
+            code, scout = asyncio.run(go())
         self.scout = scout
         self.assertEqual(code, 0)
         self.assertIsNotNone(scout.latest)

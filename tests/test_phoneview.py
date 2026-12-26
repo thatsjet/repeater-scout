@@ -705,6 +705,10 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn(">145.430<", dom)
         self.assertIn('id="fit" class="corner fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
 
+    def test_it_says_when_scout_isnt_logging_yet(self):
+        self.assertIn(">Not logging<", self.render(replace(proposing(), logging=False)))
+        self.assertNotIn(">Not logging<", self.render(proposing()))
+
     def test_a_dots_card_says_how_far_and_which_way(self):
         dom = self.render(replace(proposing(), nearby=NEARBY), tapped=21)
         text = "28 mi northeast · 100.0 · KX0S21 · heard since scout started, 7 times in all"   # 25 mi north, 20 km east

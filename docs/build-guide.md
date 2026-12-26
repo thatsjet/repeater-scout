@@ -368,6 +368,7 @@ Where the law or the traffic needs your hands on the wheel, let a passenger tap,
 If it doesn't work:
 
 - If the page doesn't load, the phone may be sending it over mobile data, because the hotspot has no internet. Turn mobile data off, or tell the phone to stay connected to `scout` when it warns that the network has no internet.
+- "Not logging" at the top means the Pi doesn't have the right date yet. The GPS sets it, about a minute after power-on. If the words stay once the map shows where you are, run `chronyc sources` on the Pi: the line for `GPS` should start with `#*`.
 - A red "No position" card means the last GPS fix is older than 30 seconds. Move the GPS to where it sees the sky.
 
 ### When you park

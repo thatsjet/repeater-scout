@@ -208,6 +208,22 @@ class LivenessTest(unittest.TestCase):
         self.assertEqual(times[1], 0)
 
 
+class NoSessionTest(unittest.TestCase):
+    def test_nothing_is_written_before_the_session_starts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = ObservationLog(Path(tmp) / "obs.sqlite")
+            self.addCleanup(log.close)
+            tracker = PassTracker(log, [NORTH, EAST], coverage_m=lambda x: 30_000, min_silent_dwell_s=20)
+            drive(tracker, heard={147_250_000}, confirm={2})      # opens, checkpoints and closes passes
+            here = Stamp(45.1, -122.0, 1.0, "2026-12-13T20:00:00Z")
+            log.record_detection("collect", 147_250_000, 12.0, here)
+            log.record_confirmation(1, "cw", "KX0AAA", "collect", here)
+            log.record_blinded("2026-12-13T20:00:00+00:00", "2026-12-13T20:00:05+00:00", "clipping")
+            log.end_session()
+            for table in ("sessions", "passes", "open_passes", "detections", "confirmations", "blinded"):
+                self.assertEqual(log.con.execute(f"SELECT count(*) FROM {table}").fetchone(), (0,), table)
+
+
 class TimesHeardTest(unittest.TestCase):
     """How many separate times each listing has been heard, for the map's dot sizes."""
 

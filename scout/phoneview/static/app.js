@@ -52,7 +52,7 @@ function current(now) {
   // Between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
   return {
-    waiting: false, lost, noPosition, fixAge, bench: latest.bench,
+    waiting: false, lost, noPosition, fixAge, bench: latest.bench, logging: latest.logging,
     position: noPosition ? null : latest.position,
     targets: latest.targets,
     nearby: noPosition ? [] : latest.nearby,
@@ -79,7 +79,7 @@ function render() {
 
 // Only what's wrong: a good GPS fix and a working map say nothing, and the red card says there's no position.
 function renderStatus(v) {
-  const text = v.waiting ? "Connecting" : v.noPosition ? "" : v.bench ? "Bench" : noMap ? "No map" : "";
+  const text = v.waiting ? "Connecting" : v.noPosition ? "" : !v.logging ? "Not logging" : v.bench ? "Bench" : noMap ? "No map" : "";
   $("status").textContent = text;
   $("status").hidden = !text;
 }

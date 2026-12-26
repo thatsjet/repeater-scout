@@ -29,6 +29,10 @@ the one receiver; it stays so older logs still load.
 
 The log is its own SQLite file, data/observations.sqlite, so re-importing
 listings never touches it.
+
+Nothing is logged before the session starts. The daemon starts it once GPS or
+internet time has set the clock, because a Pi that was off starts with an old
+date.
 """
 
 from __future__ import annotations
@@ -125,7 +129,8 @@ def utc_now() -> str:
 class ObservationLog:
     """Writes the log. Each write is its own transaction, synced to disk
     before it returns (synchronous=FULL), so a power cut loses only the row
-    being written and passes still open since the last checkpoint."""
+    being written and passes still open since the last checkpoint. Until
+    start_session, nothing is written."""
 
     def __init__(self, path: Path = DEFAULT_LOG, now: Callable[[], str] = utc_now):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -148,33 +153,32 @@ class ObservationLog:
         if self.session_id is not None:
             self.con.execute("UPDATE sessions SET ended_at = ? WHERE id = ?", (self._now(), self.session_id))
 
-    def _session(self) -> int:
-        if self.session_id is None:
-            raise RuntimeError("start_session() first")
-        return self.session_id
+    def _write(self, sql: str, *values, session_id: int | None = None) -> None:
+        """Runs sql for a session, this one unless told otherwise: its id is the first ?, then the values."""
+        session_id = session_id or self.session_id
+        if session_id is not None:
+            self.con.execute(sql, (session_id, *values))
 
     def record_pass(self, listing_id: int, mode: str, heard: bool, dwell_s: float, heard_s: float,
                     confirmed: bool, started_at: str, stamp: Stamp,
                     session_id: int | None = None, ended_at: str | None = None) -> None:
-        self.con.execute(
+        self._write(
             "INSERT INTO passes (session_id, listing_id, receiver, mode, result, dwell_s, heard_s, confirmed,"
             " started_at, ended_at, lat, lon, fix_age_s, fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
-            (session_id or self._session(), listing_id, mode, "heard" if heard else "silent",
-             round(dwell_s, 1), round(heard_s, 1), int(confirmed), started_at, ended_at or self._now(),
-             *stamp))
+            listing_id, mode, "heard" if heard else "silent", round(dwell_s, 1), round(heard_s, 1),
+            int(confirmed), started_at, ended_at or self._now(), *stamp, session_id=session_id)
 
     def save_open_pass(self, listing_id: int, mode: str, dwell_s: float, heard_s: float,
                        heard_span_s: float, confirmed: bool, started_at: str, stamp: Stamp) -> None:
-        self.con.execute(
+        self._write(
             "INSERT OR REPLACE INTO open_passes (session_id, listing_id, receiver, mode, dwell_s, heard_s,"
             " heard_span_s, confirmed, started_at, updated_at, lat, lon, fix_age_s, fix_time)"
             " VALUES (?,?,'sdr',?,?,?,?,?,?,?,?,?,?,?)",
-            (self._session(), listing_id, mode, round(dwell_s, 1), round(heard_s, 1),
-             round(heard_span_s, 1), int(confirmed), started_at, self._now(), *stamp))
+            listing_id, mode, round(dwell_s, 1), round(heard_s, 1), round(heard_span_s, 1),
+            int(confirmed), started_at, self._now(), *stamp)
 
     def drop_open_pass(self, listing_id: int) -> None:
-        self.con.execute("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ?",
-                         (self._session(), listing_id))
+        self._write("DELETE FROM open_passes WHERE session_id = ? AND listing_id = ?", listing_id)
 
     def _recover_open_passes(self, min_silent_dwell_s: float) -> None:
         rows = self.con.execute(
@@ -189,20 +193,20 @@ class ObservationLog:
         self.con.execute("DELETE FROM open_passes")
 
     def record_detection(self, mode: str, output_hz: int, snr_db: float, stamp: Stamp) -> None:
-        self.con.execute(
+        self._write(
             "INSERT INTO detections (session_id, ts, receiver, mode, output_hz, level_db, lat, lon, fix_age_s,"
             " fix_time) VALUES (?,?,'sdr',?,?,?,?,?,?,?)",
-            (self._session(), self._now(), mode, output_hz, snr_db, *stamp))
+            self._now(), mode, output_hz, snr_db, *stamp)
 
     def record_confirmation(self, listing_id: int, method: str, value: str, mode: str, stamp: Stamp) -> None:
-        self.con.execute(
+        self._write(
             "INSERT INTO confirmations (session_id, ts, listing_id, method, value, receiver, mode, lat, lon,"
             " fix_age_s, fix_time) VALUES (?,?,?,?,?,'sdr',?,?,?,?,?)",
-            (self._session(), self._now(), listing_id, method, value, mode, *stamp))
+            self._now(), listing_id, method, value, mode, *stamp)
 
     def record_blinded(self, started_at: str, ended_at: str, reason: str) -> None:
-        self.con.execute("INSERT INTO blinded (session_id, started_at, ended_at, reason) VALUES (?,?,?,?)",
-                         (self._session(), started_at, ended_at, reason))
+        self._write("INSERT INTO blinded (session_id, started_at, ended_at, reason) VALUES (?,?,?,?)",
+                    started_at, ended_at, reason)
 
     def close(self) -> None:
         self.con.close()
@@ -286,6 +290,11 @@ class PassTracker:
         """The listings the truck is in range of now, the ones with a pass open,
         and whether each pass is heard so far."""
         return {i: p.heard for i, p in self._open.items()}
+
+    def restart(self) -> None:
+        """Forgets every open pass: the listings in range each start a new one at the next update."""
+        self._open.clear()
+        self._checkpoint_at = None
 
     def close_all(self, mode: str) -> None:
         """Ends every open pass, at session end."""

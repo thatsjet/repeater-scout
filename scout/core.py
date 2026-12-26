@@ -85,6 +85,17 @@ class ScoutCore:
         self._blind_since: str | None = None
         self._blind_reason = "clipping"
 
+    def start_logging(self) -> None:
+        """Starts the log's session. What was going on already, a pass, a signal
+        or a blinded stretch, is logged as starting now: the clock had the wrong
+        date before. A repeater identified already is listened to again, so its
+        ID or tone is logged too."""
+        self.log.start_session(self.cfg.coverage.min_silent_dwell_s)
+        self.tracker.restart()
+        self.confirmed_now.clear()
+        self._last_heard.clear()
+        self._blind_since = None
+
     async def step(self, now: float, inp: Inputs) -> Output:
         mode = inp.mode.value
         stamp = None if inp.fix is None else inp.fix.stamp(now)
@@ -204,4 +215,5 @@ class ScoutCore:
             mode=inp.mode, fix_age_s=inp.fix_age_s, bench=fix is not None and fix.bench, tune=tune,
             proposal=proposal.proposal, targets_ahead=proposal.targets_ahead,
             position=None if fix is None else Position(fix.lat, fix.lon, fix.track_deg),
-            nearby=() if fix is None else self._nearby(), calling=self.calling)
+            nearby=() if fix is None else self._nearby(), calling=self.calling,
+            logging=self.log.session_id is not None)

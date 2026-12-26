@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from dataclasses import dataclass, replace
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -289,6 +290,40 @@ class StepTest(unittest.TestCase):
         at(22.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
         first, again = radio.commands
         self.assertEqual(again, first)
+
+    def test_before_the_clock_is_set_it_guides_and_tunes_but_logs_nothing(self):
+        """Then what was already going on is logged as starting when the clock was set."""
+        path = self.log.path.with_name("unset.sqlite")
+        log, radio = ObservationLog(path), SimulatedRadio()
+        self.addCleanup(log.close)
+        core = ScoutCore(Config(), [A, B], log, ANY_FM, SubBandController(radio), now=0.0)
+        near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 0.0)
+
+        def at(t, **inputs):
+            return asyncio.run(core.step(t, Inputs(fix=replace(near_a, received=t), radio_state=QUIET_RADIO,
+                                                   mode=Mode.FULL, listened=LISTENED, **inputs))).state
+
+        def logged(sql):
+            return log.con.execute(sql).fetchall()
+        with mock.patch("scout.observations.utc_now", return_value="2026-12-13T01:46:13+00:00"):    # the old date
+            state = at(0.0, heard={A.output_hz: 25.0}, picks=[A.id],
+                       confirmations=[Confirmation(A.id, "cw", "KX0AAA")])
+            at(1.0, blinded=True)
+        self.assertFalse(state.logging)
+        self.assertEqual({s.listing_id for s in state.nearby if s.heard}, {A.id})
+        self.assertEqual([request.output_hz for _, request in radio.commands], [A.output_hz])
+        self.assertEqual(logged("SELECT * FROM sessions"), [])
+
+        core.start_logging()
+        state = at(2.0, heard={A.output_hz: 25.0})
+        self.assertTrue(state.logging)
+        self.assertEqual(logged("SELECT output_hz FROM detections"), [(A.output_hz,)])   # though it's the same signal
+        self.assertEqual(core.confirmed_now, set())     # so the SDR listens for its ID again, and this time it's logged
+        core.close()
+        dates = {row[0][:10] for table, column in (("sessions", "started_at"), ("passes", "started_at"), ("detections", "ts"))
+                 for row in logged(f"SELECT {column} FROM {table}")}
+        self.assertNotIn("2026-12-13", dates)
+        self.assertEqual(logged("SELECT * FROM blinded"), [])
 
     def test_two_picks_in_one_step_tune_only_the_last(self):
         core, radio = self.full_core()

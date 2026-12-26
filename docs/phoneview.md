@@ -31,7 +31,7 @@ The Pi keeps one file per phone in `data/phones`, holding a hash of its key, nev
 The page is for a phone held upright in a dash mount. Everything needed while driving is at least 27 px, which makes capitals 3 mm tall on an iPhone, so it reads without reading glasses. Only the two data credits are smaller. From the top:
 
 - **Map.** The vehicle is a white arrow pointed along its GPS track. Up to four targets ahead are pins: the proposed one amber and larger, the others white, and hollow if never heard. Repeaters at one site share a pin, with "+2" after its frequency for two more. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then. Pins and dots are labelled with their frequencies where there's room. The proposal is labelled first, and a label that would cover another label, a pin or a green dot is left off. The map zooms to fit the arrow and the pins until you pinch or drag it; then it stays where you put it until you press Fit.
-- **Status.** Beside the logo, only when something needs saying: "Connecting", "Bench" for the bench position, or "No map" when `data/map.pmtiles` is missing.
+- **Status.** Beside the logo, only when something needs saying: "Connecting", "Not logging" until the Pi has the right date, "Bench" for the bench position, or "No map" when `data/map.pmtiles` is missing.
 - **Call.** In the top right corner. It opens a card with a button for each calling frequency: 146.520 for 2 m and 446.000 for 70 cm, unless `calling_mhz` under `[phoneview]` in the config says otherwise. A press tunes it as simplex FM with no tone. It needs no GPS fix. The card leaves out a frequency the radio can't use, and without a radio it still shows them, to dial by hand. Once you've moved the map, Fit sits under Call.
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
@@ -66,6 +66,7 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 | `tune` | The last Tune, while it waits for the radio and just after it lands, or `null`. |
 | `nearby` | Every listing in range, for the map's dots. Empty when `no_position` is `true`. |
 | `calling_hz` | The calling frequencies the radio can use, in Hz. |
+| `logging` | `false` until GPS or internet time has set the Pi's clock, when logging starts. |
 
 Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `callsign` (`null` if none is listed), `lat`, `lon`, `distance_m` and `bearing_deg` (both `null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
 

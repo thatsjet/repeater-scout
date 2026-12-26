@@ -78,6 +78,7 @@ def state_json(state: ScoutState) -> dict:
              "bearing_deg": round(geo.bearing_deg(pos.lat, pos.lon, s.lat, s.lon))}
             for s in state.nearby],
         "calling_hz": [c.output_hz for c in state.calling],
+        "logging": state.logging,
     }
 
 
