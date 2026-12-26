@@ -13,7 +13,7 @@ These are the parts the [build guide](build-guide.md) uses. "Tested" means the p
 | microSD card, 8 GB or more | Boots the Pi once, before the system moves to the NVMe drive | $8 | Any | Yes |
 | RTL-SDR Blog V4, dongle only | The receiver that listens for repeaters | $40 | [B0CD745394](https://www.amazon.com/dp/B0CD745394) | Yes |
 | Mini-Circuits VLM-33-S+ RF limiter | Protects the SDR from your own transmitter. Rated for 2 W (+33 dBm) in, with SMA female in and SMA male out | $76 plus shipping | [Digi-Key](https://www.digikey.com/en/products/detail/mini-circuits/VLM-33-S/21727704) | Not yet |
-| Dual-band 2 m/70 cm mag-mount antenna, SMA male | The SDR's own antenna on the roof | $30 | Any | Yes |
+| Dual-band 2 m/70 cm mag-mount antenna, SMA male (see the note) | The SDR's own antenna on the roof | $30 | Any | Yes |
 | USB GPS with a u-blox 7 chip | Position for every observation, and the clock on the road | $15 | Any | Yes |
 | PlusRoc 12 V to 5 V 5 A converter, USB-C out | Powers the Pi from 12 V | $15 | [B0FD735LFG](https://www.amazon.com/dp/B0FD735LFG) | Yes |
 | Fused 12 V plug with bare wires, 3-pack | Takes 12 V from a car port to the converter | $10 | [B08TWNDRMQ](https://www.amazon.com/dp/B08TWNDRMQ) | Yes |
@@ -26,6 +26,7 @@ Notes on the required parts:
 - **SSD kit.** The standard M.2 HAT+ holds 2230 and 2242 drives only, not 2280. A 2230 drive bought on its own works as well as the kit's.
 - **Case.** The GeeekPi listing names only GeeekPi's own M.2 boards, but the official M.2 HAT+ fits. The metal weakens the Pi's Wi-Fi, so the build guide checks the hotspot from the driver's seat.
 - **Limiter.** Its female end faces the antenna, and its male end screws straight onto the SDR. The first limiter tried in this build, a cheap PIN diode limiter rated for +20 dBm, passed signal one way round only.
+- **Mag-mount antenna.** Check its plug before you buy. Many end in a PL-259, which needs an SO-239 to SMA adapter to reach the limiter.
 - **GPS.** The setup script finds a GPS whose name under `/dev/serial/by-id/` contains "GPS", which u-blox 7 dongles do. Another GPS that gpsd supports works if you give the script its path.
 - **Fused plug.** It ships with a 15 A fuse. The converter draws only about 2.5 to 3 A at 12 V, so swap in a 5 A fuse of the same type.
 - **RepeaterBook Plus.** It renews monthly until you cancel. Download every export, then cancel. Another month later refreshes your listings.
@@ -38,6 +39,7 @@ A radio is optional. Without one, Repeater Scout still finds and logs repeaters,
 |-------|-------------|-------|------|--------|
 | No radio | Nothing | | | Yes |
 | A radio Hamlib can tune, by cable | The radio's own computer cable | Varies | [radios.md](radios.md) | [Tested with](radios.md#tested-with) |
+| Icom ID-5100, by cable | RT Systems USB-29A | Varies | [radios.md](radios.md#icom-id-5100) | Yes |
 | An Icom that carries CI-V over Bluetooth | Nothing: the radio has Bluetooth | | | [Tested with](radios.md#tested-with) |
 
 ## Optional
@@ -48,6 +50,7 @@ A radio is optional. Without one, Repeater Scout still finds and logs repeaters,
 | Clip-on ferrite kit, 3.5 to 13 mm | Chokes noise on USB and power cables, and RF on your radio's coax | $10 | [B0C9QNNR63](https://www.amazon.com/dp/B0C9QNNR63) | No |
 | Flat SMA pass-through, 30 cm | Takes the coax through a door seal that would pinch it | $12 | [B0BZ74VKWR](https://www.amazon.com/dp/B0BZ74VKWR) | No |
 | NanoVNA | Measures how well your transmit antenna and the SDR's antenna are isolated | $60 and up | Any | No |
+| SO-239 to SMA adapter, one for each antenna that ends in a PL-259 | Connects those antennas to the NanoVNA, both at once | Varies | Any | No |
 
 Use a good short extension for the SDR. In this build, an SDR failed to start on the extension cable that came with it, and started at once without it. Most flat coax cables are RP-SMA, which is the wrong connector, so check for plain SMA.
 

@@ -44,6 +44,17 @@ The service reads `~/.config/repeater-scout/config.toml`. [`pi/config.example.to
 - `systemctl status repeater-scout` shows whether it's running.
 - `journalctl -u repeater-scout -f` follows its log.
 
+## Updating
+
+```bash
+cd ~/repeater-scout
+git pull
+sudo systemctl restart repeater-scout
+journalctl -u repeater-scout -f
+```
+
+Your data and settings stay as they are. An update can drop a setting, and then the service stops with a message that names it. Delete that line from the config and restart. `git log -1` shows the version you have.
+
 ## Voice IDs
 
 Repeater Scout reads spoken repeater IDs with whisper.cpp's `whisper-cli` and its `tiny.en` model. Without them it skips voice IDs and still confirms repeaters by Morse ID, tone and D-STAR header. To build them where Repeater Scout looks, `~/whisper.cpp`:
@@ -66,6 +77,8 @@ From the repo:
 ```bash
 python3 -m unittest discover -s tests
 ```
+
+To run one file, add `-p test_cw.py`. Some files don't load any other way.
 
 The SDR tests need numpy and skip without it. On the Pi, `sudo apt install python3-numpy` provides it. On a Mac, put it in a virtual environment with `uv venv .venv` and `uv pip install --python .venv/bin/python numpy`, then run the tests with `.venv/bin/python`.
 

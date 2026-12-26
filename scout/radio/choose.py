@@ -13,9 +13,10 @@ from scout.radio.hamlib import HamlibDriver
 from scout.radio.profile import ANY_FM, RadioProfile
 
 log = logging.getLogger(__name__)
-# Radios Hamlib knows but Scout refuses, by Hamlib's model name, with why.
+# Radios Hamlib knows but Scout refuses, by Hamlib's model name, with why and what to set instead.
 REFUSED = {"ID-5100": "through Hamlib 4.7.2, setting its frequency selects the other band and back, and can "
-                      "leave you on the other band"}
+                      "leave you on the other band. Set model = \"ID-4100\" and civ_address = 0x8C instead: that "
+                      "tunes it and never selects a band"}
 
 
 def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
@@ -34,7 +35,7 @@ def radio(cfg: Config) -> tuple[RadioProfile, RadioDriver | None]:
     except models.ModelError as e:
         raise ConfigError(f"[radio] model: {e}") from None
     if about.model in REFUSED:
-        raise ConfigError(f"[radio] the {about.name} can't be used: {REFUSED[about.model]}")
+        raise ConfigError(f"[radio] the {about.name} can't be used by that name: {REFUSED[about.model]}")
     if r.civ_address is not None and not about.speaks_civ:
         raise ConfigError(f"[radio] civ_address is for Icom radios, and the {about.name} isn't one")
     if about.lacks:

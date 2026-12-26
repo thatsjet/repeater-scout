@@ -209,6 +209,7 @@ class ChooseTest(unittest.TestCase):
     def test_config_mistakes_are_config_errors(self):
         for settings, words in (({"model": "TM-V71"}, "TM-V71(A)"),
                                 ({"model": "ID-5100"}, "selects the other band and back"),
+                                ({"model": "ID-5100"}, 'model = "ID-4100" and civ_address = 0x8C'),
                                 ({"model": "FT-818", "civ_address": 0x8C}, "civ_address")):
             with self.assertRaisesRegex(ConfigError, re.escape(words)):
                 choose.radio(self.config(**settings))
@@ -503,9 +504,10 @@ class RealHamlibTest(unittest.TestCase):
 
     BANDS = {"Main": Band(146_520_000, tone=1, ctcss_hz=77.0), "Sub": Band(446_000_000, mode="DV", tone=2)}
 
-    def driver(self, model: str, device: str) -> HamlibDriver:
+    def driver(self, model: str, device: str, civ_address: int | None = None) -> HamlibDriver:
         hamlib_bin = Config().paths.hamlib_bin
-        return HamlibDriver(models.look_up(hamlib_bin, model), models.program(hamlib_bin, "rigctld"), device)
+        return HamlibDriver(models.look_up(hamlib_bin, model), models.program(hamlib_bin, "rigctld"), device,
+                            civ_address=civ_address)
 
     def test_hamlibs_own_simulated_radio(self):
         async def scenario(driver):
@@ -546,6 +548,26 @@ class RealHamlibTest(unittest.TestCase):
                 self.assertEqual([r.payload for r in sim.log if r.kind == "write" and r.selected == other], [])
                 self.assertEqual([r.payload for r in sim.log[opened:] if r.payload[:1] == b"\x07"], [], (model, on))
                 self.assertFalse([r for r in sim.log if r.payload.startswith(b"\x1c\x00") and len(r.payload) > 2])
+
+    def test_the_id_5100_tunes_as_an_id_4100_at_its_own_address(self):
+        """What the refusal tells its operator to set. No band is selected, not even when the radio is opened."""
+        async def go(on):
+            async with CivSimulator(address=0x8C, selected=on, bands=copy.deepcopy(self.BANDS)) as sim:
+                driver = self.driver("ID-4100", sim.path, civ_address=0x8C)
+                try:
+                    await until(driver)
+                    await driver.tune(FM_TONE)
+                finally:
+                    await driver.close()
+                return sim
+
+        for on, other in (("Main", "Sub"), ("Sub", "Main")):
+            sim = asyncio.run(go(on))
+            b = sim.bands[on]
+            self.assertEqual((b.hz, b.mode, b.duplex, b.offset_hz, b.tone, b.ctcss_hz),
+                             (147_320_000, "FM", "DUP+", 600_000, 1, 100.0), on)
+            self.assertEqual((sim.selected, sim.bands[other]), (on, self.BANDS[other]))
+            self.assertEqual([r.payload for r in sim.log if r.payload[:1] == b"\x07"], [], on)
 
     def test_the_id_5100_is_refused_because_hamlib_selects_bands_to_set_its_frequency(self):
         """scout.radio.choose refuses it for this. If this fails, Hamlib has changed: try it again."""

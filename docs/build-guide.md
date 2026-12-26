@@ -222,7 +222,7 @@ sudo systemctl restart repeater-scout
 journalctl -u repeater-scout -f
 ```
 
-It worked if the log shows no error about the radio. The log names the radio when it connects, and names anything it can't do. A wrong model name stops the service with a message that lists close matches. Step 8 shows the radio on the phone.
+It worked if the log shows no error about the radio. The log names the radio when it connects, and names anything it can't do. A wrong model name stops the service with a message that lists close matches. Step 8 shows the radio on the phone. After you pair your phone in step 9, [check your first tune](radios.md#check-your-first-tune) before you rely on it.
 
 ## 7. Load your route and repeaters
 
@@ -292,7 +292,8 @@ If it doesn't:
 
 - "No map" at the top means `data/map.pmtiles` is missing. Fetch it (step 7).
 - A red "No position" card means the GPS has no fix and no bench position is set.
-- If no repeater turns green, check the log for "SDR unavailable". Then check the antenna and the limiter. The first limiter tried in this build cut signals by 29 to 44 dB in one direction.
+- If no repeater turns green, check the log for "SDR unavailable". Then check the antenna and the limiter. The first limiter tried in this build cut signals by 29 to 44 dB in one direction. A loose plug or a bad adapter can do the same.
+- Never run with the SDR's antenna unplugged. Repeater Scout can't tell, and after 5 minutes of listening it logs the repeaters around you as silent. Set `enabled = false` under `[sdr]` until the antenna is back.
 
 ## 9. Pair your phone
 
@@ -349,6 +350,8 @@ If you transmit from the same vehicle, your transmitter reaches the SDR. An RTL-
 
 To measure the isolation, turn the radio off first. Never transmit while a NanoVNA is connected. Calibrate the NanoVNA with the leads you'll use. Disconnect the radio's antenna coax from the radio and connect it to port 1. Connect the SDR's antenna coax, at the limiter end, to port 2. Read S21 at 146 and 446 MHz. The isolation is the reading without its minus sign.
 
+If both coaxes end in a PL-259, you need two SO-239 to SMA adapters, one on each. Check S11 at each antenna before you trust S21. An S11 near 0 dB at 146 and 446 MHz means the signal isn't reaching the antenna, and S21 will then show far more isolation than there is. Suspect the adapter first.
+
 If the isolation is too low, move the roof antenna farther away, or use a limiter rated for more power. A 2 m/70 cm bandpass filter doesn't help, because your own transmissions are inside its passband. Shutting the Pi down to transmit doesn't help either, because the RF reaches the SDR whether the Pi is on or off.
 
 Then check for interference. Tune your radio to a weak repeater or an empty channel, and listen while the Pi starts and runs. Noise that comes and goes with the Pi calls for more ferrites or more distance.
@@ -356,7 +359,7 @@ Then check for interference. Tune your radio to a weak repeater or an empty chan
 ### On the road
 
 1. Turn on the power. The Pi starts, and about a minute after it leaves your home Wi-Fi it starts the hotspot `scout`. In your driveway, the Pi may still be on your home Wi-Fi. Use `http://scout.local/` there, or drive off.
-2. On the phone, join `scout` and open `http://10.42.0.1/`. Bookmark it.
+2. On the phone, join `scout` and open `http://scout.local/`, the address you paired at. Bookmark it. A pairing belongs to the address it was made at, so at any other address the page asks for a new code. If the phone can't find that name, open `http://10.42.0.1/`: the map works there, but tuning needs its own pairing.
 3. The map shows your vehicle as an arrow and up to four repeaters ahead as pins. The amber pin is the best confirmed repeater ahead. Below the map, that repeater shows its frequency, offset, town, distance, tone and the date it was last heard, and a list shows the others.
 4. Select the band to tune on the radio. Then tap a pin, a dot or a row, and press **Tune radio**. If the radio is receiving or you just transmitted, the card says Repeater Scout is waiting.
 

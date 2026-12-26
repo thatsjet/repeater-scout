@@ -11,7 +11,7 @@ For every radio not in this table, this page goes by what Hamlib says the radio 
 | Radio | Connection | Result |
 |---|---|---|
 | Icom ID-52A/E PLUS | Bluetooth | Tunes FM repeaters from the phone. |
-| Icom ID-5100 | | Refused: Hamlib 4.7.2 selects the other band and back to set its frequency, and can leave the other band selected. |
+| Icom ID-5100 | RT Systems USB-29A cable, in the radio's SP2 jack | Tunes FM repeaters from the phone, [set up as an ID-4100](#icom-id-5100). |
 
 ## Set it up
 
@@ -52,6 +52,43 @@ For every radio not in this table, this page goes by what Hamlib says the radio 
 If Hamlib is somewhere else, set `hamlib_bin` under `[paths]` to the folder that holds `rigctl` and `rigctld`.
 
 Set `baud` only if you changed the radio's speed from Hamlib's usual one for that model, and `civ_address` only if you changed an Icom's CI-V address.
+
+### Icom ID-5100
+
+Name it as an ID-4100, at the ID-5100's own CI-V address:
+
+```toml
+[radio]
+model = "ID-4100"
+device = "/dev/serial/by-id/usb-RT_Systems_CT29A_Radio_Cable_..."
+civ_address = 0x8C
+```
+
+- **Plug the cable into SP2, not SP1.** SP2 is the jack that carries CI-V.
+- **Don't use its own name.** Hamlib 4.7.2 selects the other band and back to set an ID-5100's frequency, and can leave the other band selected. Repeater Scout refuses that name.
+- **Don't use the IC-2730's name either.** It reads the radio, but it selected the A band when it connected.
+- **The log calls the radio an ID-4100.** That's expected.
+
+`0x8C` is the ID-5100's usual address. If you changed it on the radio, use yours.
+
+## Check your first tune
+
+Do this before you rely on it, above all with a radio that isn't in the table.
+
+1. Unplug the microphone, so nothing can transmit.
+2. Write down what each band on the radio shows, and which one is selected.
+3. Restart Repeater Scout, and wait for the log to say the radio connected. The same band should still be selected. If it isn't, select yours again, and expect that after every restart.
+4. On the phone, tap a repeater and press **Tune radio**.
+5. Compare the radio's screen with the card: frequency, offset direction and tone. The band you didn't select should be unchanged.
+
+If the log says the radio isn't answering:
+
+- Check that the cable is in the jack the radio's manual names for computer control. Many radios have two jacks that look the same.
+- Check that `ls -l /dev/serial/by-id/` lists the cable.
+- Check the radio's CI-V address (Icom) and speed in its menu against `civ_address` and `baud`.
+- Close any other program that uses the cable.
+
+If your radio is refused or lacks something, a similar model's name may work, with your radio's own `civ_address` if it's an Icom. The ID-5100 works that way. Step 3 matters most then, because the wrong name can move your band.
 
 ## Which band Tune changes
 
