@@ -70,9 +70,9 @@ class ScoutCore:
         self.proposer = Proposer(profile, listings, cfg.proposer, coverage_m)
         self._on_bench = bool(cfg.gps.bench_position)      # then no drive ever ends, whatever the GPS says
         self.drive_end = DriveEnd(cfg.drive_end.parked_min * 60, cfg.drive_end.countdown_s)
-        self.live = liveness(log.path)
         self.times_heard = TimesHeard(listings, coverage_m)
         self.times_heard.refresh(log.path)
+        self.live = liveness(log.path, self.times_heard.noise)
         self.confirmed_now: set[int] = set()
         self._tone_blocked: set[int] = set()
         self._mode = Mode.COLLECT
@@ -128,8 +128,8 @@ class ScoutCore:
         self.tracker.update(now, stamp, mode, listened, set() if blinded else set(inp.heard), confirmed_ids)
 
         if now - self._live_at >= LIVENESS_REFRESH_S:
-            self.live, self._live_at = liveness(self.log.path), now
             self.times_heard.refresh(self.log.path)
+            self.live, self._live_at = liveness(self.log.path, self.times_heard.noise), now
 
         self.subband.observe(inp.radio_state)    # before any tune, so it's judged on this poll
         for pick in inp.picks:
@@ -156,13 +156,15 @@ class ScoutCore:
     def _nearby(self) -> tuple[NearbySite, ...]:
         """Every listing in range, and whether it's been heard: on an earlier trip, or
         on this pass as the pass tracker judges it (confirmed, or a signal heard twice
-        a minute apart on a frequency no other listing in range shares)."""
+        a minute apart on a frequency no other listing in range shares), unless the
+        signal has turned out to be noise."""
         out = []
         for listing_id, pass_heard in self.tracker.in_range().items():
             x = self.listings[listing_id]          # the tracker tracks these same listings
             live = self.live.get(x.id)
             last_heard = None if live is None else live.last_heard
-            heard_now = x.id in self.confirmed_now or pass_heard
+            noise = (self.log.session_id, x.id) in self.times_heard.noise
+            heard_now = x.id in self.confirmed_now or (pass_heard and not noise)
             out.append(NearbySite(x.id, x.latitude, x.longitude, x.output_hz, x.location, input_hz=x.input_hz,
                                   tone=x.tone_up, mode=x.icom_mode, callsign=x.callsign, last_heard=last_heard,
                                   heard_now=heard_now, times_heard=self.times_heard[x.id]))

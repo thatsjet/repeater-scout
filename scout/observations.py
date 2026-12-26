@@ -13,7 +13,8 @@ A pass is heard when an ID or tone confirmed the listing, or when a signal
 was on its frequency at two moments at least HEARD_SPAN_S apart. A lone blip
 isn't a repeater: one strong second on a repeater dead for years, with no
 tone and never again, must not bring it back to life. Its seconds are still
-logged in heard_s.
+logged in heard_s. Whether a signal was noise from the truck is judged later,
+from the detections (scout/liveness.py).
 
 When two listings in range share an output frequency and a carrier is heard
 on it, that time counts for neither until an ID or tone tells them apart, and

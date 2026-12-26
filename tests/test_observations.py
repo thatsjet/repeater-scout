@@ -235,9 +235,19 @@ class TimesHeardTest(unittest.TestCase):
         self.addCleanup(self.log.close)
         self.log.start_session(min_silent_dwell_s=20)
 
-    def detect(self, hz, lat, lon, n=1):
+    def detect(self, hz, lat, lon, n=1, level_db=12.0):
         for _ in range(n):
-            self.log.record_detection("collect", hz, 12.0, Stamp(lat, lon, 1.0, "2026-12-13T20:00:00Z"))
+            self.log.record_detection("collect", hz, level_db, Stamp(lat, lon, 1.0, "2026-12-13T20:00:00Z"))
+
+    def drive_past(self, levels, spacing_deg=0.01):
+        """NORTH's frequency, heard every 0.01 degrees north, 1.1 km, at each of these levels."""
+        for i, level_db in enumerate(levels):
+            self.detect(147_250_000, 44.9 + i * spacing_deg, -122.0, level_db=level_db)
+
+    def refreshed(self):
+        times = TimesHeard([NORTH, EAST, FAR], coverage_m=lambda x: 30_000)
+        times.refresh(self.path)
+        return times
 
     def test_each_detection_in_coverage_counts_once_across_refreshes(self):
         times = TimesHeard([NORTH, EAST, FAR], coverage_m=lambda x: 30_000)
@@ -257,6 +267,50 @@ class TimesHeardTest(unittest.TestCase):
         self.detect(147_250_000, 44.9, -122.0)          # 11 km from NORTH, 33 km from the twin
         times.refresh(self.path)
         self.assertEqual((times[1], times[7]), (1, 0))
+
+    STEADY = (16.3, 16.5, 17.0, 17.6, 18.1, 17.7, 18.1, 17.9)       # noise on 443.975 MHz, 2026-12-26
+    REPEATER = (28.7, 27.9, 25.2, 46.0, 22.4, 15.3, 26.6, 54.3)     # W7RAT on 440.400 MHz, the same drive
+
+    def test_a_signal_that_never_changes_as_you_drive_is_noise(self):
+        self.log.record_pass(1, "collect", True, 235, 111, False, "2026-12-13T20:00:00Z",
+                             Stamp(45.0, -122.0, 1.0, "2026-12-13T20:00:00Z"))
+        self.drive_past(self.STEADY)
+        times = self.refreshed()
+        self.assertEqual((times[1], times.noise), (0, {(1, 1)}))
+        self.assertEqual(liveness(self.path)[1].heard_trips, 1)
+        self.assertNotIn(1, liveness(self.path, times.noise))       # neither heard nor silent
+
+    def test_a_signal_that_rises_and_falls_is_a_repeater(self):
+        self.drive_past(self.REPEATER)
+        times = self.refreshed()
+        self.assertEqual((times[1], times.noise), (8, set()))
+
+    def test_a_steady_signal_isnt_judged_until_youve_driven_far_enough(self):
+        self.drive_past(self.STEADY * 4, spacing_deg=0)             # parked
+        self.assertEqual(self.refreshed()[1], 32)
+        self.drive_past(self.STEADY, spacing_deg=0.004)             # 3.1 km
+        self.assertEqual(self.refreshed()[1], 40)
+
+    def test_parking_in_one_spot_doesnt_make_a_repeater_noise(self):
+        self.detect(147_250_000, 44.9, -122.0, n=30, level_db=28.7)     # steady, because you're not moving
+        self.drive_past(self.REPEATER)
+        self.assertEqual(self.refreshed()[1], 38)
+
+    def test_a_decoded_id_beats_a_steady_signal(self):
+        times = self.refreshed()
+        self.drive_past(self.STEADY)
+        times.refresh(self.path)
+        self.assertEqual(times[1], 0)
+        self.log.record_confirmation(1, "cw", "KX0AAA", "collect", Stamp(45.0, -122.0, 1.0, "2026-12-13T20:00:00Z"))
+        times.refresh(self.path)                                    # with no new detection
+        self.assertEqual((times[1], times.noise), (8, set()))
+
+    def test_noise_on_one_trip_leaves_the_others_alone(self):
+        self.drive_past(self.REPEATER)
+        self.log.start_session(min_silent_dwell_s=20)
+        self.drive_past(self.STEADY)
+        times = self.refreshed()
+        self.assertEqual((times[1], times.noise), (8, {(2, 1)}))
 
 
 if __name__ == "__main__":

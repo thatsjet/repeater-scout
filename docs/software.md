@@ -20,7 +20,7 @@ The core holds the logic:
 
 - `scout/daemon.py` starts the log's session once GPS or internet time has set the clock. The Pi has no clock battery, so it starts with an old date. Until then the map, the proposals and Tune work, and nothing is logged.
 - `scout/observations.py` logs every pass through a listing's coverage as heard or silent, with position. Heard needs a decoded ID or tone, or a signal twice at least a minute apart, because a lone blip isn't a repeater.
-- `scout/liveness.py` scores each listing from those passes across trips.
+- `scout/liveness.py` scores each listing from those passes across trips. It leaves out noise from the vehicle: a signal whose strength changes less than 1 dB from one spot to the next, over 5 km or more. A repeater's signal rises and falls as you drive. A decoded ID or tone overrides this. The log keeps the noise, so changing the rule changes every past trip too.
 - `scout/proposer.py` picks the best confirmed repeater ahead that your radio can use.
 - `scout/subband.py` puts a repeater on the band selected on the radio, as soon as you press Tune, unless you're transmitting. After the radio has been off, it sends the repeater's mode, offset and tone again if the band is still on its frequency.
 - `scout/driveend.py` starts the shutdown countdown when the drive ends.
@@ -98,7 +98,7 @@ This writes the FM repeaters Repeater Scout has confirmed, and hasn't found sile
 
 ## After a drive
 
-`python3 -m scout.report` lists the trips logged, the repeaters heard and confirmed, and the listings silent on three or more passes and never heard.
+`python3 -m scout.report` lists the trips logged, the repeaters heard and confirmed, the listings silent on three or more passes and never heard, and the ones whose signal was only noise.
 
 ## Watching it with no hardware
 

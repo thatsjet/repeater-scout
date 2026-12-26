@@ -6,19 +6,24 @@ From the repo:  python3 -m scout.report
 from __future__ import annotations
 
 import argparse
+import collections
 import sqlite3
 import sys
 from pathlib import Path
 
 from scout import listings as listings_module
-from scout.liveness import liveness
+from scout.config import Config, ConfigError, load
+from scout.core import coverage_from
+from scout.liveness import TimesHeard, liveness
 from scout.observations import DEFAULT_LOG
 from scout.state import offset_sign
 
 
-def summary(db: Path, log: Path) -> str:
+def summary(db: Path, log: Path, cfg: Config = Config()) -> str:
     listings = {x.id: x for x in listings_module.load(db)}
-    live = liveness(log)
+    times = TimesHeard(listings.values(), coverage_from(cfg))
+    times.refresh(log)
+    live = liveness(log, times.noise)
     lines = []
     trips = 0
     if log.exists():
@@ -49,6 +54,11 @@ def summary(db: Path, log: Path) -> str:
     lines.append(f"Silent on 3 or more passes and never heard ({len(flagged)}):")
     for lv in sorted(flagged, key=lambda lv: lv.listing_id):
         lines.append(f"  {name(lv.listing_id)}: silent on {lv.silent_passes} passes")
+    noisy = collections.Counter(listing_id for _, listing_id in times.noise)
+    lines.append("")
+    lines.append(f"A signal that never changed as you drove, so noise and not counted ({len(noisy)}):")
+    for i in sorted(noisy):
+        lines.append(f"  {name(i)}: on {noisy[i]} trip(s)")
     return "\n".join(lines)
 
 
@@ -57,7 +67,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", type=Path, default=listings_module.DEFAULT_DB)
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
     args = parser.parse_args(argv)
-    print(summary(args.db, args.log))
+    try:
+        cfg = load()
+    except ConfigError as e:
+        parser.error(str(e))
+    print(summary(args.db, args.log, cfg))
     return 0
 
 

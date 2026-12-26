@@ -186,6 +186,33 @@ class StepTest(unittest.TestCase):
         self.assertEqual((s.input_hz, s.tone, s.mode, s.callsign, s.last_heard), (A.input_hz, "100.0", "FM", "KX0AAA", None))
         self.assertEqual(asyncio.run(self.core.step(62.0, Inputs(fix=None))).state.nearby, ())   # no position, no map
 
+    def test_a_signal_that_never_changes_as_you_drive_goes_dark_again(self):
+        """Noise from the truck. A repeater's signal changes, so it stays lit."""
+        def lit(level):
+            core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(None), now=0.0)
+            self.log.start_session(Config().coverage.min_silent_dwell_s)
+            seen = []
+            for t in range(0, 480, 20):                                              # 14 km at 30 m/s
+                lat, lon = geo.destination(44.9, -122.05, 0.0, 30.0 * t)
+                fix = Fix(lat, lon, "2026-12-13T20:00:00Z", float(t), 30.0, 0.0)
+                state = asyncio.run(core.step(float(t), Inputs(fix=fix, heard={A.output_hz: level(t)}, listened=LISTENED))).state
+                seen += [(s.heard_now, s.times_heard > 0) for s in state.nearby if s.listing_id == A.id]
+            core.close()
+            return seen
+
+        def heard_before():
+            """Whether the next trip's map says it was heard on an earlier one: at the start, and a minute later."""
+            core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(None), now=0.0)
+            near_a = Fix(44.95, -122.05, "2026-12-13T21:00:00Z", 0.0, 0.0, None)
+            states = [asyncio.run(core.step(t, Inputs(fix=replace(near_a, received=t)))).state for t in (0.0, 61.0)]
+            return [state.nearby[0].last_heard is not None for state in states]
+        noise = lit(lambda t: 15.0 + t % 3 / 10)
+        self.assertIn((True, True), noise)               # at first it could be a repeater
+        self.assertEqual(noise[-1], (False, False))
+        self.assertEqual(heard_before(), [False, False])
+        self.assertEqual(lit(lambda t: 15.0 + t % 50)[-1], (True, True))
+        self.assertEqual(heard_before(), [True, True])
+
     def test_a_decoded_id_lights_a_nearby_listing_at_once(self):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 0.0, None)
         out = asyncio.run(self.core.step(0.0, Inputs(fix=near_a, listened=LISTENED,

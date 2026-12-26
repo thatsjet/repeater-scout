@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scout.listings import import_route  # noqa: E402
+from scout.listings import import_route, load  # noqa: E402
 from scout.observations import ObservationLog  # noqa: E402
 from scout.position import Stamp  # noqa: E402
 from scout.report import summary  # noqa: E402
@@ -35,6 +35,21 @@ class ReportTest(unittest.TestCase):
         self.assertIn("146.940− KX0AAA Testville, Oregon: heard on 3 of 3 trips", text)
         self.assertIn("confirmed", text)
         self.assertIn("145.290− KX0BBB Sample City, Arizona: silent on 3 passes", text)
+
+    def test_summary_names_the_noise_and_doesnt_call_it_heard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db, log_path = Path(tmp) / "listings.sqlite", Path(tmp) / "obs.sqlite"
+            import_route(list(test_listings.write_route(Path(tmp))), db)
+            x = next(x for x in load(db) if x.id == 1)
+            log = ObservationLog(log_path)
+            log.start_session(min_silent_dwell_s=0)
+            log.record_pass(1, "collect", True, 600, 300, False, "2026-12-13T20:00:00Z", STAMP)
+            for i in range(8):
+                log.record_detection("collect", x.output_hz, 15.0, STAMP._replace(lat=x.latitude + i / 100, lon=x.longitude))
+            log.close()
+            text = summary(db, log_path)
+        self.assertIn("Heard (0):", text)
+        self.assertIn("so noise and not counted (1):\n  146.940− KX0AAA Testville, Oregon: on 1 trip(s)", text)
 
     def test_no_log_yet(self):
         with tempfile.TemporaryDirectory() as tmp:

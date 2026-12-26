@@ -285,7 +285,7 @@ You need a phone on your home Wi-Fi. At home the Pi stays on your Wi-Fi, so the 
 It worked if:
 
 - The map shows your area and your position. "Bench" shows at the top while the bench position is in use.
-- The repeaters near you show on the map, if your listings cover where you are. A repeater turns green once Repeater Scout has heard it, which takes a decoded ID or tone, or a signal heard twice at least a minute apart.
+- The repeaters near you show on the map, if your listings cover where you are. A repeater turns green once Repeater Scout has heard it, which takes a decoded ID or tone, or a signal heard twice at least a minute apart. On a drive, a green dot can go out again: a signal that stays the same strength for 5 km is noise from your vehicle, not a repeater.
 - Tap a repeater. With a radio connected, its card has a **Tune radio** button. Without one, it says "Tuning needs the radio connected."
 
 If it doesn't:
@@ -377,4 +377,4 @@ After a drive, when the vehicle has been stopped for 15 minutes, Repeater Scout 
 
 After it shuts down, the Pi stays off even though its power is still on. To start it again, switch its power off and on.
 
-After a drive, `python3 -m scout.report` lists the trips, the repeaters heard and confirmed, and the listings that were silent on three or more passes and never heard.
+After a drive, `python3 -m scout.report` lists the trips, the repeaters heard and confirmed, and the listings that were silent on three or more passes and never heard. Last, it lists the channels where your vehicle makes noise. To find the source, park with everything on, then switch things off one at a time while you listen to that channel.

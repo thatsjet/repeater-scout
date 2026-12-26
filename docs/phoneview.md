@@ -72,7 +72,7 @@ Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `m
 
 `tune` has the `listing_id` or the `calling_hz` it's for (the other is `null`), `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting, such as `"transmitting"` (else `null`), and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
 
-Each nearby listing has `listing_id`, `lat`, `lon`, `output_hz`, `name`, `offset`, `tone`, `mode`, `callsign`, `distance_m`, `bearing_deg`, `heard` (heard on this pass or an earlier trip), `heard_now` (heard since the scout started), `last_heard` (the last earlier trip it was heard on) and `times_heard` (separate signals on its output, over every trip).
+Each nearby listing has `listing_id`, `lat`, `lon`, `output_hz`, `name`, `offset`, `tone`, `mode`, `callsign`, `distance_m`, `bearing_deg`, `heard` (heard on this pass or an earlier trip), `heard_now` (heard since the scout started), `last_heard` (the last earlier trip it was heard on) and `times_heard` (separate signals on its output, over every trip, without the noise).
 
 ## The offline map
 
