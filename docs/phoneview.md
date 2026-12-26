@@ -2,7 +2,7 @@
 
 The phone view is a web page the Pi serves over its open `scout` hotspot. A phone that joins the hotspot sees an offline map of where the vehicle is, which way it's heading, and the target repeaters ahead, each with the date it was last heard. It needs no internet. The page, its map library, its font and the map itself all come from the Pi.
 
-Anyone nearby can join the open hotspot and look. Only a paired phone can act. A repeater's card has a Tune radio button, which tunes the band selected on the radio.
+Anyone nearby can join the open hotspot and look. Only a paired phone can act. A repeater's card has a Tune radio button, which tunes the band selected on the radio, and the Call button does the same for a calling frequency.
 
 The code is in `scout/phoneview/`. `server.py` serves the page and the state, `static/` holds the page, and `attach` in `__init__.py` starts the server for the daemon.
 
@@ -22,7 +22,7 @@ Each phone pairs once, with a code made on the Pi for that phone alone.
 
 The phone gets a key of its own, keeps it, and doesn't ask again. To see the paired phones and the codes not used yet, run `python3 -m scout.pairing list`. To unpair one, run `python3 -m scout.pairing remove Pixel`. Its next Tune is refused, and the page asks for a new code.
 
-The Pi keeps one file per phone in `data/phones`, holding a hash of its key, never the key itself. The server answers every method except GET and HEAD with 405, with two exceptions. `POST /api/pair` trades a code in its `X-Scout-Code` header for a key, and `POST /api/tune` tunes for a key it knows, sent in `X-Scout-Key`. Five wrong codes within ten minutes lock pairing for ten minutes. Phones already paired still tune.
+The Pi keeps one file per phone in `data/phones`, holding a hash of its key, never the key itself. The server answers every method except GET and HEAD with 405, with two exceptions. `POST /api/pair` trades a code in its `X-Scout-Code` header for a key, and `POST /api/tune` tunes for a key it knows, sent in `X-Scout-Key`, to the `listing_id` or `calling_hz` in its body. Five wrong codes within ten minutes lock pairing for ten minutes. Phones already paired still tune.
 
 **What pairing doesn't protect.** The hotspot has no password and the page is plain HTTP, so a phone's key crosses the air with every tune. Someone nearby capturing Wi-Fi traffic can copy it and tune your radio until you remove that phone. Tuning never keys the radio, so the most a copied key can do is put the band selected on your radio on another repeater.
 
@@ -32,6 +32,7 @@ The page is for a phone held upright in a dash mount. Everything needed while dr
 
 - **Map.** The vehicle is a white arrow pointed along its GPS track. Up to four targets ahead are pins: the proposed one amber and larger, the others white, and hollow if never heard. Repeaters at one site share a pin, with "+2" after its frequency for two more. Every other repeater in range is a dot: green once the scout has heard it (a decoded ID or tone, or a signal twice a minute apart, never a lone blip), larger the more separate times it's been heard on every trip, up to full size at 50, and small and hollow until then. Pins and dots are labelled with their frequencies where there's room. The proposal is labelled first, and a label that would cover another label, a pin or a green dot is left off. The map zooms to fit the arrow and the pins until you pinch or drag it; then it stays where you put it until you press Fit.
 - **Status.** Beside the logo, only when something needs saying: "Connecting", "Bench" for the bench position, or "No map" when `data/map.pmtiles` is missing.
+- **Call.** In the top right corner. It opens a card with a button for each calling frequency: 146.520 for 2 m and 446.000 for 70 cm, unless `calling_mhz` under `[phoneview]` in the config says otherwise. A press tunes it as simplex FM with no tone. It needs no GPS fix. The card leaves out a frequency the radio can't use, and without a radio it still shows them, to dial by hand. Once you've moved the map, Fit sits under Call.
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
@@ -64,10 +65,11 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 | `radio` | `"full"` when the radio answers, so Tune works, or `"collect"` without it. |
 | `tune` | The last Tune, while it waits for the radio and just after it lands, or `null`. |
 | `nearby` | Every listing in range, for the map's dots. Empty when `no_position` is `true`. |
+| `calling_hz` | The calling frequencies the radio can use, in Hz. |
 
 Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `callsign` (`null` if none is listed), `lat`, `lon`, `distance_m` and `bearing_deg` (both `null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
 
-`tune` has the `listing_id` it's for, `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting, such as `"transmitting"` (else `null`), and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
+`tune` has the `listing_id` or the `calling_hz` it's for (the other is `null`), `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting, such as `"transmitting"` (else `null`), and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
 
 Each nearby listing has `listing_id`, `lat`, `lon`, `output_hz`, `name`, `offset`, `tone`, `mode`, `callsign`, `distance_m`, `bearing_deg`, `heard` (heard on this pass or an earlier trip), `heard_now` (heard since the scout started), `last_heard` (the last earlier trip it was heard on) and `times_heard` (separate signals on its output, over every trip).
 

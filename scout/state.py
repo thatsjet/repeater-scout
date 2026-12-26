@@ -29,9 +29,15 @@ class Target:
 
 
 @dataclass(frozen=True)
+class Calling:
+    """A calling frequency: simplex FM with no tone, wherever you are."""
+    output_hz: int
+
+
+@dataclass(frozen=True)
 class Tune:
-    """A repeater picked on the phone, while it waits for the radio and just after it's tuned."""
-    target: Target
+    """What was picked on the phone, while it waits for the radio and just after it's tuned."""
+    target: Target | Calling
     waiting: str | None              # why it waits: "transmitting", "radio busy"...; None once tuned
     tone: str                        # what went out: "confirmed" or "unconfirmed" (its listed tone), or "none"
 
@@ -81,3 +87,4 @@ class ScoutState:
     targets_ahead: tuple[Target, ...] = ()    # nearest first
     position: Position | None = None
     nearby: tuple[NearbySite, ...] = ()       # every listing in range, for the phone view's map
+    calling: tuple[Calling, ...] = ()         # the operator's calling frequencies that the radio can use

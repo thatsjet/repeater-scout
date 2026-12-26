@@ -5,8 +5,8 @@ supplies. scout.phoneview.attach starts it for the daemon.
 The hotspot is open, so anyone nearby can reach this server. Every method but
 GET and HEAD gets 405, with two exceptions (scout/pairing.py). POST
 /api/pair trades a one-time code from the Pi, in its X-Scout-Code header, for
-the phone's own key. POST /api/tune puts the radio on a repeater picked on the
-map, and only with a paired phone's key in its X-Scout-Key header. Custom
+the phone's own key. POST /api/tune puts the radio on a repeater or a calling
+frequency picked on the page, and only with a paired phone's key in its X-Scout-Key header. Custom
 headers also keep other web pages from sending either, since the browser asks
 first and this server never says yes.
 
@@ -28,10 +28,11 @@ from urllib.parse import unquote, urlsplit
 from scout import geo
 from scout.position import MAX_FIX_AGE_S
 from scout.pairing import Paired, Phones
-from scout.state import Position, ScoutState, Target, Tune, offset_sign
+from scout.state import Calling, Position, ScoutState, Target, Tune, offset_sign
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 MAX_TARGETS = 4
+TUNE_BODY = 'Send {"listing_id": N} or {"calling_hz": N}.'
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -55,7 +56,8 @@ def state_json(state: ScoutState) -> dict:
     age = state.fix_age_s
     # A fix older than 30 s is no position, never a stale marker.
     no_position = state.position is None or age is None or age > MAX_FIX_AGE_S
-    proposed = state.tune.target if state.tune else state.proposal   # a pick, while its tune is under way
+    picked = state.tune.target if state.tune else None
+    proposed = picked if isinstance(picked, Target) else state.proposal   # a pick, while its tune is under way
     proposed_id = proposed.listing_id if proposed else None
     pos = None if no_position else state.position
     return {
@@ -75,15 +77,32 @@ def state_json(state: ScoutState) -> dict:
              "distance_m": round(geo.distance_m(pos.lat, pos.lon, s.lat, s.lon)),
              "bearing_deg": round(geo.bearing_deg(pos.lat, pos.lon, s.lat, s.lon))}
             for s in state.nearby],
+        "calling_hz": [c.output_hz for c in state.calling],
     }
 
 
 def _tune_json(tune: Tune | None) -> dict | None:
-    """Where the last Tune is: on its repeater just now, or waiting for the radio to be quiet."""
+    """Where the last Tune is: just tuned, or waiting for the radio."""
     if tune is None:
         return None
-    return {"listing_id": tune.target.listing_id, "state": "waiting" if tune.waiting else "tuned",
-            "reason": tune.waiting, "tone": tune.tone}
+    on = tune.target
+    return {"listing_id": None if isinstance(on, Calling) else on.listing_id,
+            "calling_hz": on.output_hz if isinstance(on, Calling) else None,
+            "state": "waiting" if tune.waiting else "tuned", "reason": tune.waiting, "tone": tune.tone}
+
+
+def picked_in(body: bytes) -> int | Calling | None:
+    """What a POST /api/tune asks for, a listing's id or a calling frequency, or None if it asks for neither."""
+    try:
+        asked = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(asked, dict) or len(asked) != 1:
+        return None
+    [(kind, n)] = asked.items()
+    if type(n) is not int:                  # true is an int to isinstance
+        return None
+    return n if kind == "listing_id" else Calling(n) if kind == "calling_hz" else None
 
 
 def shown_targets(targets_ahead: tuple[Target, ...], proposed: Target | None) -> list[Target]:
@@ -143,7 +162,7 @@ class PhoneViewServer(ThreadingHTTPServer):
 
     def __init__(self, supplier: Callable[[], ScoutState | None], host: str, port: int, *,
                  map_path: Path, phones: Phones, static_root: Path = STATIC_ROOT,
-                 tuner: Callable[[int], tuple[int, str]] | None = None):
+                 tuner: Callable[[int | Calling], tuple[int, str]] | None = None):
         self.supplier = supplier
         self.tuner = tuner
         self.phones = phones
@@ -190,21 +209,17 @@ class _Handler(BaseHTTPRequestHandler):
             length = -1
         if not 0 < length <= 1024:
             self.close_connection = True
-            self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
+            self._reply(HTTPStatus.BAD_REQUEST, TUNE_BODY)
             return
         raw = self.rfile.read(length)
         if not self.server.phones.knows(self.headers.get("X-Scout-Key")):
             self._reply(HTTPStatus.FORBIDDEN, "This phone isn't paired. Enter a code from scout.")
             return
-        try:
-            body = json.loads(raw)
-            listing_id = body.get("listing_id") if isinstance(body, dict) else None
-        except ValueError:
-            listing_id = None
-        if not isinstance(listing_id, int) or isinstance(listing_id, bool):
-            self._reply(HTTPStatus.BAD_REQUEST, "Send {\"listing_id\": N}.")
+        pick = picked_in(raw)
+        if pick is None:
+            self._reply(HTTPStatus.BAD_REQUEST, TUNE_BODY)
             return
-        status, message = self.server.tuner(listing_id)
+        status, message = self.server.tuner(pick)
         self._reply(HTTPStatus(status), message)
 
     def _pair(self):

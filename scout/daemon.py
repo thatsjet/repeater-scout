@@ -30,7 +30,7 @@ from scout.core import Inputs, Output, ScoutCore
 from scout.observations import ObservationLog
 from scout.position import PositionService, follow_gpsd, sleep_or_stop
 from scout.radio import choose
-from scout.state import Mode
+from scout.state import Calling, Mode
 from scout.subband import SubBandController
 from scout.supervisor import ModeSupervisor
 from scout.timezone import follow_time_zone
@@ -200,20 +200,25 @@ class Scout:
                 out.setdefault(x.output_hz, []).append(x)
         return out
 
-    def request_tune(self, listing_id: int) -> tuple[int, str]:
+    def request_tune(self, pick: int | Calling) -> tuple[int, str]:
         """From the phone view's thread, once the phone is known: hands the next
-        step a repeater picked on the map. Returns an HTTP status and
-        what to tell the phone."""
+        step what was picked, a repeater by its listing's id or a calling
+        frequency. Returns an HTTP status and what to tell the phone."""
         out = self.latest
         if out is None or out.state.mode is not Mode.FULL or self._loop is None:
             return 409, "No radio connected. Scout is only listening, so tune it by hand."
-        listing = next((x for x in self.listings if x.id == listing_id), None)
-        if listing is None:
-            return 404, "That isn't a listed repeater."
-        if self.profile.mode_for(listing) is None:
-            return 422, f"The {self.profile.name} can't use that repeater."
-        self._loop.call_soon_threadsafe(lambda: self.gathered.tune_ids.append(listing_id))
-        return 202, f"Tuning to {listing.output_hz / 1e6:.3f}."
+        if isinstance(pick, Calling):
+            if pick not in out.state.calling:
+                return 404, "That isn't one of scout's calling frequencies."
+            wanted = pick
+        else:
+            wanted = next((x for x in self.listings if x.id == pick), None)
+            if wanted is None:
+                return 404, "That isn't a listed repeater."
+            if self.profile.mode_for(wanted) is None:
+                return 422, f"The {self.profile.name} can't use that repeater."
+        self._loop.call_soon_threadsafe(lambda: self.gathered.picks.append(pick))
+        return 202, f"Tuning to {wanted.output_hz / 1e6:.3f}."
 
     def start_phoneview(self) -> None:
         if not self.cfg.phoneview.enabled:

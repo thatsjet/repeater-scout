@@ -92,7 +92,7 @@ class DaemonTest(unittest.TestCase):
 
     def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
-        from scout.state import Mode, ScoutState
+        from scout.state import Calling, Mode, ScoutState
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         listings_db = Path(tmp.name) / "listings.sqlite"
@@ -116,7 +116,13 @@ class DaemonTest(unittest.TestCase):
         self.assertEqual(scout.request_tune(999_999)[0], 404)
         self.assertEqual(scout.request_tune(listing.id)[0], 202)
         loop.run_until_complete(asyncio.sleep(0))
-        self.assertEqual(scout.gathered.tune_ids, [listing.id])
+        self.assertEqual(scout.gathered.picks, [listing.id])
+
+        scout.latest = Output(state=ScoutState(Mode.FULL, 1.0, calling=scout.core.calling), halt=False)
+        self.assertEqual(scout.request_tune(Calling(147_000_000))[0], 404)
+        self.assertEqual(scout.request_tune(Calling(146_520_000)), (202, "Tuning to 146.520."))
+        loop.run_until_complete(asyncio.sleep(0))
+        self.assertEqual(scout.gathered.picks, [listing.id, Calling(146_520_000)])
 
     def test_a_radio_named_by_model_takes_it_to_full_mode(self):
         from scout.state import Mode

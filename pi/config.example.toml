@@ -49,6 +49,9 @@
 [phoneview]
 # enabled = true
 # port = 80
+# The calling frequencies behind the page's Call button, in MHz. Each tunes as
+# simplex FM with no tone. An empty list takes the button away.
+# calling_mhz = [146.520, 446.000]
 
 [drive_end]
 # parked_min = 15.0

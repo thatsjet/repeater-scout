@@ -17,9 +17,9 @@ from scout.liveness import NO_EVIDENCE, TimesHeard, liveness
 from scout.observations import ObservationLog, PassTracker, utc_now
 from scout.position import Fix
 from scout.proposer import Proposer, target_for
-from scout.radio.driver import RadioState, tune_request
+from scout.radio.driver import RadioState, TuneRequest, tune_request
 from scout.radio.profile import RadioProfile
-from scout.state import Mode, NearbySite, Position, ScoutState, Tune, offset_sign
+from scout.state import Calling, Mode, NearbySite, Position, ScoutState, Tune, offset_sign
 from scout.subband import Outcome, SubBandController
 
 TUNED_SHOW_S = 5.0
@@ -36,7 +36,8 @@ class Inputs:
     listened: dict[int, float] = field(default_factory=dict)  # output Hz -> seconds the SDR listened, unblinded
     blinded: bool = False                        # the SDR was overloaded
     confirmations: list[Confirmation] = field(default_factory=list)
-    tune_ids: list[int] = field(default_factory=list)   # listings picked on the phone view, through Scout.request_tune
+    picks: list[int | Calling] = field(default_factory=list)   # listing ids and calling frequencies picked on the
+                                                 # phone view, through Scout.request_tune
     radio_state: RadioState = RadioState(link_up=False)
     mode: Mode = Mode.COLLECT
 
@@ -63,6 +64,8 @@ class ScoutCore:
         coverage_m = coverage_from(cfg)
         self.cfg, self.log, self.profile, self.subband = cfg, log, profile, subband
         self.listings = {x.id: x for x in listings}
+        self.calling = tuple(Calling(hz) for hz in (round(mhz * 1e6) for mhz in cfg.phoneview.calling_mhz)
+                             if profile.covers(hz) and "FM" in profile.modes)
         self.tracker = PassTracker(log, listings, coverage_m, cfg.coverage.min_silent_dwell_s)
         self.proposer = Proposer(profile, listings, cfg.proposer, coverage_m)
         self._on_bench = bool(cfg.gps.bench_position)      # then no drive ever ends, whatever the GPS says
@@ -118,8 +121,11 @@ class ScoutCore:
             self.times_heard.refresh(self.log.path)
 
         self.subband.observe(inp.radio_state)    # before any tune, so it's judged on this poll
-        for listing_id in inp.tune_ids:
-            self._pick(now, inp, listing_id)
+        for pick in inp.picks:
+            if isinstance(pick, Calling):
+                self._call(now, inp, pick)
+            else:
+                self._pick(now, inp, pick)
         if await self.subband.tick(now) is Outcome.TUNED:
             self._tuned, self._tuned_until = self._pending, now + TUNED_SHOW_S
         if self.subband.pending is not None and (inp.mode is not Mode.FULL or now - self._pending_since > PENDING_MAX_S):
@@ -180,6 +186,14 @@ class ScoutCore:
         self._pending, self._pending_since = Tune(target, None, tone), now
         self.subband.queue(request)
 
+    def _call(self, now: float, inp: Inputs, calling: Calling) -> None:
+        """A calling frequency the operator picked on the phone view, for the controller to tune."""
+        if inp.mode is not Mode.FULL or calling not in self.calling:
+            return
+        hz = calling.output_hz
+        self._pending, self._pending_since = Tune(calling, None, "none"), now
+        self.subband.queue(TuneRequest(hz, hz, "FM", label=f"{hz / 1e6:.3f} calling"))
+
     def _state(self, now: float, inp: Inputs, proposal) -> ScoutState:
         if self.subband.pending is not None:
             tune = replace(self._pending, waiting=self.subband.blocked(now))
@@ -190,4 +204,4 @@ class ScoutCore:
             mode=inp.mode, fix_age_s=inp.fix_age_s, bench=fix is not None and fix.bench, tune=tune,
             proposal=proposal.proposal, targets_ahead=proposal.targets_ahead,
             position=None if fix is None else Position(fix.lat, fix.lon, fix.track_deg),
-            nearby=() if fix is None else self._nearby())
+            nearby=() if fix is None else self._nearby(), calling=self.calling)

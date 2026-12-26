@@ -60,7 +60,8 @@ button, input { font: inherit; }
 .map.dim .layer { opacity: 0.4; }
 .logo { position: absolute; top: 8px; left: 10px; height: 40px; width: auto; }
 .status { position: absolute; top: 12px; left: 70px; color: var(--amber); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg); }
-.fit {
+/* Buttons in the map's top right corner, Fit under Call. */
+.corner {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -70,6 +71,8 @@ button, input { font: inherit; }
   background: var(--bar-bg);
   color: #ffffff;
 }
+.fit { top: 66px; }
+.card:not([hidden]) ~ .fit { top: 72px; right: 24px; }   /* inside the red card, clear of its words */
 .credit { position: absolute; right: 6px; bottom: 3px; font-size: 11px; font-weight: 400; color: var(--secondary); text-decoration: none; }
 
 .card {
@@ -175,6 +178,12 @@ footer { font-size: 12px; font-weight: 400; color: var(--secondary); }
 .tune { width: 100%; margin-top: 8px; padding: 16px; font-size: 32px; }
 .tune:disabled { background: var(--rule); color: #ffffff; opacity: 1; }
 .tune.done { background: var(--heard); color: #000000; }
+/* The calling frequencies' card: a button for each, its band on the left. A
+   tap always lands on the button, never on words that may be about to change. */
+.calling .detail-title { font-size: 30px; line-height: 44px; }
+.calls .tune { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 20px; }
+.calls span { pointer-events: none; }
+.calls .freq { font-size: 40px; }
 .pair { display: flex; gap: 10px; margin-top: 12px; }
 .pair input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--bg); color: #ffffff; }
 .pair button { padding: 12px 22px; }

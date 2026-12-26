@@ -61,6 +61,7 @@ class PhoneViewConfig:
     enabled: bool = True
     bind: str = "0.0.0.0"
     port: int = 80                  # the service gets permission to bind it; tests use other ports
+    calling_mhz: tuple[float, ...] = (146.52, 446.0)   # behind the page's Call button; empty: no button
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,11 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         cfg = replace(cfg, gps=replace(cfg.gps, bench_position=(float(bench[0]), float(bench[1]))))
     if not isinstance(cfg.gps.set_time_zone, bool):
         raise ConfigError(f"{path}: [gps] set_time_zone must be true or false, not {cfg.gps.set_time_zone!r}")
+    calling = cfg.phoneview.calling_mhz
+    if not isinstance(calling, (list, tuple)) or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and 1 <= v <= 1300 for v in calling):
+        raise ConfigError(f"{path}: [phoneview] calling_mhz must be a list in MHz, such as [146.520, 446.000]")
+    cfg = replace(cfg, phoneview=replace(cfg.phoneview, calling_mhz=tuple(map(float, calling))))
     if isinstance(cfg.radio.model, int) and not isinstance(cfg.radio.model, bool):
         cfg = replace(cfg, radio=replace(cfg.radio, model=str(cfg.radio.model)))   # a Hamlib number without quotes
     if problem := _radio_problem(cfg.radio):

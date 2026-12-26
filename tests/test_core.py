@@ -8,7 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,7 +23,7 @@ from scout.listings import Ctcss, Dcs  # noqa: E402
 from scout.radio.driver import RadioState  # noqa: E402
 from scout.radio.profile import ANY_FM  # noqa: E402
 from tests.sim import SimulatedRadio  # noqa: E402
-from scout.state import Mode, Tune  # noqa: E402
+from scout.state import Calling, Mode, Tune  # noqa: E402
 from scout.subband import SubBandController  # noqa: E402
 
 
@@ -80,12 +80,12 @@ class Replay:
         """The drive, with the first proposal picked on the phone once."""
         picked = False
         for t, fix in track(seconds):
-            tune_ids = []
+            picks = []
             if not picked and self.outputs and self.outputs[-1].state.proposal is not None:
-                tune_ids, picked = [self.outputs[-1].state.proposal.listing_id], True
+                picks, picked = [self.outputs[-1].state.proposal.listing_id], True
             confirmations = [Confirmation(1, "cw", "KX0AAA")] if t == 1100 else []
             out = await self.core.step(float(t), Inputs(
-                fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, tune_ids=tune_ids,
+                fix=fix, fix_age_s=0.0, heard=heard_at(fix), listened=LISTENED, confirmations=confirmations, picks=picks,
                 radio_state=QUIET_RADIO if self.full else RadioState(link_up=False),
                 mode=Mode.FULL if self.full else Mode.COLLECT))
             self.outputs.append(out)
@@ -147,8 +147,8 @@ class StepTest(unittest.TestCase):
         self.log.start_session(Config().coverage.min_silent_dwell_s)
         self.core = ScoutCore(Config(), [A, B], self.log, ANY_FM, SubBandController(None), now=0.0)
 
-    def step(self, t, fix=None, tune_ids=()):
-        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, tune_ids=list(tune_ids))))
+    def step(self, t, fix=None, picks=()):
+        return asyncio.run(self.core.step(float(t), Inputs(fix=fix, picks=list(picks))))
 
     def parked(self, t):
         return Fix(44.6, -122.0, "2026-12-13T20:00:00Z", float(t), 0.0, None)
@@ -241,7 +241,7 @@ class StepTest(unittest.TestCase):
 
     def pick(self, core, listing_id, radio_state=QUIET_RADIO, mode=Mode.FULL, t=0.0):
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", t, 27.0, 180.0)   # heading south, away from B
-        return asyncio.run(core.step(t, Inputs(fix=near_a, tune_ids=[listing_id], radio_state=radio_state,
+        return asyncio.run(core.step(t, Inputs(fix=near_a, picks=[listing_id], radio_state=radio_state,
                                                mode=mode)))
 
     def test_a_tune_is_judged_on_this_seconds_poll(self):
@@ -293,10 +293,40 @@ class StepTest(unittest.TestCase):
     def test_two_picks_in_one_step_tune_only_the_last(self):
         core, radio = self.full_core()
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 0.0, 27.0, 180.0)
-        out = asyncio.run(core.step(0.0, Inputs(fix=near_a, tune_ids=[A.id, B.id], radio_state=QUIET_RADIO,
+        out = asyncio.run(core.step(0.0, Inputs(fix=near_a, picks=[A.id, B.id], radio_state=QUIET_RADIO,
                                                 mode=Mode.FULL)))
         self.assertEqual([request.output_hz for _, request in radio.commands], [B.output_hz])
         self.assertEqual(out.state.tune.target.listing_id, B.id)
+
+    def test_a_calling_frequency_tunes_as_simplex_with_no_tone_and_needs_no_position(self):
+        core, radio = self.full_core()
+        out = asyncio.run(core.step(0.0, Inputs(fix=None, picks=[Calling(446_000_000)], radio_state=QUIET_RADIO,
+                                                mode=Mode.FULL)))
+        [(what, request)] = radio.commands
+        self.assertEqual((what, request.output_hz, request.offset_hz, request.mode, request.tone),
+                         ("tune", 446_000_000, 0, "FM", None))
+        self.assertEqual(out.state.tune, Tune(Calling(446_000_000), None, "none"))
+
+    def test_a_calling_frequency_waits_until_you_stop_transmitting(self):
+        core, radio = self.full_core()
+        out = self.pick(core, Calling(146_520_000), radio_state=RadioState(True, transmitting=True))
+        self.assertEqual((out.state.tune.waiting, radio.commands), ("transmitting", []))
+
+    def test_only_the_operators_own_calling_frequencies_tune_and_only_with_a_radio(self):
+        core, radio = self.full_core()
+        self.pick(core, Calling(147_000_000))
+        self.pick(core, Calling(146_520_000), radio_state=RadioState(link_up=False), mode=Mode.COLLECT, t=1.0)
+        self.assertEqual(radio.commands, [])
+
+    def test_calling_frequencies_the_radio_cant_use_arent_offered(self):
+        def offered(profile, mhz=(146.52, 446.0)):
+            cfg = replace(Config(), phoneview=replace(Config().phoneview, calling_mhz=mhz))
+            core = ScoutCore(cfg, [], self.log, profile, SubBandController(None), now=0.0)
+            return [c.output_hz for c in asyncio.run(core.step(0.0, Inputs(fix=None))).state.calling]
+        self.assertEqual(offered(ANY_FM), [146_520_000, 446_000_000])
+        self.assertEqual(offered(replace(ANY_FM, bands_hz=((144_000_000, 148_000_000),))), [146_520_000])
+        self.assertEqual(offered(replace(ANY_FM, modes=("DV",))), [])
+        self.assertEqual(offered(ANY_FM, ()), [])
 
     def test_collect_mode_ignores_a_phone_pick(self):
         core, radio = self.full_core()

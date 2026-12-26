@@ -31,7 +31,7 @@ from scout.core import Output  # noqa: E402
 from scout.phoneview import attach  # noqa: E402
 from scout.pairing import Phones  # noqa: E402
 from scout.phoneview.server import STATIC_ROOT, PhoneViewServer, state_json  # noqa: E402
-from scout.state import Mode, NearbySite, Position, ScoutState, Target, Tune  # noqa: E402
+from scout.state import Calling, Mode, NearbySite, Position, ScoutState, Target, Tune  # noqa: E402
 
 THIS_YEAR = date.today().year
 
@@ -62,6 +62,14 @@ def proposing(proposal=TARGETS[0], fix_age_s=2.0) -> ScoutState:
 def tuned(waiting=None, tone="none", **more) -> ScoutState:
     """proposing(), with its proposal picked on the phone: waiting for the band, or tuned."""
     return replace(proposing(), tune=Tune(TARGETS[0], waiting, tone), **more)
+
+
+CALLING = (Calling(146_520_000), Calling(446_000_000))
+
+
+def called(waiting=None) -> ScoutState:
+    """proposing(), with the 2 m calling frequency picked on the phone."""
+    return replace(proposing(), calling=CALLING, tune=Tune(CALLING[0], waiting, "none"))
 
 
 def site(listing_id, mhz, miles_north, bearing, km, heard) -> NearbySite:
@@ -140,9 +148,16 @@ class ApiJsonTest(unittest.TestCase):
 
     def test_the_state_says_where_the_last_tune_is(self):
         got = state_json(tuned(tone="unconfirmed"))
-        self.assertEqual((got["radio"], got["tune"]), ("full", {"listing_id": 11, "state": "tuned", "reason": None,
-                                                                "tone": "unconfirmed"}))
+        self.assertEqual((got["radio"], got["tune"]), ("full", {"listing_id": 11, "calling_hz": None, "state": "tuned",
+                                                                "reason": None, "tone": "unconfirmed"}))
         self.assertIsNone(state_json(proposing())["tune"])
+
+    def test_calling_frequencies(self):
+        self.assertEqual(state_json(replace(proposing(), calling=CALLING))["calling_hz"], [146_520_000, 446_000_000])
+        got = state_json(called("transmitting"))
+        self.assertEqual(got["tune"], {"listing_id": None, "calling_hz": 146_520_000, "state": "waiting",
+                                       "reason": "transmitting", "tone": "none"})
+        self.assertEqual([t["listing_id"] for t in got["targets"] if t["proposed"]], [11])   # the proposal stays put
 
 
 class Served:
@@ -349,8 +364,13 @@ class TuneTest(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(self.asked, [])
 
-    def test_a_body_without_a_listing_is_refused(self):
-        for body in (b'{"listing": 11}', b"not json", b'{"listing_id": "11"}', b'{"listing_id": true}'):
+    def test_a_paired_phone_tunes_a_calling_frequency(self):
+        self.assertEqual(self.tune(self.key, b'{"calling_hz": 146520000}')[0], 202)
+        self.assertEqual(self.tune("not-a-key", b'{"calling_hz": 446000000}')[0], 403)
+        self.assertEqual(self.asked, [Calling(146_520_000)])
+
+    def test_a_body_that_names_nothing_to_tune_is_refused(self):
+        for body in (b'{"calling_hz": 146.52}', b'{"listing_id": 11, "calling_hz": 146520000}', b"[]", b'{"listing": 11}', b"not json", b'{"listing_id": "11"}', b'{"listing_id": true}'):
             self.assertEqual(self.tune(self.key, body)[0], 400, body)
         self.assertEqual(self.asked, [])
 
@@ -550,6 +570,55 @@ class PageRenderTest(unittest.TestCase):
         self.assertIn(">Waiting: you're transmitting<", held)
         self.assertIn(">Tuning…</button>", held)
 
+    CALL = """document.querySelector("#call").click();
+        const band = (i) => document.querySelectorAll("#calls button")[i];
+        """
+
+    def test_call_opens_a_card_with_a_button_for_each_calling_frequency(self):
+        offering = replace(proposing(), calling=CALLING)
+        dom = self.act(self.CALL, offering)
+        self.assertIn('class="detail-title">Calling frequencies<', dom)
+        for band, freq in (("2 m", "146.520"), ("70 cm", "446.000")):
+            self.assertIn(f'<button class="tune" type="button"><span class="band">{band}</span><span class="freq">{freq}<', dom)
+        self.assertIn('id="tune-first" class="tune-first">Select the band', dom)
+        self.assertRegex(dom, r'id="tune" class="tune" type="button" hidden')
+        self.assertEqual(self.asked, [])
+        self.act(self.CALL + "setTimeout(() => band(0).click(), 150);", offering)
+        self.assertEqual(self.asked, [])                                      # a double tap tunes nothing
+        self.act(self.CALL + "setTimeout(() => band(1).click(), 600);", offering)
+        self.assertEqual(self.asked, [CALLING[1]])
+
+    def test_a_calling_frequency_says_its_tuned_then_closes_the_card(self):
+        press = self.CALL + "setTimeout(() => band(0).click(), 600);"
+        offering = replace(proposing(), calling=CALLING)
+        shown = self.act(press, offering, called(), TUNED_SHOW_MS=60_000)
+        self.assertIn('<button class="tune done" type="button" disabled=""><span class="band">2 m</span><span class="freq">✓ Tuned<', shown)
+        self.assertIn('>446.000<', shown)
+        self.assertRegex(self.act(press, offering, called(), TUNED_SHOW_MS=500), r'id="detail" class="detail[^"]*" hidden')
+        held = self.act(press, offering, called("transmitting"))
+        self.assertIn(">Waiting: you're transmitting<", held)
+
+    def test_a_new_phone_pairs_from_the_calling_card(self):
+        self.act(self.CALL + """setTimeout(() => {
+            band(0).click(); $("pair-code").value = TEST_CODE; $("pair-go").click(); }, 600);""",
+                 replace(proposing(), calling=CALLING), phone="new")
+        self.assertEqual((self.asked, self.paired), ([CALLING[0]], ["Test phone", "New phone"]))
+
+    def test_the_calling_buttons_stay_put_between_polls(self):
+        """One replaced under a finger would never be clicked."""
+        dom = self.act(self.CALL + "band(0).title = 'same button';", replace(proposing(), calling=CALLING))
+        self.assertIn('title="same button"', dom)
+
+    def test_calling_works_with_no_position_and_shows_the_frequencies_with_no_radio(self):
+        self.act(self.CALL + "setTimeout(() => band(0).click(), 600);", replace(no_position(), calling=CALLING))
+        self.assertEqual(self.asked, [CALLING[0]])
+        dom = self.act(self.CALL, replace(proposing(), calling=CALLING, mode=Mode.COLLECT))
+        self.assertIn('type="button" disabled=""><span class="band">2 m</span><span class="freq">146.520<', dom)
+        self.assertIn(">Tuning needs the radio connected.<", dom)
+
+    def test_with_no_calling_frequencies_there_is_no_call_button(self):
+        self.assertIn('id="call" class="corner call" type="button" hidden', self.render(proposing()))
+
     def test_a_new_phone_pairs_with_its_code_then_tunes(self):
         enter = """
                   setTimeout(() => {{ $("pair-code").value = {}; $("pair-go").click(); }}, 200);"""
@@ -634,7 +703,7 @@ class PageRenderTest(unittest.TestCase):
         self.assertEqual((dom.count('class="dot heard"'), dom.count('class="dot unheard"')), (1, 1))
         self.assertIn('class="label heard"', dom)
         self.assertIn(">145.430<", dom)
-        self.assertIn('id="fit" class="fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
+        self.assertIn('id="fit" class="corner fit" type="button" hidden', dom)   # nothing moved yet: no Fit button
 
     def test_a_dots_card_says_how_far_and_which_way(self):
         dom = self.render(replace(proposing(), nearby=NEARBY), tapped=21)

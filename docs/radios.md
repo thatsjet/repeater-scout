@@ -1,6 +1,6 @@
 # Connecting your radio
 
-Repeater Scout tunes your radio when you press Tune radio on your phone. It does so through [Hamlib](https://hamlib.github.io), a library that knows how to talk to a few hundred radios. You name your radio's model in the config, and no code is written for it. Hamlib can't set D-STAR routing, so Repeater Scout tunes FM repeaters only.
+Repeater Scout tunes your radio when you press Tune radio, or a calling frequency, on your phone. It does so through [Hamlib](https://hamlib.github.io), a library that knows how to talk to a few hundred radios. You name your radio's model in the config, and no code is written for it. Hamlib can't set D-STAR routing, so Repeater Scout tunes FM repeaters only.
 
 No radio, or one no computer can control? Repeater Scout runs in collect mode. It still finds repeaters and shows the frequency, offset and tone, and you tune by hand.
 

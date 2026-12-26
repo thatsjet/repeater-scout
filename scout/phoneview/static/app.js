@@ -1,5 +1,5 @@
 // Repeater Scout phone view: polls /api/state and draws the map and the list.
-// The Tune button on a repeater's card is the one thing it sends, with this phone's key from pairing.
+// All it sends is a Tune, for a repeater or a calling frequency, with this phone's key from pairing.
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 5000;
@@ -20,6 +20,7 @@ const MAX_SCALE = TILE * 2 ** (MAX_ZOOM + 2); // and in at two zooms past the ma
 const TAP_SLOP_PX = 8;    // a finger that moves less than this is tapping, not dragging
 const DOUBLE_TAP_MS = 400; // a card just opened ignores Tune this long: its button can land under a double tap
 const TAP_REACH_PX = 24;  // a tap selects the nearest dot or pin this close
+const CALLING = "calling";  // selectedId while the calling frequencies' card is open
 const PHONE_KEY = "scout-phone-key";  // where the phone keeps its key from pairing; one scout refuses is dropped
 const MILE = 1609.344;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -34,18 +35,19 @@ let basemap = null;     // the MapLibre map when there's an offline map file
 let noMap = false;      // there's no map file, or MapLibre can't run here
 let camera = null;      // { x, y, scale }: the last view, in web mercator world units
 let userCamera = null;  // the view the user pinched or dragged to; null follows the truck and targets
-let selectedId = null;  // the repeater whose details are showing
+let selectedId = null;  // the repeater whose card is open, or CALLING
 let openedAt = -Infinity;  // when they opened
 let listDrawn = null;   // what the list shows, so it's redrawn only when that changes
 let listHeld = false;   // a finger is on the list, which then isn't redrawn: a tap on a replaced row would be lost
-let tuneNote = null;    // { id, text }: what the last Tune press on that repeater came to
-let tuning = null;      // { id, since, doneAt }: the Tune press the card is still following
+let tuneNote = null;    // { id, text }: what the last Tune press for that pick came to
+let tuning = null;      // { id, card, since, doneAt }: the Tune press its card is still following
 let askingCode = false; // the card is asking for the pairing code
+let wanted = null;      // what to tune once it has it
 let jumpedTo = null;
 
 function current(now) {
   const lost = now - receivedAt > LINK_LOST_MS;
-  if (!latest) return { waiting: !lost, lost, noPosition: lost, fixAge: null, position: null, targets: [], nearby: [] };
+  if (!latest) return { waiting: !lost, lost, noPosition: lost, fixAge: null, position: null, targets: [], nearby: [], calling: [] };
   const fixAge = latest.fix_age_s === null ? null : latest.fix_age_s + (now - receivedAt) / 1000;
   // Between polls the fix keeps ageing, so "no position" shows within half a second of 30 s.
   const noPosition = lost || latest.no_position || fixAge > latest.stale_after_s;
@@ -56,7 +58,13 @@ function current(now) {
     nearby: noPosition ? [] : latest.nearby,
     radio: latest.radio,
     tune: latest.tune,
+    calling: latest.calling_hz,
   };
+}
+
+// One name for whatever a Tune is for. A pick is { listing_id } or { calling_hz }, and the scout's state says it the same way.
+function idOf(pick) {
+  return pick.listing_id ?? `calling ${pick.calling_hz}`;
 }
 
 function render() {
@@ -103,6 +111,7 @@ function renderMap(v) {
   if (truck) points.push(mercator(truck));
   camera = userCamera ?? fit(points, w, h) ?? camera;  // with nothing to show, keep the last view
   $("fit").hidden = userCamera === null;
+  $("call").hidden = !v.calling.length;
   if (!camera) {
     $("marks").replaceChildren();
     return;
@@ -134,7 +143,7 @@ function placeLabels(w, h) {
   const marks = $("marks");
   const taken = [...marks.querySelectorAll(".pin, .dot.heard")].map((e) => boxOf(e));
   taken.push(...[...marks.querySelectorAll(".truck")].map((e) => boxOf(e, 10)));
-  taken.push(...[$("logo"), $("status"), $("fit"), $("credit")].filter((e) => !e.hidden).map((e) => boxOf(e)));
+  taken.push(...[$("logo"), $("status"), $("call"), $("fit"), $("credit")].filter((e) => !e.hidden).map((e) => boxOf(e)));
   const minor = [...marks.querySelectorAll(".dot.unheard")].map((e) => boxOf(e));
   const labels = [...marks.querySelectorAll(".label")].sort((a, b) => a.dataset.rank - b.dataset.rank);
   for (const label of labels) {
@@ -422,7 +431,7 @@ function regrip() {
 }
 
 function onPointerDown(e) {
-  if (e.target.closest("#fit, a")) return;
+  if (e.target.closest("#call, #fit, a")) return;
   try {
     $("map").setPointerCapture(e.pointerId);  // keeps a drag that leaves the map going
   } catch {
@@ -471,7 +480,7 @@ function select([x, y]) {
   openCard(best ? best.id : null);
 }
 
-// Shows a repeater's details, or with null closes them.
+// Opens a repeater's card or, with CALLING, the calling frequencies', or with null closes it.
 function openCard(id) {
   if (id !== selectedId) {
     askingCode = false;
@@ -482,10 +491,60 @@ function openCard(id) {
 }
 
 function renderDetail(v) {
+  const calling = selectedId === CALLING && v.calling.length > 0;
   const t = v.targets.find((x) => x.listing_id === selectedId) ?? v.nearby.find((x) => x.listing_id === selectedId);
-  if (!t) selectedId = null;   // out of range now, or nothing chosen
-  $("detail").hidden = !t;
-  if (!t) return;
+  if (!t && !calling) selectedId = null;   // out of range now, or nothing chosen
+  $("detail").hidden = selectedId === null;
+  $("detail").classList.toggle("calling", calling);
+  if (selectedId === null) return;
+  if (calling) describeCalling(v);
+  else describeRepeater(v, t);
+  const canTune = v.radio === "full" && !askingCode;
+  $("detail-tune").textContent = tuneText(v, calling ? v.calling.map((hz) => idOf({ calling_hz: hz })) : [selectedId]);
+  tuneButton($("tune"), $("tune"), selectedId, "Tune radio");
+  $("tune").hidden = calling || !canTune;
+  $("tune-first").hidden = !canTune;
+  $("calls").hidden = !calling || askingCode;
+  $("pair").hidden = !askingCode;
+}
+
+// The calling frequencies, a button each. The buttons stay while the frequencies
+// do: one replaced under a finger would never be clicked. With no radio they
+// still say what to dial by hand.
+function describeCalling(v) {
+  $("detail-title").textContent = "Calling frequencies";
+  $("detail-name").textContent = $("detail-text").textContent = "";
+  if ($("calls").dataset.hz !== v.calling.join()) {
+    $("calls").dataset.hz = v.calling.join();
+    $("calls").replaceChildren(...v.calling.map((hz) => {
+      const button = el("button", "tune");
+      button.type = "button";
+      button.append(el("span", "band", bandText(hz)), el("span", "freq"));
+      button.addEventListener("click", () => pressTune({ calling_hz: hz }));
+      return button;
+    }));
+  }
+  v.calling.forEach((hz, i) => {
+    const button = $("calls").children[i];
+    tuneButton(button, button.lastChild, idOf({ calling_hz: hz }), (hz / 1e6).toFixed(3));
+    if (v.radio !== "full") button.disabled = true;
+  });
+}
+
+function bandText(hz) {
+  return hz < 200e6 ? "2 m" : hz < 300e6 ? "1.25 m" : "70 cm";
+}
+
+// A Tune button says how its own tune is going, in `words`, and `idle` the rest of the time.
+function tuneButton(button, words, id, idle) {
+  const mine = tuning !== null && tuning.id === id;
+  const done = mine && tuning.doneAt !== null;
+  words.textContent = done ? "✓ Tuned" : mine ? "Tuning…" : idle;
+  button.disabled = mine;
+  button.classList.toggle("done", done);
+}
+
+function describeRepeater(v, t) {
   $("detail-title").textContent = freqText(t);
   $("detail-name").textContent = t.name;
   const where = v.position ? `${distanceText(t.distance_m)} ${COMPASS[Math.round(t.bearing_deg / 45) % 8]}` : null;
@@ -494,24 +553,16 @@ function renderDetail(v) {
   const lastHeard = t.last_heard ? `heard ${shortDate(t.last_heard)}` : "never heard";
   const heard = (near?.heard_now ? "heard since scout started" : lastHeard) + times;
   $("detail-text").textContent = [where, toneText(t) ?? "no tone", t.callsign, heard].filter(Boolean).join(" · ");
-  $("detail-tune").textContent = tuneText(v, t.listing_id);
-  const mine = tuning !== null && tuning.id === t.listing_id;
-  const done = mine && tuning.doneAt !== null;
-  $("tune").textContent = done ? "✓ Tuned" : mine ? "Tuning…" : "Tune radio";
-  $("tune").disabled = mine;
-  $("tune").classList.toggle("done", done);
-  $("tune").hidden = $("tune-first").hidden = v.radio !== "full" || askingCode;
-  $("pair").hidden = !askingCode;
 }
 
-// Follows a Tune press to its end: says so when the radio is on the repeater, then closes the card.
+// Follows a Tune press to its end: says so when the radio has taken it, then closes the card.
 // Waiting for you to stop transmitting can take any time; hearing nothing at all can't.
 function followTune(v, now) {
   if (!tuning) return;
-  const state = v.tune && v.tune.listing_id === tuning.id ? v.tune.state : null;
+  const state = v.tune && idOf(v.tune) === tuning.id ? v.tune.state : null;
   if (tuning.doneAt !== null) {
     if (now - tuning.doneAt < TUNED_SHOW_MS) return;
-    if (selectedId === tuning.id) selectedId = null;
+    if (selectedId === tuning.card) selectedId = null;
     tuning = null;
   } else if (state === "tuned") {
     tuning.doneAt = now;
@@ -524,24 +575,25 @@ function followTune(v, now) {
   }
 }
 
-// What the card says about the radio: tuned or waiting for this repeater, or what the
-// last Tune press came to, or that tuning needs the radio.
-function tuneText(v, id) {
-  if (v.tune && v.tune.listing_id === id) {
+// What the card says about the radio: tuned or waiting for one of the card's picks, or
+// what the last Tune press came to, or that tuning needs the radio.
+function tuneText(v, ids) {
+  if (v.tune && ids.includes(idOf(v.tune))) {
     if (v.tune.state === "waiting") {
       return v.tune.reason === "transmitting" ? "Waiting: you're transmitting" : "Waiting for the radio";
     }
     return `Tuned · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.tune.tone]}`;
   }
-  if (tuneNote && tuneNote.id === id) return tuneNote.text;
+  if (tuneNote && ids.includes(tuneNote.id)) return tuneNote.text;
   return v.radio === "full" ? "" : "Tuning needs the radio connected.";
 }
 
-function pressTune() {
+function pressTune(pick) {
   if (performance.now() - openedAt < DOUBLE_TAP_MS) return;
+  wanted = pick;
   const key = localStorage.getItem(PHONE_KEY);
   if (key) {
-    sendTune(selectedId, key);
+    sendTune(pick, key);
   } else {
     askingCode = true;
     render();
@@ -551,7 +603,7 @@ function pressTune() {
 
 // Trades the code made for this phone on scout for the phone's own key, then tunes.
 async function pressPair() {
-  const id = selectedId;
+  const id = idOf(wanted);
   const code = $("pair-code").value.trim();
   if (!/^\d{6}$/.test(code)) {
     tuneNote = { id, text: "The pairing code is 6 digits." };
@@ -567,15 +619,16 @@ async function pressPair() {
   }
   localStorage.setItem(PHONE_KEY, res.key);
   askingCode = false;
-  sendTune(id, res.key);
+  sendTune(wanted, res.key);
 }
 
-async function sendTune(id, key) {
+async function sendTune(pick, key) {
+  const id = idOf(pick);
   tuneNote = null;
-  tuning = { id, since: performance.now(), doneAt: null };
+  tuning = { id, card: selectedId, since: performance.now(), doneAt: null };
   render();
   const res = await post("api/tune", { "Content-Type": "application/json", "X-Scout-Key": key },
-    JSON.stringify({ listing_id: id }));
+    JSON.stringify(pick));
   if (res.status === 403) {
     localStorage.removeItem(PHONE_KEY);  // removed on scout, so pair again
     askingCode = true;
@@ -622,7 +675,8 @@ $("ahead").addEventListener("click", (e) => {
 $("ahead").addEventListener("pointerdown", () => { listHeld = true; });
 for (const end of ["pointerup", "pointercancel"]) window.addEventListener(end, () => { listHeld = false; });
 $("detail-close").addEventListener("click", () => openCard(null));
-$("tune").addEventListener("click", pressTune);
+$("tune").addEventListener("click", () => pressTune({ listing_id: selectedId }));
+$("call").addEventListener("click", () => openCard(CALLING));
 $("pair-go").addEventListener("click", pressPair);
 $("pair-code").addEventListener("keydown", (e) => {
   if (e.key === "Enter") pressPair();

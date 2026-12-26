@@ -17,6 +17,7 @@ Repeater directories go stale. Repeaters go silent, change their tone or move. R
 - It logs every repeater you pass as heard or silent, with its GPS position. Each trip adds to every listing's record.
 - It shows the repeaters ahead on your phone, over the Pi's own Wi-Fi hotspot. It needs no internet.
 - When you tap a repeater and press **Tune radio**, it sets the frequency, offset and tone of the band selected on your radio.
+- **Call**, on the same page, puts that band on the 2 m or 70 cm calling frequency.
 
 A radio is optional. With only the SDR and GPS, Repeater Scout still finds and logs repeaters, and you tune by hand.
 

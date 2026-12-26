@@ -47,6 +47,14 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "set_time_zone must be true or false"):
             load(self.write('[gps]\nset_time_zone = "America/Denver"\n'))
 
+    def test_the_calling_frequencies_are_the_operators_to_choose(self):
+        self.assertEqual(load(self.write("")).phoneview.calling_mhz, (146.52, 446.0))
+        self.assertEqual(load(self.write("[phoneview]\ncalling_mhz = [145.500, 433]\n")).phoneview.calling_mhz, (145.5, 433.0))
+        self.assertEqual(load(self.write("[phoneview]\ncalling_mhz = []\n")).phoneview.calling_mhz, ())
+        for wrong in ("146.52", '["146.52"]', "[146520000]", "[true]", "[0]"):
+            with self.assertRaisesRegex(ConfigError, "calling_mhz must be a list in MHz"):
+                load(self.write(f"[phoneview]\ncalling_mhz = {wrong}\n"))
+
     def test_the_radio_by_model_and_device(self):
         cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'))
         self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.baud),
