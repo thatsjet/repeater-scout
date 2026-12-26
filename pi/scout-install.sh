@@ -2,9 +2,9 @@
 # Installs Repeater Scout as a service on the Pi. Safe to run again.
 # Run it on the Pi from the repo's pi/ folder:  sudo ./scout-install.sh
 # It installs rtl_tcp and Repeater Scout as systemd services, lets the
-# service's user power the Pi off at the end of a drive (a polkit rule), and
-# writes a starter config file if there isn't one. Run sdr-gps-setup.sh
-# first (rtl-sdr, gpsd, chrony).
+# service's user power the Pi off at the end of a drive and set its time zone
+# (a polkit rule), and writes a starter config file if there isn't one. Run
+# sdr-gps-setup.sh first (rtl-sdr, gpsd, chrony).
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID -eq 0 ]] || { echo "Run it with sudo." >&2; exit 1; }
@@ -19,12 +19,13 @@ for unit in rtl-tcp.service repeater-scout.service; do
   chmod 644 "/etc/systemd/system/$unit"
 done
 
-# The drive-end shutdown powers the Pi off as this user, without sudo.
+# The drive-end shutdown and the time zone that follows the GPS both work as this user, without sudo.
 cat > /etc/polkit-1/rules.d/50-repeater-scout.rules <<EOF
 // Written by Repeater Scout's pi/scout-install.sh.
 polkit.addRule(function(action, subject) {
   if (subject.user == "$user" &&
-      (action.id == "org.freedesktop.login1.power-off" ||
+      (action.id == "org.freedesktop.timedate1.set-timezone" ||
+       action.id == "org.freedesktop.login1.power-off" ||
        action.id == "org.freedesktop.login1.power-off-multiple-sessions" ||
        action.id == "org.freedesktop.login1.power-off-ignore-inhibit")) {
     return polkit.Result.YES;

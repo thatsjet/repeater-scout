@@ -27,6 +27,7 @@ class GpsConfig:
     host: str = "127.0.0.1"
     port: int = 2947
     bench_position: tuple[float, ...] = ()   # [lat, lon] standing in until the GPS's first fix; empty in the truck
+    set_time_zone: bool = True      # keep the Pi on the zone the GPS says it's in
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,8 @@ def load(path: Path = DEFAULT_PATH) -> Config:
                 or not (-90 <= bench[0] <= 90 and -180 <= bench[1] <= 180)):
             raise ConfigError(f"{path}: [gps] bench_position must be [latitude, longitude], such as [40.0, -105.0]")
         cfg = replace(cfg, gps=replace(cfg.gps, bench_position=(float(bench[0]), float(bench[1]))))
+    if not isinstance(cfg.gps.set_time_zone, bool):
+        raise ConfigError(f"{path}: [gps] set_time_zone must be true or false, not {cfg.gps.set_time_zone!r}")
     if isinstance(cfg.radio.model, int) and not isinstance(cfg.radio.model, bool):
         cfg = replace(cfg, radio=replace(cfg.radio, model=str(cfg.radio.model)))   # a Hamlib number without quotes
     if problem := _radio_problem(cfg.radio):

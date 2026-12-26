@@ -41,6 +41,12 @@ class ConfigTest(unittest.TestCase):
         cfg = load(self.write("[sdr]\ngain_db = 30.0\n[proposer]\nhold_s = 10.0\n"))
         self.assertEqual((cfg.sdr.gain_db, cfg.proposer.hold_s, cfg.sdr.dwell_s), (30.0, 10.0, 1.0))
 
+    def test_the_time_zone_follows_the_gps_unless_told_not_to(self):
+        self.assertTrue(load(self.write("")).gps.set_time_zone)
+        self.assertFalse(load(self.write("[gps]\nset_time_zone = false\n")).gps.set_time_zone)
+        with self.assertRaisesRegex(ConfigError, "set_time_zone must be true or false"):
+            load(self.write('[gps]\nset_time_zone = "America/Denver"\n'))
+
     def test_the_radio_by_model_and_device(self):
         cfg = load(self.write('[radio]\nmodel = "ID-52A/E PLUS"\ndevice = "bluetooth:AA:BB:CC:DD:EE:FF"\n'))
         self.assertEqual((cfg.radio.model, cfg.radio.device, cfg.radio.baud),

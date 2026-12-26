@@ -60,7 +60,7 @@ You need the assembled Pi and its power lead, a 12 V source, the microSD card, a
 
 1. On your computer, install Raspberry Pi Imager from [raspberrypi.com/software](https://www.raspberrypi.com/software/).
 2. In Imager, choose **Raspberry Pi 5**, then **Raspberry Pi OS Lite (64-bit)** under **Raspberry Pi OS (other)**, then your microSD card.
-3. In the customization settings, set the hostname to `scout`. Set your username and password, your home Wi-Fi network and its country, and your time zone. Turn SSH on. Then write the card.
+3. In the customization settings, set the hostname to `scout`. Set your username and password, your home Wi-Fi network and its country, and your time zone. On the road, Repeater Scout changes the time zone to match where you are. Turn SSH on. Then write the card.
 4. Put the card in the Pi and plug in its power. Wait about 2 minutes, because the first boot restarts once. Then, from your computer:
 
 	```bash

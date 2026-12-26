@@ -82,4 +82,4 @@ Repeater Scout runs on the bench and on simulated drives, and it has tuned a rad
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE). The license covers Repeater Scout's code and docs, not RepeaterBook's data, which stays under RepeaterBook's terms.
+MIT. See [`LICENSE`](LICENSE). The license covers Repeater Scout's code and docs, not RepeaterBook's data, which stays under RepeaterBook's terms, or the [time zone borders](scout/borders/README.md), which are under the Open Database License.

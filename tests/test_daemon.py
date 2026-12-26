@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -75,6 +76,20 @@ class DaemonTest(unittest.TestCase):
         finally:
             con.close()
 
+    def test_the_time_zone_follows_the_gps_only_when_its_on(self):
+        where = []
+
+        async def follow(position, stop):
+            while not stop.is_set():
+                where.append(position.current())
+                await asyncio.sleep(0.2)
+
+        with mock.patch("scout.daemon.follow_time_zone", follow):
+            self.run_scout(fake_gpsd)
+            self.assertEqual(where, [])
+            self.run_scout(fake_gpsd, set_time_zone=True)
+        self.assertAlmostEqual(where[-1].lon, -122.2)
+
     def test_a_tune_from_the_phone_reaches_the_next_step_only_with_a_radio(self):
         from scout.core import Output
         from scout.state import Mode, ScoutState
@@ -113,7 +128,8 @@ class DaemonTest(unittest.TestCase):
         self.assertTrue(self.scout.supervisor.last_state.link_up)
         self.assertIsNone(self.scout.supervisor.driver._rig)        # closed with the service
 
-    def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin="", clip=False):
+    def run_scout(self, gpsd_handler, bench_position=(), radio=None, hamlib_bin="", clip=False,
+                  set_time_zone=False):    # off: a made-up drive mustn't change this computer's clock
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         listings_db, self.obs = Path(tmp.name) / "listings.sqlite", Path(tmp.name) / "obs.sqlite"
@@ -125,7 +141,8 @@ class DaemonTest(unittest.TestCase):
                                              "127.0.0.1", 0)
             cfg = config_module.Config()
             cfg = replace(cfg,
-                          gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position),
+                          gps=replace(cfg.gps, port=gps.sockets[0].getsockname()[1], bench_position=bench_position,
+                                      set_time_zone=set_time_zone),
                           sdr=replace(cfg.sdr, rtl_tcp_port=rtl.sockets[0].getsockname()[1], dwell_s=0.2),
                           phoneview=replace(cfg.phoneview, enabled=False), radio=replace(cfg.radio, **(radio or {})),
                           paths=replace(cfg.paths, hamlib_bin=hamlib_bin, listings_db=str(listings_db),

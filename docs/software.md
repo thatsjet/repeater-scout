@@ -9,6 +9,7 @@ Once a second, the daemon gathers what its edges collected and hands it to the c
 | Edge | Module | What it brings in |
 |------|--------|-------------------|
 | GPS | `scout/position.py` | The latest fix from gpsd. A fix older than 30 s counts as no position. |
+| Time zone | `scout/timezone.py` | The zone the GPS puts the Pi in, looked up offline. Two checks in a row, 30 s apart, switch the Pi to it. |
 | Radio | `scout/supervisor.py`, `scout/radio/` | Collect mode without a radio, full mode when one answers. Every radio goes through Hamlib with `scout/radio/hamlib.py` ([radios.md](radios.md)). |
 | SDR | `scout/sdr.py`, `scout/listen.py` | Which listings' outputs carry a signal, how long the SDR listened to each, whether it was blinded, and a closer listen to carriers that need confirming. |
 | ID and tone | `scout/confirm.py`, `scout/idconfirm/`, `scout/dstar.py` | CTCSS tones, CW and voice IDs, and D-STAR headers, matched to listings ([dstar.md](dstar.md)). |
@@ -39,7 +40,7 @@ The service reads `~/.config/repeater-scout/config.toml`. [`pi/config.example.to
 
 ## Installing the service
 
-[Build guide step 5](build-guide.md#5-install-repeater-scout) runs the scripts in `pi/`. `pi/scout-install.sh` installs two services, `rtl-tcp` and `repeater-scout`, and a polkit rule that lets your account power the Pi off at the end of a drive.
+[Build guide step 5](build-guide.md#5-install-repeater-scout) runs the scripts in `pi/`. `pi/scout-install.sh` installs two services, `rtl-tcp` and `repeater-scout`, and a polkit rule that lets your account power the Pi off at the end of a drive and set its time zone.
 
 - `systemctl status repeater-scout` shows whether it's running.
 - `journalctl -u repeater-scout -f` follows its log.
@@ -53,7 +54,7 @@ sudo systemctl restart repeater-scout
 journalctl -u repeater-scout -f
 ```
 
-Your data and settings stay as they are. An update can drop a setting, and then the service stops with a message that names it. Delete that line from the config and restart. `git log -1` shows the version you have.
+Your data and settings stay as they are. An update can drop a setting, and then the service stops with a message that names it. Delete that line from the config and restart. If the log says Scout couldn't set the time zone, run `sudo pi/scout-install.sh` once: an update that needs a new permission gets it there. `git log -1` shows the version you have.
 
 ## Voice IDs
 

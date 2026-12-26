@@ -49,7 +49,7 @@ async def main_async(args) -> int:
     demo_log = ROOT / "data" / "demo-observations.sqlite"
     cfg = replace(cfg,
                   radio=replace(cfg.radio, device=""),
-                  gps=replace(cfg.gps, host="127.0.0.1", port=gps_port),
+                  gps=replace(cfg.gps, host="127.0.0.1", port=gps_port, set_time_zone=False),
                   sdr=replace(cfg.sdr, enabled=True, rtl_tcp_host="127.0.0.1", rtl_tcp_port=rtl_port, dwell_s=0.5),
                   phoneview=replace(cfg.phoneview, enabled=True, port=args.port),
                   paths=replace(cfg.paths, observations_db=str(demo_log)))

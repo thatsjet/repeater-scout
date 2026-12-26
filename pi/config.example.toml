@@ -23,6 +23,9 @@
 # made there are logged with fix_time "bench". While it's set, the Pi never shuts
 # itself down at the end of a drive, so leave it unset in the truck.
 # bench_position = [40.0, -105.0]
+# Scout keeps the Pi's time zone on wherever the GPS says it is, daylight saving
+# time included. Set this to false to leave the Pi's time zone alone.
+# set_time_zone = true
 
 [sdr]
 # enabled = true

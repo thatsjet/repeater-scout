@@ -33,6 +33,7 @@ from scout.radio import choose
 from scout.state import Mode
 from scout.subband import SubBandController
 from scout.supervisor import ModeSupervisor
+from scout.timezone import follow_time_zone
 
 log = logging.getLogger("scout")
 STEP_S = 1.0
@@ -66,6 +67,8 @@ class Scout:
                  self._supervised("radio poll", self._fast_radio_poll)]
         if self.cfg.sdr.enabled:
             tasks.append(self._supervised("SDR", self._sdr_loop))
+        if self.cfg.gps.set_time_zone:
+            tasks.append(self._supervised("time zone", lambda: follow_time_zone(self.position, self.stop)))
         self.start_phoneview()
         halted = False
         try:
