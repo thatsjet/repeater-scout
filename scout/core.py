@@ -117,7 +117,7 @@ class ScoutCore:
             self.live, self._live_at = liveness(self.log.path), now
             self.times_heard.refresh(self.log.path)
 
-        self.subband.observe(inp.radio_state, now)    # before any tune, so it's judged on this poll
+        self.subband.observe(inp.radio_state)    # before any tune, so it's judged on this poll
         for listing_id in inp.tune_ids:
             self._pick(now, inp, listing_id)
         if await self.subband.tick(now) is Outcome.TUNED:

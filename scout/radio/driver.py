@@ -63,10 +63,10 @@ class RadioDriver(Protocol):
     async def tune(self, request: TuneRequest, only_if_there: bool = False) -> None:
         """Puts the band selected on the radio on the request's repeater.
         Raises RadioError on failure, and RadioBusy, writing nothing, while
-        the radio transmits or the band receives a signal. only_if_there:
-        puts back a repeater the band may have lost some settings of. It
-        raises MovedOff, and writes nothing, when the band isn't on the
-        repeater's frequency, and otherwise writes all but the frequency."""
+        the radio transmits. only_if_there: puts back a repeater the band may
+        have lost some settings of. It raises MovedOff, and writes nothing,
+        when the band isn't on the repeater's frequency, and otherwise writes
+        all but the frequency."""
         ...
 
     async def close(self) -> None:
@@ -90,9 +90,5 @@ class MovedOff(RadioError):
 
 
 class RadioBusy(RadioError):
-    """The radio refused for now: it's transmitting, or the band is receiving a
-    signal. The same request can be tried again once that passes."""
-
-    def __init__(self, message: str, reason: str = "band busy"):
-        super().__init__(message)
-        self.reason = reason          # "transmitting" or "band busy"
+    """The radio is transmitting, or didn't say that it isn't. The same request
+    can be tried again once that passes."""

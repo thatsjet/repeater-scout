@@ -153,7 +153,6 @@ class HamlibDriver:
             self._options += ["-c", str(civ_address)]
         self._device = device
         self._reply_timeout, self._first_reply_timeout, self._retry_s = reply_timeout, first_reply_timeout, retry_s
-        self._reports_squelch = radio.can("get DCD")
         self._lock = asyncio.Lock()
         self._rig: Rigctld | None = None
         self._finished: Rigctld | None = None      # missed an answer: to be closed before the next one starts
@@ -174,19 +173,17 @@ class HamlibDriver:
         """Puts the selected band on the request's repeater, and reads back
         each setting the radio can report, or raises RadioError. It raises
         RadioBusy, and writes nothing, while the radio transmits or won't say
-        that it doesn't, and while the band receives a signal. A failure after
-        the first write can leave the band partly tuned."""
+        that it doesn't. A failure after the first write can leave the band
+        partly tuned."""
         body, tone_switch = plan(request, self.radio)
         async with self._lock:
             transmitting = await self._transmitting()
             if transmitting or (transmitting is None and self.reports_tx):
-                raise RadioBusy("the radio is transmitting, or didn't say that it isn't", reason="transmitting")
+                raise RadioBusy("the radio is transmitting, or didn't say that it isn't")
             if only_if_there:
                 if await self._ask(FREQ.command) != body[0].want:
                     raise MovedOff("the band isn't on this repeater any more")
                 body = body[1:]                 # the band is on its frequency already
-            if self._reports_squelch and await self._flag(Command.GET_SQUELCH) is not False:
-                raise RadioBusy("the band is receiving a signal, or didn't say that it isn't")
             sends_dcs = tone_switch.read == DCS_ON
             if sends_dcs and DCS_ON.possible(self.radio) and await self._read_or_none(DCS_ON) is None:
                 raise RadioError(f"the {self.radio.name} refused to say whether it sends DCS, so it isn't tuned")
@@ -292,7 +289,6 @@ class HamlibDriver:
             await rig.ask(Command.SET_CACHE, 0, timeout=self._first_reply_timeout)
             await rig.ask(Command.GET_FREQ, timeout=self._first_reply_timeout)
             self.reports_tx = self.reports_tx and await self._has(rig, Command.GET_PTT)
-            self._reports_squelch = self._reports_squelch and await self._has(rig, Command.GET_SQUELCH)
         except BaseException:
             await rig.close()
             raise
@@ -318,8 +314,6 @@ class HamlibDriver:
         self._told_limits = True
         if not self.reports_tx:
             log.warning("it can't report when it's transmitting, so nothing holds back a tune while you talk")
-        if not self._reports_squelch:
-            log.warning("it can't report its squelch, so nothing holds back a tune while the band receives")
         unread = [name for name, read in (("mode", MODE), ("offset direction", SHIFT), ("offset", OFFSET),
                                           ("tone", CTCSS), ("tone on or off", TONE_ON)) if not read.possible(self.radio)]
         if self.radio.speaks_civ and "FM-N" in self.radio.profile.modes and "FMN" not in self.radio.modes:

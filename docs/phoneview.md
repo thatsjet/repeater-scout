@@ -35,7 +35,7 @@ The page is for a phone held upright in a dash mount. Everything needed while dr
 - **The proposal.** Its frequency and offset in large amber type, its town, its site, then the distance, the tone and the date last heard.
 - **The other targets,** nearest first: frequency, offset and distance, then the town and the date last heard, or "never".
 
-Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all. Above the Tune radio button, a line asks you to select the band to tune on the radio first. After a press the button reads "Tuning…", then turns green with "✓ Tuned" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio. While the scout waits for the radio, the card says "Waiting: the radio is receiving" or "Waiting: you just transmitted".
+Tapping a dot or pin on the map, the proposal, or a row in the list slides a card up over the list, so the map stays in view. It has the frequency, offset, place, distance and direction, tone, callsign, when it was last heard and how many times in all. Above the Tune radio button, a line asks you to select the band to tune on the radio first. After a press the button reads "Tuning…", then turns green with "✓ Tuned" once the radio has taken it, and two seconds later the card closes. If the scout hasn't said so within 15 s, the card says to check the radio. While the scout waits for the radio, the card says "Waiting: you're transmitting" or "Waiting for the radio".
 
 A GPS fix older than 30 s counts as no position. With no position, the arrow leaves the map and the map dims. A red card reads "No position" and says how old the fix is, and every distance shows "—".
 
@@ -67,7 +67,7 @@ Without a map file, or on a phone where the map library can't run, the pins and 
 
 Each target has `listing_id`, `output_hz`, `offset` (`"+"`, `"−"` or `""`), `mode`, `tone` as listed (such as `"136.5"` or `"D023"`), `name`, `callsign` (`null` if none is listed), `lat`, `lon`, `distance_m` and `bearing_deg` (both `null` with no position), `last_heard` (an ISO 8601 date, or `null` if never heard) and `proposed`.
 
-`tune` has the `listing_id` it's for, `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting, such as `"band busy"` or `"just transmitted"` (else `null`), and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
+`tune` has the `listing_id` it's for, `state` (`"tuned"` or `"waiting"`), the `reason` it's waiting, such as `"transmitting"` (else `null`), and `tone` (`"confirmed"`, `"unconfirmed"` or `"none"`).
 
 Each nearby listing has `listing_id`, `lat`, `lon`, `output_hz`, `name`, `offset`, `tone`, `mode`, `callsign`, `distance_m`, `bearing_deg`, `heard` (heard on this pass or an earlier trip), `heard_now` (heard since the scout started), `last_heard` (the last earlier trip it was heard on) and `times_heard` (separate signals on its output, over every trip).
 

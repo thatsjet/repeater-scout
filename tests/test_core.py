@@ -260,16 +260,15 @@ class StepTest(unittest.TestCase):
         self.assertEqual(out.state.tune, Tune(out.state.tune.target, None, "unconfirmed"))
         self.assertEqual(out.state.tune.target.listing_id, B.id)
 
-    def test_a_phone_pick_waits_for_a_quiet_sub_and_is_not_dropped(self):
+    def test_a_phone_pick_waits_until_you_stop_transmitting_and_is_not_dropped(self):
         core, radio = self.full_core()
-        radio.squelch_open = True
-        self.assertEqual(self.pick(core, B.id).state.tune.waiting, "band busy")
+        busy = RadioState(True, transmitting=True)
+        self.assertEqual(self.pick(core, B.id, radio_state=busy).state.tune.waiting, "transmitting")
         near_a = Fix(44.95, -122.05, "2026-12-13T20:00:00Z", 5.0, 27.0, 180.0)
         for t in range(1, 6):   # B is never a proposal here, and the pick still waits
-            out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
-            self.assertEqual(out.state.tune.waiting, "band busy")
+            out = asyncio.run(core.step(float(t), Inputs(fix=near_a, radio_state=busy, mode=Mode.FULL)))
+            self.assertEqual(out.state.tune.waiting, "transmitting")
         self.assertEqual(radio.commands, [])
-        radio.squelch_open = False
         out = asyncio.run(core.step(6.0, Inputs(fix=near_a, radio_state=QUIET_RADIO, mode=Mode.FULL)))
         self.assertEqual([c[1].output_hz for c in radio.commands], [B.output_hz])
         self.assertTrue(tuned(out.state))
@@ -283,10 +282,10 @@ class StepTest(unittest.TestCase):
             return asyncio.run(core.step(t, Inputs(fix=near_a, **inputs)))
         at(1.0, radio_state=RadioState(link_up=False))       # collect mode: the radio is gone
         self.assertEqual(len(radio.commands), 1)
-        radio.squelch_open = True
+        radio.transmitting = True
         at(20.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
         self.assertEqual(len(radio.commands), 1)
-        radio.squelch_open = False
+        radio.transmitting = False
         at(22.0, radio_state=QUIET_RADIO, mode=Mode.FULL)
         first, again = radio.commands
         self.assertEqual(again, first)

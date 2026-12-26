@@ -505,7 +505,7 @@ function renderDetail(v) {
 }
 
 // Follows a Tune press to its end: says so when the radio is on the repeater, then closes the card.
-// Waiting for the radio to be quiet can take any time; hearing nothing at all can't.
+// Waiting for you to stop transmitting can take any time; hearing nothing at all can't.
 function followTune(v, now) {
   if (!tuning) return;
   const state = v.tune && v.tune.listing_id === tuning.id ? v.tune.state : null;
@@ -524,14 +524,13 @@ function followTune(v, now) {
   }
 }
 
-const WAITING = { "band busy": "Waiting: the radio is receiving", transmitting: "Waiting: you just transmitted",
-                  "just transmitted": "Waiting: you just transmitted" };
-
 // What the card says about the radio: tuned or waiting for this repeater, or what the
 // last Tune press came to, or that tuning needs the radio.
 function tuneText(v, id) {
   if (v.tune && v.tune.listing_id === id) {
-    if (v.tune.state === "waiting") return WAITING[v.tune.reason] ?? "Waiting for the radio";
+    if (v.tune.state === "waiting") {
+      return v.tune.reason === "transmitting" ? "Waiting: you're transmitting" : "Waiting for the radio";
+    }
     return `Tuned · ${{ unconfirmed: "tone set, unconfirmed", confirmed: "tone set", none: "no tone set" }[v.tune.tone]}`;
   }
   if (tuneNote && tuneNote.id === id) return tuneNote.text;

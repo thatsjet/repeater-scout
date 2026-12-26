@@ -101,7 +101,7 @@ class AllowListTest(unittest.TestCase):
         self.assertFalse(civ_allowed(b""))
 
     def test_reads_that_would_key_or_switch_with_data_are_allowed_only_bare(self):
-        for payload in (b"\x1c\x00", b"\x15\x01", b"\x16\x59"):
+        for payload in (b"\x1c\x00", b"\x16\x59"):
             self.assertTrue(civ_allowed(payload))
             for data in range(256):
                 self.assertFalse(civ_allowed(payload + bytes((data,))))

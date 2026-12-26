@@ -32,7 +32,7 @@ class Target:
 class Tune:
     """A repeater picked on the phone, while it waits for the radio and just after it's tuned."""
     target: Target
-    waiting: str | None              # why it waits: "band busy", "just transmitted"...; None once tuned
+    waiting: str | None              # why it waits: "transmitting", "radio busy"...; None once tuned
     tone: str                        # what went out: "confirmed" or "unconfirmed" (its listed tone), or "none"
 
 

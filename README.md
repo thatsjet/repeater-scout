@@ -20,7 +20,7 @@ Repeater directories go stale. Repeaters go silent, change their tone or move. R
 
 A radio is optional. With only the SDR and GPS, Repeater Scout still finds and logs repeaters, and you tune by hand.
 
-Repeater Scout never transmits, and never selects a band. It changes only the band you selected on your radio. It waits while that band receives a signal, while you transmit, and for 10 seconds after.
+Repeater Scout never transmits, and never selects a band. It changes only the band you selected on your radio. Once you press Tune radio, it waits only if you're transmitting.
 
 ## What the phone shows
 

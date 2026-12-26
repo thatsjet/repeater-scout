@@ -51,7 +51,6 @@ class Command(Enum):
     GET_FUNC = "u", "get_func"
     SET_FUNC = "U", "set_func"
     GET_PTT = "t", "get_ptt"
-    GET_SQUELCH = "\\get_dcd", "get_dcd"
 
 
 class NotThere(Rejected):

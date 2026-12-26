@@ -13,8 +13,7 @@ class SimulatedRadio:
     reports_tx: bool = True
     link_up: bool = True
     tuned_hz: int = 446_000_000      # what the selected band is on
-    squelch_open: bool = False       # on that band: tune() refuses, as a real driver does
-    transmitting: bool = False
+    transmitting: bool = False       # tune() refuses, as a real driver does
     commands: list[tuple[str, object]] = field(default_factory=list)
     tuned: TuneRequest | None = None
 
@@ -28,8 +27,8 @@ class SimulatedRadio:
             raise RadioError("no reply from the radio")
         if only_if_there and self.tuned_hz != request.output_hz:
             raise MovedOff(f"it's on {self.tuned_hz} Hz")
-        if self.squelch_open:
-            raise RadioBusy("the band is receiving a signal")
+        if self.transmitting:
+            raise RadioBusy("the radio is transmitting")
         self.commands.append(("tune", request))
         self.tuned = request
         self.tuned_hz = request.output_hz

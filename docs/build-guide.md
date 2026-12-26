@@ -213,7 +213,7 @@ Repeater Scout tunes a radio through [Hamlib](https://hamlib.github.io), a libra
 
 ### The band Repeater Scout tunes
 
-Repeater Scout tunes the band selected on your radio, and never selects one itself. Before you press **Tune radio**, select the band you want tuned. On a radio with one receiver, Repeater Scout tunes its one channel. It waits while that band receives a signal, while you transmit, and for 10 seconds after.
+Repeater Scout tunes the band selected on your radio, and never selects one itself. Before you press **Tune radio**, select the band you want tuned. On a radio with one receiver, Repeater Scout tunes its one channel. It waits only while you transmit. A signal on the band doesn't stop it, so pressing Tune leaves whatever you were hearing.
 
 Then restart Repeater Scout and read its log:
 
@@ -361,7 +361,7 @@ Then check for interference. Tune your radio to a weak repeater or an empty chan
 1. Turn on the power. The Pi starts, and about a minute after it leaves your home Wi-Fi it starts the hotspot `scout`. In your driveway, the Pi may still be on your home Wi-Fi. Use `http://scout.local/` there, or drive off.
 2. On the phone, join `scout` and open `http://scout.local/`, the address you paired at. Bookmark it. A pairing belongs to the address it was made at, so at any other address the page asks for a new code. If the phone can't find that name, open `http://10.42.0.1/`: the map works there, but tuning needs its own pairing.
 3. The map shows your vehicle as an arrow and up to four repeaters ahead as pins. The amber pin is the best confirmed repeater ahead. Below the map, that repeater shows its frequency, offset, town, distance, tone and the date it was last heard, and a list shows the others.
-4. Select the band to tune on the radio. Then tap a pin, a dot or a row, and press **Tune radio**. If the radio is receiving or you just transmitted, the card says Repeater Scout is waiting.
+4. Select the band to tune on the radio. Then tap a pin, a dot or a row, and press **Tune radio**. While you transmit, the card says Repeater Scout is waiting.
 
 Where the law or the traffic needs your hands on the wheel, let a passenger tap, or tap when you're stopped.
 

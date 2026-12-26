@@ -224,6 +224,12 @@ class ChooseTest(unittest.TestCase):
 
 
 class TuneTest(unittest.TestCase):
+    def test_an_open_squelch_never_holds_back_a_tune(self):
+        """Someone is talking on the band, or its squelch knob is all the way down. The operator pressed Tune anyway."""
+        bench = Bench(self, radio(band(146_520_000, squelch=1), band(446_000_000, squelch=1)))
+        drive(bench.driver(ID_52), tune(FM_TONE))
+        self.assertEqual(bench.state["bands"][bench.state["selected"]]["freq"], FM_TONE.output_hz)
+
     def test_putting_a_repeater_back_needs_the_band_still_on_it(self):
         async def scenario(driver):
             await driver.tune(FM_TONE)
@@ -290,13 +296,7 @@ class RefusalTest(unittest.TestCase):
     def test_while_transmitting(self):
         state = radio(CALLING, DSTAR_BAND, ptt=1)
         bench = Bench(self, state)
-        self.assertEqual(drive(bench.driver(ID_52), refused(FM_TONE, RadioBusy)).reason, "transmitting")
-        self.assert_untouched(bench, state)
-
-    def test_while_the_band_receives(self):
-        state = radio(band(146_520_000, squelch=1), DSTAR_BAND)
-        bench = Bench(self, state)
-        self.assertEqual(drive(bench.driver(ID_52), refused(FM_TONE, RadioBusy)).reason, "band busy")
+        drive(bench.driver(ID_52), refused(FM_TONE, RadioBusy))
         self.assert_untouched(bench, state)
 
     def test_a_tone_the_radio_cant_send_is_refused_before_anything_is_written(self):
@@ -326,7 +326,7 @@ class TransmitReportTest(unittest.TestCase):
     def controlled(self, bench: Bench, number: int):
         async def scenario(driver):
             controller = SubBandController(driver)
-            controller.observe(await driver.poll(), 0)
+            controller.observe(await driver.poll())
             controller.queue(FM_TONE)
             return await controller.tick(0), controller.blocked(0)
         with self.assertLogs("scout.radio.hamlib", logging.INFO) as logs:
@@ -420,7 +420,7 @@ class LinkTest(unittest.TestCase):
                     modes.append(supervisor.mode)
                     if supervisor.mode is Mode.FULL:
                         controller.link_returned()
-                controller.observe(supervisor.last_state, now)
+                controller.observe(supervisor.last_state)
                 await controller.tick(now)
 
             await step(0)
@@ -512,10 +512,7 @@ class RealHamlibTest(unittest.TestCase):
     def test_hamlibs_own_simulated_radio(self):
         async def scenario(driver):
             for request in (FM_TONE, NARROW, MINUS, DCS, NO_TONE):
-                try:
-                    await driver.tune(request)
-                except RadioBusy:              # it says its squelch is open every second time it's asked
-                    await driver.tune(request)
+                await driver.tune(request)
             return int((await driver._ask(Command.GET_FREQ))[0])
 
         self.assertEqual(drive(self.driver("Dummy", "/dev/null"), scenario), 146_960_000)
@@ -553,6 +550,7 @@ class RealHamlibTest(unittest.TestCase):
         """What the refusal tells its operator to set. No band is selected, not even when the radio is opened."""
         async def go(on):
             async with CivSimulator(address=0x8C, selected=on, bands=copy.deepcopy(self.BANDS)) as sim:
+                sim.bands[on].squelch_open = True      # its knob all the way down, as on the first real one
                 driver = self.driver("ID-4100", sim.path, civ_address=0x8C)
                 try:
                     await until(driver)

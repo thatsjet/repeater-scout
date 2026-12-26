@@ -54,8 +54,7 @@ CIV_ALLOWED = (b"\x03",          # read the frequency
 # keys the transmitter and 16 59 changes what the radio shows. 25 01 and 26 01
 # write the band that isn't selected. No 07 passes: it selects a band, a VFO or
 # memory, or swaps or copies the bands, and Scout tunes the band you selected.
-CIV_ALLOWED_ALONE = frozenset((b"\x15\x01",      # read the squelch
-                               b"\x16\x59",      # read Dualwatch
+CIV_ALLOWED_ALONE = frozenset((b"\x16\x59",      # read Dualwatch
                                b"\x25\x01", b"\x26\x01",   # read the other band's frequency and mode
                                b"\x1c\x00"))     # read whether it's transmitting
 

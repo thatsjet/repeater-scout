@@ -94,7 +94,7 @@ If your radio is refused or lacks something, a similar model's name may work, wi
 
 Tune changes the band selected on your radio, and nothing else. Repeater Scout never selects a band. To tune a band, select it on the radio, then press **Tune radio** on the phone. On a radio with one receiver, Tune changes its one channel.
 
-Repeater Scout waits while that band is receiving, while you transmit, and for 10 seconds after.
+Repeater Scout waits only while you transmit. A signal on the band doesn't stop it, so pressing Tune leaves whatever you were hearing.
 
 Don't select another band while the phone says "Tuning…". The radio would take the rest of the settings on the band you selected.
 
@@ -106,7 +106,7 @@ Limits to know about:
 
 - **No D-STAR.** Hamlib can't set D-STAR call signs, so every radio is offered FM repeaters only.
 - **DCS works on few radios.** On a radio Hamlib can't send a DCS code to, a DCS repeater is refused rather than tuned without its code. The radios that can take one then stay silent unless the repeater sends the code back.
-- **Transmitting isn't always visible.** Some radios can't say when they're transmitting. Repeater Scout can't wait for you to finish talking on those, so don't press Tune while you transmit. In the same way, some can't report their squelch. The log says so when the radio connects.
+- **Transmitting isn't always visible.** Some radios can't say when they're transmitting. Repeater Scout can't wait for you to finish talking on those, so don't press Tune while you transmit. The log says so when the radio connects.
 - **Some settings can't be read back.** Every setting the radio can report is checked after a tune, and a difference counts as a failure. The log names the ones it can't report. Icoms can't report through Hamlib whether FM is wide or narrow.
 - **Some radios change bands when they connect.** Hamlib selects a band itself when it opens some radios, and it opens the radio again after every lost link. Check which band is selected after the log says the radio is connected. Over Bluetooth, Repeater Scout refuses every band select on its way to a radio that speaks CI-V, so those radios keep their band.
 - **One program at a time.** Close any other program that uses the radio's serial port.

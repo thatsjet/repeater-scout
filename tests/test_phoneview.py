@@ -483,9 +483,8 @@ class PageRenderTest(unittest.TestCase):
         card = self.render(proposing(), tapped=11)
         self.assertIn(first + '\n  <button id="tune" class="tune" type="button">Tune radio</button>', card)
         self.assertNotIn(first, self.render(replace(proposing(), mode=Mode.COLLECT), tapped=11))
-        for waiting, text in (("band busy", "the radio is receiving"), ("transmitting", "you just transmitted"),
-                              ("just transmitted", "you just transmitted")):
-            self.assertIn(f">Waiting: {text}<", self.render(tuned(waiting), tapped=11))
+        for waiting, text in (("transmitting", "Waiting: you're transmitting"), ("radio busy", "Waiting for the radio")):
+            self.assertIn(f">{text}<", self.render(tuned(waiting), tapped=11))
         self.assertIn(">Tuned · no tone set<", self.render(tuned(), tapped=11))
 
     def press_tune(self, ends: ScoutState | None, phone: str = "paired", more: str = "", **waits) -> str:
@@ -547,8 +546,8 @@ class PageRenderTest(unittest.TestCase):
     def test_an_unfinished_tune_keeps_the_card_open_and_gives_up_in_time(self):
         self.assertIn(">Tuning…</button>", self.press_tune(None))
         self.assertIn("Can't tell if it tuned. Check the radio, then try again.", self.press_tune(None, TUNE_GIVE_UP_MS=1000))
-        held = self.press_tune(tuned("band busy"), TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
-        self.assertIn(">Waiting: the radio is receiving<", held)
+        held = self.press_tune(tuned("transmitting"), TUNE_GIVE_UP_MS=2500)   # the page asks again 2 s after the press at the latest
+        self.assertIn(">Waiting: you're transmitting<", held)
         self.assertIn(">Tuning…</button>", held)
 
     def test_a_new_phone_pairs_with_its_code_then_tunes(self):
